@@ -1,0 +1,160 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace MyDashboard.RustDiagApp
+{
+    public class Finding
+    {
+        public int Score;
+        public string Title, Detail;
+    }
+
+    public class Row
+    {
+        public string Label, Before, During;
+    }
+
+    public class Drop
+    {
+        public DateTime Start;
+        public DateTime? End;
+        public List<Finding> Findings = new List<Finding>();
+        public List<Row> Rows = new List<Row>();
+        public bool NoBaseline;
+    }
+
+    /// <summary>Compare les mesures pendant une chute à celles des deux minutes d'avant.</summary>
+    public static class Analysis
+    {
+        const ulong ThermalBits = 0x20 | 0x40 | 0x80;   // limitation thermique logicielle, matérielle, frein d'alimentation
+
+        static double Avg(List<Sample> l, Func<Sample, double> f) { return l.Count == 0 ? 0 : l.Average(f); }
+
+        public static void Run(Drop d, List<Sample> all, List<Drop> drops, List<PingResult> pings)
+        {
+            DateTime end = d.End ?? DateTime.Now;
+            // On réagit toujours après le début de la chute : les 10 dernières secondes avant le marquage ne servent pas de référence
+            var before = all.Where(s => s.Time >= d.Start.AddSeconds(-150) && s.Time < d.Start.AddSeconds(-10)
+                                     && !drops.Any(o => o != d && s.Time >= o.Start && s.Time <= (o.End ?? DateTime.MaxValue))).ToList();
+            var during = all.Where(s => s.Time >= d.Start && s.Time <= end).ToList();
+            if (during.Count == 0) during = all.Where(s => s.Time <= end).Reverse().Take(1).ToList();
+
+            d.Findings.Clear(); d.Rows.Clear();
+            d.NoBaseline = before.Count < 3;
+            if (during.Count == 0) return;
+
+            double gpuB = Avg(before, s => s.Gpu), gpuD = Avg(during, s => s.Gpu);
+            double mhzB = Avg(before, s => s.GpuMhz), mhzD = Avg(during, s => s.GpuMhz);
+            double tempD = during.Max(s => s.GpuC);
+            double sharedB = Avg(before, s => s.SharedMo), sharedD = Avg(during, s => s.SharedMo);
+            double vramB = Avg(before, s => s.VramMo), vramD = Avg(during, s => s.VramMo);
+            double mainB = Avg(before, s => s.Main), mainD = Avg(during, s => s.Main);
+            double freqB = Avg(before, s => s.CpuFreq), freqD = Avg(during, s => s.CpuFreq);
+            double ramD = during.Min(s => s.RamFreeMo), ramB = Avg(before, s => s.RamFreeMo);
+            double pagesB = Avg(before, s => s.PagesIn), pagesD = Avg(during, s => s.PagesIn);
+            double diskB = Avg(before, s => s.DiskMo), diskD = Avg(during, s => s.DiskMo);
+
+            d.Rows.Add(R("Carte graphique", before, gpuB, gpuD, "0", " %"));
+            d.Rows.Add(R("Fréquence graphique", before, mhzB, mhzD, "0", " MHz"));
+            d.Rows.Add(R("Mémoire vidéo", before, vramB / 1024, vramD / 1024, "0.0", " Go"));
+            d.Rows.Add(R("Débordement vidéo", before, sharedB, sharedD, "0", " Mo"));
+            d.Rows.Add(R("Fil principal de Rust", before, mainB, mainD, "0", " %"));
+            d.Rows.Add(R("Fréquence processeur", before, freqB, freqD, "0", " %"));
+            d.Rows.Add(R("RAM disponible", before, ramB / 1024, ramD / 1024, "0.0", " Go"));
+
+            bool hasBase = !d.NoBaseline;
+
+            // Mémoire vidéo saturée : le jeu doit passer par la RAM, bien plus lente
+            if ((hasBase && sharedD - sharedB >= 200) || (!hasBase && sharedD >= 500))
+                Add(d, 90, "La mémoire vidéo a débordé",
+                    string.Format("{0:0} Mo sont passés dans la RAM, contre {1:0} Mo avant. La carte graphique travaille alors beaucoup plus lentement.", sharedD, sharedB));
+
+            // Fréquence de la carte graphique
+            ulong reasons = during.Aggregate(0UL, (a, s) => a | s.Reasons);
+            if ((reasons & ThermalBits) != 0 || tempD >= 85)
+                Add(d, 95, "La carte graphique a limité sa puissance",
+                    string.Format("Elle a atteint {0:0} °C ou son alimentation l'a freinée. Vérifie la ventilation du boîtier.", tempD));
+            else if (hasBase && mhzD < mhzB * 0.7 && gpuD >= 80)
+                Add(d, 85, "La carte graphique a ralenti alors qu'elle était chargée",
+                    string.Format("Sa fréquence est passée de {0:0} à {1:0} MHz avec {2:0} % d'utilisation.", mhzB, mhzD, gpuD));
+
+            // Un autre logiciel
+            var names = during.Where(s => s.Other != "").Select(s => s.Other).Distinct();
+            string worst = null; double worstPct = 0, worstBase = 0;
+            foreach (var n in names)
+            {
+                string name = n;
+                double dur = during.Where(s => s.Other == name).Sum(s => s.OtherPct) / during.Count;
+                double bas = before.Count == 0 ? 0 : before.Where(s => s.Other == name).Sum(s => s.OtherPct) / before.Count;
+                if (dur - bas > worstPct - worstBase) { worst = name; worstPct = dur; worstBase = bas; }
+            }
+            if (worst != null && worstPct >= 50 && worstPct - worstBase >= 35)
+                Add(d, 80, worst + " s'est mis à travailler pendant la chute",
+                    string.Format("Il prenait en moyenne {0:0} % d'un cœur, contre {1:0} % avant.", worstPct, worstBase));
+
+            // Processeur
+            if (hasBase && freqD < freqB * 0.85)
+                Add(d, 75, "Le processeur a baissé sa fréquence",
+                    string.Format("Il est passé de {0:0} % à {1:0} % de sa vitesse normale : c'est souvent la chaleur.", freqB, freqD));
+            if (mainD >= 85 && (!hasBase || gpuB - gpuD >= 15))
+                Add(d, 65, "Le processeur n'arrivait plus à suivre le jeu",
+                    string.Format("Le fil principal de Rust était à {0:0} % et la carte graphique attendait. Une grosse base ou un serveur chargé peut faire ça.", mainD));
+
+            // Mémoire et disque
+            if (ramD < 1500 || (hasBase && pagesD - pagesB >= 500))
+                Add(d, 70, "La RAM était presque pleine",
+                    string.Format("Il restait {0:0.0} Go de libre et Windows relisait le disque ({1:0} pages/s).", ramD / 1024, pagesD));
+            else if (hasBase && diskD - diskB >= 100)
+                Add(d, 45, "Le disque a beaucoup travaillé",
+                    string.Format("{0:0} Mo/s en moyenne, contre {1:0} Mo/s avant.", diskD, diskB));
+
+            // Carte graphique peu utilisée sans autre explication
+            if (hasBase && d.Findings.Count == 0 && gpuB - gpuD >= 20)
+                Add(d, 30, "La carte graphique attendait quelque chose",
+                    string.Format("Elle est passée de {0:0} % à {1:0} % sans que ce PC montre de surcharge. Regarde plutôt du côté du jeu ou du serveur.", gpuB, gpuD));
+
+            Network(d, pings ?? new List<PingResult>(), end);
+            d.Findings = d.Findings.OrderByDescending(f => f.Score).ToList();
+        }
+
+        /// Le marquage arrive quelques secondes après le lag : on regarde le réseau dès 20 s avant.
+        static void Network(Drop d, List<PingResult> pings, DateTime end)
+        {
+            var win = pings.Where(p => p.Time >= d.Start.AddSeconds(-20) && p.Time <= end.AddSeconds(2)).ToList();
+            var before = pings.Where(p => p.Time >= d.Start.AddSeconds(-150) && p.Time < d.Start.AddSeconds(-20)).ToList();
+            var box = win.Where(p => p.Box).ToList(); var net = win.Where(p => !p.Box).ToList();
+            if (net.Count == 0) return;
+            var boxB = before.Where(p => p.Box && !p.Lost).ToList(); var netB = before.Where(p => !p.Box && !p.Lost).ToList();
+
+            int boxLost = box.Count(p => p.Lost), netLost = net.Count(p => p.Lost);
+            long boxMax = box.Count == 0 ? 0 : box.Max(p => p.Ms), netMax = net.Max(p => p.Ms);
+            double netAvgB = netB.Count == 0 ? 0 : netB.Average(p => p.Ms);
+
+            d.Rows.Add(new Row { Label = "Ping box (pire)", Before = boxB.Count == 0 ? "—" : boxB.Max(p => p.Ms) + " ms", During = box.Count == 0 ? "—" : boxMax + " ms" });
+            d.Rows.Add(new Row { Label = "Ping Internet (pire)", Before = netB.Count == 0 ? "—" : netB.Max(p => p.Ms) + " ms", During = netMax + " ms" });
+            d.Rows.Add(new Row { Label = "Pings perdus", Before = before.Count == 0 ? "—" : before.Count(p => p.Lost).ToString(), During = (boxLost + netLost).ToString() });
+
+            string figures = string.Format("box jusqu'à {0} ms, Internet jusqu'à {1} ms", boxMax, netMax);
+            if (boxLost > 0 || boxMax >= 100)
+                Add(d, 92, "La liaison entre ton PC et ta box a lâché",
+                    string.Format("{0} ping{1} perdu{1} vers la box ({2}). Le problème est chez toi : câble Ethernet, prise de la box ou carte réseau. Essaie un autre câble et un autre port de la box.", boxLost, boxLost > 1 ? "s" : "", figures));
+            else if (netLost > 0 || (netMax >= 150 && netMax >= 3 * Math.Max(netAvgB, 10)))
+                Add(d, 88, "Ta connexion Internet a coupé",
+                    string.Format("La box répondait bien, mais {0} ping{1} vers Internet {2} perdu{1} ({3}). Le problème vient de la box ou de ton fournisseur : si ça se répète, redémarre la box, puis appelle ton fournisseur.", netLost, netLost > 1 ? "s" : "", netLost > 1 ? "ont été" : "a été", figures));
+            else
+                Add(d, 20, d.Findings.Count == 0 ? "Ni ton PC ni ta connexion n'ont bougé" : "Ta connexion était parfaite",
+                    "Aucun ping perdu vers la box ni vers Internet (" + figures + "). Un lag ou un rollback vient alors du serveur Rust, pas de chez toi : regarde si les autres joueurs l'ont eu en même temps.");
+        }
+
+        static Row R(string label, List<Sample> before, double b, double d, string format, string unit)
+        {
+            return new Row { Label = label, Before = before.Count == 0 ? "—" : b.ToString(format) + unit, During = d.ToString(format) + unit };
+        }
+
+        static void Add(Drop d, int score, string title, string detail)
+        {
+            d.Findings.Add(new Finding { Score = score, Title = title, Detail = detail });
+        }
+    }
+}

@@ -3,6 +3,14 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.1.3 — 4 décembre 2026
+- Régie : nouvelle page avec le volume de chaque appli, qui est en vocal sur Discord et les bulles de messages.
+- Régie est désactivée par défaut : active-la dans Réglages, section des pages, si tu t'en sers.
+- Bouton « Mettre sur l'écran 2 » : Régie passe en plein écran sur ton 2e écran et y range les streams de ton appel ; elle y revient au lancement suivant.
+- Surveille Rust : nouvelle page (désactivée par défaut, outil perso) qui enregistre le PC et la connexion pendant une partie de Rust ; Ctrl+F9 marque un lag ou une chute, analysée en comparant aux deux minutes d'avant.
+- Les pages masquées par défaut se réactivent dans Réglages, section Pages visibles.
+- La connexion Discord de l'ancienne Régie est reprise ; dans ses réglages, « Ouvrir MyDashboard avec Windows » remplace le lancement de l'ancienne Régie.
+
 ## 0.1.2 — 4 décembre 2026
 - Garage : nouvelle page pour gérer les mods de GTA V (bibliothèque, presets, partie temporaire, jeu propre pour le online).
 - Garage reprend directement la bibliothèque de l'ancien Garage ; les deux ne peuvent pas être ouverts en même temps.

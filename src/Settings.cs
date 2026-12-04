@@ -11,6 +11,7 @@ namespace MyDashboard
     {
         public string LastModule { get; set; }
         public List<string> Hidden { get; set; }   // modules masqués de la barre latérale
+        public List<string> Known { get; set; }    // modules déjà rencontrés (un nouveau module masqué par défaut le reste)
         public bool AutoUpdate { get; set; }
         public double Width { get; set; }
         public double Height { get; set; }
@@ -21,6 +22,7 @@ namespace MyDashboard
         {
             LastModule = "home";
             Hidden = new List<string>();
+            Known = new List<string>();
             AutoUpdate = true;
         }
 
@@ -33,7 +35,7 @@ namespace MyDashboard
                 if (File.Exists(PathFile))
                 {
                     var s = new JavaScriptSerializer().Deserialize<Settings>(File.ReadAllText(PathFile, Encoding.UTF8));
-                    if (s != null) { if (s.Hidden == null) s.Hidden = new List<string>(); return s; }
+                    if (s != null) { if (s.Hidden == null) s.Hidden = new List<string>(); if (s.Known == null) s.Known = new List<string>(); return s; }
                 }
             }
             catch { }

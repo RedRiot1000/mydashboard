@@ -17,3 +17,9 @@ Les outils
   Ne supprime rien. Plus complet en mode administrateur (bouton dans la page).
 - PC à Jour : vérifie Windows, pilotes, BIOS, réglages de perf, disques et applis.
   Rien n'est installé sans ton clic ; l'installation demande l'accord administrateur.
+- Garage : bibliothèque de mods GTA V, presets, partie temporaire, jeu propre pour le online.
+  Ne pas ouvrir l'ancien Garage.exe en même temps.
+- Régie : volume par appli, vocal Discord et streams rangés. Bouton « Mettre sur l'écran 2 »
+  pour l'avoir en plein écran sur ton 2e écran (elle y revient au lancement suivant).
+- Surveille Rust : enregistre le PC et la connexion pendant une partie de Rust, Ctrl+F9 marque un lag.
+  Régie et Surveille Rust sont désactivées par défaut : Réglages, Pages visibles.

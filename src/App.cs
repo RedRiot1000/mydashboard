@@ -28,6 +28,9 @@ namespace MyDashboard
             if (args.Contains(PcAJourApp.AdminRun.Flag)) { PcAJourApp.AdminRun.Run(args.ToList()); return; }
             // tests de Garage sans fenêtre
             if (args.Contains("--garage-selftest") || args.Contains("--garage-scan")) { GarageApp.GarageModule.TestMain(args); return; }
+            // test de l'analyse de Surveille Rust sans fenêtre
+            int rt = Array.IndexOf(args, "--rustdiag-selftest");
+            if (rt >= 0 && rt + 1 < args.Length) { RustDiagApp.RustDiagModule.SelfTest(args[rt + 1]); return; }
 
             // --render image.png [module] : rendu hors écran, aucune fenêtre ne s'ouvre
             int render = Array.IndexOf(args, "--render");
@@ -88,9 +91,15 @@ namespace MyDashboard
                 return;
             }
 
+            // lancé avec Windows pour Régie : MyDashboard reste réduit, Régie s'ouvre sur son écran
+            bool regieFlag = argList.Contains(RegieApp.RegieModule.ScreenFlag);
+            if (regieFlag) shell.WindowState = WindowState.Minimized;
+
             StartPipeServer(shell);
             shell.Loaded += (s, e) =>
             {
+                RegieApp.RegieModule.AtStartup(shell, regieFlag);
+                RustDiagApp.RustDiagModule.AtStartup(shell);
                 if (argList.Count > 0) shell.HandleArgs(argList);
                 shell.StartUpdateCheck();
             };

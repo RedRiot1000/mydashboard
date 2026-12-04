@@ -40,6 +40,16 @@ namespace MyDashboard
             this.still = still;
             Settings = MyDashboard.Settings.Load();
             AllModules = Modules.CreateAll();
+            // nouveaux modules : ceux marqués « masqué par défaut » arrivent désactivés (à activer dans Réglages)
+            bool changed = false;
+            foreach (var m in AllModules)
+            {
+                if (Settings.Known.Contains(m.Id)) continue;
+                Settings.Known.Add(m.Id);
+                if (m.HiddenByDefault && !Settings.Hidden.Contains(m.Id)) Settings.Hidden.Add(m.Id);
+                changed = true;
+            }
+            if (changed && !still) Settings.Save();
 
             Title = "MyDashboard";
             Width = Settings.Width >= 900 ? Settings.Width : 1340;
@@ -161,7 +171,17 @@ namespace MyDashboard
         public void SetHidden(string id, bool hidden)
         {
             Settings.Hidden.Remove(id);
-            if (hidden) Settings.Hidden.Add(id);
+            if (hidden)
+            {
+                Settings.Hidden.Add(id);
+                var m = Find(id);
+                if (m != null && m.Built) m.OnDisabled();
+            }
+            else
+            {
+                var m = Find(id);
+                if (m != null) m.OnEnabled();
+            }
             Settings.Save();
             BuildNav();
         }
@@ -205,6 +225,11 @@ namespace MyDashboard
         /// <summary>Arguments reçus (lancement, ou depuis une 2e instance) : « --open id » et/ou des fichiers.</summary>
         public void HandleArgs(IList<string> args)
         {
+            if (args.Contains(RegieApp.RegieModule.ScreenFlag))
+            {
+                var regie = AllModules.OfType<RegieApp.RegieModule>().FirstOrDefault();
+                if (regie != null && IsShown(regie)) regie.OpenOnScreen();
+            }
             string open = null;
             var files = new List<string>();
             for (int i = 0; i < args.Count; i++)

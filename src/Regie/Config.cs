@@ -1,0 +1,152 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
+using System.Web.Script.Serialization;
+using Microsoft.Win32;
+
+namespace MyDashboard.RegieApp
+{
+    /// <summary>Réglages enregistrés dans %APPDATA%\Regie\config.json (secrets chiffrés avec le compte Windows).</summary>
+    public class Config
+    {
+        public string ClientId = "";
+        public string ClientSecretEnc = "";   // DPAPI
+        public string RefreshTokenEnc = "";   // DPAPI
+        public bool AutoStart = false;        // MyDashboard s'ouvre avec Windows, Régie sur l'écran choisi
+        public bool AutoWatch = true;          // regarder et sortir automatiquement les lives des autres
+        public string Screen = "";            // DeviceName de l'écran choisi ("" = premier écran secondaire)
+        public bool OnScreen;                  // Régie était sur son écran à la fermeture : elle y revient
+
+        public static string Dir
+        {
+            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MyDashboard", "regie"); }
+        }
+        /// <summary>Dossier de l'ancienne Régie (réglages repris une fois).</summary>
+        static string OldDir
+        {
+            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Regie"); }
+        }
+        static string FilePath { get { return Path.Combine(Dir, "config.json"); } }
+
+        public static Config Load()
+        {
+            bool migrated = false;
+            try
+            {
+                // 1re fois : on reprend la connexion Discord et les réglages de l'ancienne Régie
+                var old = Path.Combine(OldDir, "config.json");
+                if (!File.Exists(FilePath) && File.Exists(old))
+                {
+                    Directory.CreateDirectory(Dir);
+                    File.Copy(old, FilePath);
+                    migrated = true;
+                }
+            }
+            catch { }
+            try
+            {
+                if (File.Exists(FilePath))
+                {
+                    var c = new JavaScriptSerializer().Deserialize<Config>(File.ReadAllText(FilePath, Encoding.UTF8));
+                    if (c != null)
+                    {
+                        // le lancement avec Windows de l'ancienne Régie n'est pas repris : il se choisit dans la page
+                        if (migrated) { c.AutoStart = false; try { c.Save(); } catch { } }
+                        return c;
+                    }
+                }
+            }
+            catch { }
+            return new Config();
+        }
+
+        public void Save()
+        {
+            Directory.CreateDirectory(Dir);
+            File.WriteAllText(FilePath, new JavaScriptSerializer().Serialize(this), Encoding.UTF8);
+        }
+
+        [ScriptIgnore]
+        public string ClientSecret { get { return Unprotect(ClientSecretEnc); } set { ClientSecretEnc = Protect(value); } }
+        [ScriptIgnore]
+        public string RefreshToken { get { return Unprotect(RefreshTokenEnc); } set { RefreshTokenEnc = Protect(value); } }
+        [ScriptIgnore]
+        public bool DiscordConfigured { get { return ClientId.Trim().Length > 0 && ClientSecret.Length > 0; } }
+
+        static string Protect(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return "";
+            return Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(s), null, DataProtectionScope.CurrentUser));
+        }
+        static string Unprotect(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return "";
+            try { return Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(s), null, DataProtectionScope.CurrentUser)); }
+            catch { return ""; }
+        }
+
+        // ---------- démarrage avec Windows ----------
+        const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+        const string RunName = "MyDashboard.Regie";
+
+        /// <summary>Lancement avec Windows : MyDashboard réduit, Régie sur son écran. Remplace celui de l'ancienne Régie.</summary>
+        public void ApplyAutoStart()
+        {
+            try
+            {
+                using (var k = Registry.CurrentUser.OpenSubKey(RunKey, true))
+                {
+                    if (k == null) return;
+                    if (AutoStart)
+                    {
+                        k.SetValue(RunName, "\"" + System.Reflection.Assembly.GetExecutingAssembly().Location + "\" " + RegieModule.ScreenFlag);
+                        if (k.GetValue("Regie") != null) k.DeleteValue("Regie");   // l'ancienne Régie ne se lance plus en double
+                    }
+                    else if (k.GetValue(RunName) != null) k.DeleteValue(RunName);
+                }
+            }
+            catch { }
+        }
+
+        /// <summary>L'ancienne Régie est-elle encore lancée avec Windows ?</summary>
+        public static bool OldAutoStart
+        {
+            get
+            {
+                try { using (var k = Registry.CurrentUser.OpenSubKey(RunKey)) return k != null && k.GetValue("Regie") != null; }
+                catch { return false; }
+            }
+        }
+    }
+
+    /// <summary>Choix et placement sur l'écran secondaire.</summary>
+    public static class Screens
+    {
+        public static System.Windows.Forms.Screen Pick(string deviceName)
+        {
+            var all = System.Windows.Forms.Screen.AllScreens;
+            var chosen = all.FirstOrDefault(s => s.DeviceName == deviceName);
+            if (chosen != null) return chosen;
+            return all.FirstOrDefault(s => !s.Primary) ?? System.Windows.Forms.Screen.PrimaryScreen;
+        }
+
+        public static string Label(System.Windows.Forms.Screen s, int index)
+        {
+            return "Écran " + (index + 1) + " — " + s.Bounds.Width + "×" + s.Bounds.Height + (s.Primary ? " (principal)" : "");
+        }
+
+        [DllImport("user32.dll")]
+        static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int w, int h, uint flags);
+
+        /// <summary>Place la fenêtre (en pixels physiques) sur toute la zone de travail de l'écran.</summary>
+        public static void Place(IntPtr hwnd, System.Windows.Forms.Screen s)
+        {
+            var r = s.WorkingArea;
+            SetWindowPos(hwnd, IntPtr.Zero, r.X, r.Y, r.Width, r.Height, 0x0004 /*NOZORDER*/ | 0x0010 /*NOACTIVATE*/);
+        }
+    }
+}

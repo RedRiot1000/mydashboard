@@ -22,7 +22,8 @@ $res += "/resource:$(Join-Path $here 'NOUVEAUTES.md'),MyDashboard.NOUVEAUTES.md"
 $cscArgs = @('/nologo', '/target:winexe', '/platform:anycpu', '/optimize+', '/codepage:65001',
     "/out:$exe", "/win32manifest:$here\src\app.manifest", "/win32icon:$here\src\app.ico") + $res + @(
     '/r:System.dll', '/r:System.Core.dll', '/r:System.Xml.dll', '/r:System.Xaml.dll', '/r:System.Web.Extensions.dll',
-    '/r:Microsoft.CSharp.dll', '/r:System.Drawing.dll', '/r:System.Net.dll', '/r:System.IO.Compression.dll', '/r:System.IO.Compression.FileSystem.dll', '/r:Microsoft.VisualBasic.dll', '/r:System.Management.dll', '/r:System.Security.dll',
+    '/r:Microsoft.CSharp.dll', '/r:System.Drawing.dll', '/r:System.Net.dll', '/r:System.IO.Compression.dll', '/r:System.IO.Compression.FileSystem.dll', '/r:Microsoft.VisualBasic.dll', '/r:System.Management.dll', '/r:System.Security.dll', '/r:System.Windows.Forms.dll',
+    "/r:$fw\WPF\UIAutomationClient.dll", "/r:$fw\WPF\UIAutomationTypes.dll",
     "/r:$fw\WPF\WindowsBase.dll", "/r:$fw\WPF\PresentationCore.dll", "/r:$fw\WPF\PresentationFramework.dll")
 
 & "$fw\csc.exe" @cscArgs @src

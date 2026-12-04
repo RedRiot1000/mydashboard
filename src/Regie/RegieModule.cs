@@ -1,0 +1,268 @@
+using System;
+using System.Diagnostics;
+using System.Linq;
+using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Media;
+
+namespace MyDashboard.RegieApp
+{
+    /// <summary>
+    /// Régie : tableau de bord pour l'écran 2 (volume par appli, vocal Discord, streams rangés).
+    /// Visible dans la page, ou en plein écran sur l'écran choisi (bouton « Mettre sur l'écran 2 »).
+    /// </summary>
+    public class RegieModule : Module
+    {
+        /// <summary>Lancement avec Windows : Régie sur son écran, MyDashboard réduit.</summary>
+        public const string ScreenFlag = "--regie-ecran";
+
+        RegiePage page;
+
+        public override string Id { get { return "regie"; } }
+        public override string Title { get { return "Régie"; } }
+        public override string Blurb { get { return "Volume par appli, vocal Discord et streams rangés, sur ton 2e écran."; } }
+        public override string Glyph { get { return ""; } }
+        public override bool HiddenByDefault { get { return true; } }
+        public override Color[] Colors { get { return new[] { Modules.C("#5865F2"), Modules.C("#6C72F7"), Modules.C("#9B6CFF") }; } }
+
+        protected override FrameworkElement Build()
+        {
+            page = new RegiePage(Shell.Current.Still);
+            return page;
+        }
+
+        public override void OnShown() { page.Shown(); }
+        public override void OnDisabled() { page.Disable(); }
+        public override void SelectTab(int i) { page.ShowState(i); }
+
+        /// <summary>Met Régie sur son écran (lancement avec Windows, ou réouverture si elle y était).</summary>
+        public void OpenOnScreen()
+        {
+            var v = View;   // construit la page si besoin
+            page.OpenOnScreen();
+        }
+
+        /// <summary>Au démarrage de MyDashboard : Régie revient sur l'écran 2 si elle y était, ou si on est lancé avec Windows.</summary>
+        public static void AtStartup(Shell shell, bool flag)
+        {
+            var m = shell.VisibleModules.OfType<RegieModule>().FirstOrDefault();
+            if (m == null || shell.Still) return;
+            if (flag || Config.Load().OnScreen) m.OpenOnScreen();
+        }
+    }
+
+    /// <summary>La page : le tableau, ou un encart quand il est sur l'écran 2 ; verrou si l'ancienne Régie tourne.</summary>
+    public class RegiePage : Grid
+    {
+        readonly bool still;
+        readonly Config config;
+        readonly RegieBoard board;
+        readonly Grid placeholder, locked;
+        RegieScreen screen;
+        Mutex lockMutex;
+        bool running;
+
+        public RegiePage(bool still)
+        {
+            this.still = still;
+            config = still ? new Config() : Config.Load();
+            board = new RegieBoard(config, still);
+            board.ToggleScreen += () => { if (screen == null) OpenOnScreen(); else ReturnToPage(); };
+            board.MinimizeRequested += () => { if (screen != null) screen.WindowState = WindowState.Minimized; };
+            board.ScreenChanged += () => { if (screen != null) screen.PlaceOnScreen(); };
+            Children.Add(board);
+
+            placeholder = BuildPlaceholder();
+            placeholder.Visibility = Visibility.Collapsed;
+            Children.Add(placeholder);
+
+            locked = BuildLocked();
+            locked.Visibility = Visibility.Collapsed;
+            Children.Add(locked);
+
+            // MyDashboard se ferme : on arrête tout en gardant « sur l'écran 2 » pour la prochaine fois
+            if (!still) Shell.Current.Closing += (s, e) => { if (!e.Cancel) Shutdown(); };
+        }
+
+        public void Shown() { EnsureRunning(); }
+
+        /// <summary>Démarre Discord, le volume… sauf si l'ancienne Régie est ouverte (elle ferait tout en double).</summary>
+        bool EnsureRunning()
+        {
+            if (still || running) return running;
+            if (!TakeLock())
+            {
+                locked.Visibility = Visibility.Visible;
+                return false;
+            }
+            locked.Visibility = Visibility.Collapsed;
+            running = true;
+            board.Start();
+            return true;
+        }
+
+        bool TakeLock()
+        {
+            try
+            {
+                bool first;
+                var m = new Mutex(true, "Regie.SingleInstance.v1", out first);
+                if (!first) { m.Dispose(); return false; }
+                lockMutex = m;   // gardé : l'ancienne Régie (lancée avec Windows) se ferme d'elle-même
+                return true;
+            }
+            catch { return false; }
+        }
+
+        public void OpenOnScreen()
+        {
+            if (still || screen != null) return;
+            if (!EnsureRunning()) { Shell.Current.Navigate("regie"); return; }
+            Children.Remove(board);
+            screen = new RegieScreen(board, config);
+            screen.Closed += (s, e) => { if (screen != null) ReturnToPage(); };
+            board.SetOnScreen(true);
+            placeholder.Visibility = Visibility.Visible;
+            screen.Show();
+            SaveOnScreen(true);
+        }
+
+        public void ReturnToPage()
+        {
+            if (screen == null) return;
+            var w = screen;
+            screen = null;
+            w.Content = null;
+            try { w.Close(); } catch { }
+            board.SetOnScreen(false);
+            Children.Insert(0, board);
+            placeholder.Visibility = Visibility.Collapsed;
+            SaveOnScreen(false);
+        }
+
+        void SaveOnScreen(bool on)
+        {
+            if (still) return;
+            config.OnScreen = on;
+            try { config.Save(); } catch { }
+        }
+
+        /// <summary>Page désactivée : Régie quitte l'écran 2 et s'arrête (Discord, volume, lives).</summary>
+        public void Disable()
+        {
+            ReturnToPage();
+            board.Stop();
+            running = false;
+            if (lockMutex != null) { try { lockMutex.ReleaseMutex(); } catch { } lockMutex.Dispose(); lockMutex = null; }
+        }
+
+        /// <summary>Fermeture de MyDashboard : on garde « sur l'écran 2 » pour la prochaine fois.</summary>
+        public void Shutdown()
+        {
+            board.Stop();
+            if (screen != null) { var w = screen; screen = null; w.Content = null; try { w.Close(); } catch { } }
+        }
+
+        /// <summary>Rendus de vérification : 0 = tableau, 1 = sur l'écran 2, 2 = verrou, 3 = réglages.</summary>
+        public void ShowState(int i)
+        {
+            placeholder.Visibility = i == 1 ? Visibility.Visible : Visibility.Collapsed;
+            board.Visibility = i == 0 || i == 3 ? Visibility.Visible : Visibility.Collapsed;
+            if (i == 3) board.OpenSettings();
+            locked.Visibility = i == 2 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        // ---------------------------------------------------------------- encarts
+
+        Grid BuildPlaceholder()
+        {
+            var sp = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, MaxWidth = 460 };
+            var tile = MyDashboard.Ui.GlyphTile("", 88, 34, 26, null);
+            tile.HorizontalAlignment = HorizontalAlignment.Center;
+            sp.Children.Add(tile);
+            sp.Children.Add(MyDashboard.Ui.Text("Régie est sur ton 2e écran", 22, FontWeights.Bold, "Text", new Thickness(0, 22, 0, 6), TextAlignment.Center));
+            var sub = MyDashboard.Ui.Text("Elle y reste tant que MyDashboard est ouvert, et y revient au prochain lancement.", 13.5, FontWeights.Normal, "SubText", new Thickness(0, 0, 0, 20), TextAlignment.Center);
+            sub.TextWrapping = TextWrapping.Wrap;
+            sp.Children.Add(sub);
+            var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
+            var back = MyDashboard.Ui.Button("Primary", MyDashboard.Ui.IconLabel("", "Revenir dans MyDashboard"), ReturnToPage);
+            back.Margin = new Thickness(0, 0, 8, 0);
+            row.Children.Add(back);
+            row.Children.Add(MyDashboard.Ui.Button("Ghost", MyDashboard.Ui.IconLabel("", "Montrer l'écran 2"), () =>
+            {
+                if (screen == null) return;
+                if (screen.WindowState == WindowState.Minimized) screen.WindowState = WindowState.Normal;
+                screen.Activate();
+            }));
+            sp.Children.Add(row);
+            return new Grid { Background = Brushes.Transparent, Children = { sp } };
+        }
+
+        Grid BuildLocked()
+        {
+            var sp = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, MaxWidth = 480 };
+            var tile = MyDashboard.Ui.GlyphTile("", 88, 34, 26, null);
+            tile.HorizontalAlignment = HorizontalAlignment.Center;
+            sp.Children.Add(tile);
+            sp.Children.Add(MyDashboard.Ui.Text("L'ancienne Régie est ouverte", 22, FontWeights.Bold, "Text", new Thickness(0, 22, 0, 6), TextAlignment.Center));
+            var sub = MyDashboard.Ui.Text("Les deux ne peuvent pas tourner en même temps (elles rangeraient les streams en double). Ferme-la, puis réessaie.", 13.5, FontWeights.Normal, "SubText", new Thickness(0, 0, 0, 20), TextAlignment.Center);
+            sub.TextWrapping = TextWrapping.Wrap;
+            sp.Children.Add(sub);
+            var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
+            var close = MyDashboard.Ui.Button("Primary", MyDashboard.Ui.IconLabel("", "Fermer l'ancienne Régie"), CloseOldRegie);
+            close.Margin = new Thickness(0, 0, 8, 0);
+            row.Children.Add(close);
+            row.Children.Add(MyDashboard.Ui.Button("Ghost", MyDashboard.Ui.IconLabel("", "Réessayer"), () => EnsureRunning()));
+            sp.Children.Add(row);
+            var g = new Grid { Children = { sp } };
+            g.Background = new SolidColorBrush(Color.FromArgb(0xF2, 0x0C, 0x0F, 0x1A));
+            return g;
+        }
+
+        async void CloseOldRegie()
+        {
+            foreach (var p in Process.GetProcessesByName("Regie"))
+            {
+                try { if (!p.CloseMainWindow()) p.Kill(); } catch { }
+            }
+            await System.Threading.Tasks.Task.Delay(1500);
+            foreach (var p in Process.GetProcessesByName("Regie")) { try { p.Kill(); } catch { } }
+            await System.Threading.Tasks.Task.Delay(500);
+            if (EnsureRunning()) Shell.Current.Toast("Régie tourne maintenant dans MyDashboard", "");
+        }
+    }
+
+    /// <summary>Fenêtre sans bord qui occupe l'écran choisi et accueille le tableau.</summary>
+    public class RegieScreen : Window
+    {
+        readonly RegieBoard board;
+        readonly Config config;
+
+        public RegieScreen(RegieBoard board, Config config)
+        {
+            this.board = board; this.config = config;
+            Title = "Régie";
+            WindowStyle = WindowStyle.None;
+            ResizeMode = ResizeMode.NoResize;
+            Background = Ui.Bg;
+            FontFamily = Ui.Font;
+            ShowActivated = false;
+            Width = 1600; Height = 900;
+            try { Icon = Application.Current.MainWindow.Icon; } catch { }
+            Content = board;
+            SourceInitialized += (s, e) => PlaceOnScreen();
+            EventHandler moved = (s, e) => Dispatcher.BeginInvoke(new Action(PlaceOnScreen));
+            Microsoft.Win32.SystemEvents.DisplaySettingsChanged += moved;
+            Closed += (s, e) => Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= moved;
+            Activated += (s, e) => Dispatcher.BeginInvoke(new Action(board.BringStreamsToTop));
+        }
+
+        public void PlaceOnScreen()
+        {
+            var h = new WindowInteropHelper(this).Handle;
+            if (h != IntPtr.Zero) Screens.Place(h, Screens.Pick(config.Screen));
+        }
+    }
+}

@@ -18,6 +18,9 @@ namespace MyDashboard
         public abstract string Glyph { get; }      // icône Segoe Fluent / MDL2
         public abstract Color[] Colors { get; }    // 3 couleurs du dégradé d'accent
 
+        /// <summary>true = page masquée tant qu'on ne l'active pas dans Réglages.</summary>
+        public virtual bool HiddenByDefault { get { return false; } }
+
         /// <summary>false = pas encore porté : la page affiche « Bientôt ».</summary>
         public virtual bool Ready { get { return true; } }
 
@@ -44,6 +47,10 @@ namespace MyDashboard
         /// <summary>Rendus de vérification : onglet affiché dans la page (si elle en a).</summary>
         public virtual void SelectTab(int i) { }
         public virtual void OnHidden() { }
+        /// <summary>Page désactivée dans Réglages : arrêter ce qui tourne en fond.</summary>
+        public virtual void OnDisabled() { }
+        /// <summary>Page réactivée dans Réglages.</summary>
+        public virtual void OnEnabled() { }
     }
 
     /// <summary>Module pas encore porté.</summary>
@@ -94,6 +101,8 @@ namespace MyDashboard
                 new DisqueApp.DisqueModule(),
                 new PcAJourApp.PcAJourModule(),
                 new GarageApp.GarageModule(),
+                new RegieApp.RegieModule(),
+                new RustDiagApp.RustDiagModule(),
             };
         }
     }
