@@ -27,7 +27,7 @@ namespace MyDashboard.DisqueApp
         public override bool Busy { get { return page != null && page.Scanning; } }
         public override string BusyText { get { return "Une analyse de disque est en cours."; } }
         public override void Cancel() { if (page != null) page.Stop(); }
-        public void SelectTab(int i) { if (page != null) page.SelectTab(i); }
+        public override void SelectTab(int i) { if (page != null) page.SelectTab(i); }
         public override bool AcceptsFiles { get { return true; } }
         public override void ReceiveFiles(IList<string> paths)
         {

@@ -167,6 +167,13 @@ namespace MyDashboard
         }
 
         /// <summary>Change toutes les couleurs d'accent (boutons, interrupteurs, fond…) pour la page affichée.</summary>
+        /// <summary>Recopie les couleurs d'accent de la page affichée (fenêtres de dialogue des modules).</summary>
+        public void CopyAccentTo(ResourceDictionary d)
+        {
+            foreach (var k in new[] { "Accent", "Glow", "AccentSolid", "AccentLight", "AccentSoft", "NavSel", "Blob1", "Blob2", "Blob3" })
+                if (root.Resources.Contains(k)) d[k] = root.Resources[k];
+        }
+
         void SetAccent(Color[] c)
         {
             var r = root.Resources;

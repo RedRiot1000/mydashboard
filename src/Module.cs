@@ -41,6 +41,8 @@ namespace MyDashboard
         protected abstract FrameworkElement Build();
 
         public virtual void OnShown() { }
+        /// <summary>Rendus de vérification : onglet affiché dans la page (si elle en a).</summary>
+        public virtual void SelectTab(int i) { }
         public virtual void OnHidden() { }
     }
 
@@ -91,6 +93,7 @@ namespace MyDashboard
                 new MasqueApp.MasqueModule(),
                 new DisqueApp.DisqueModule(),
                 new PcAJourApp.PcAJourModule(),
+                new GarageApp.GarageModule(),
             };
         }
     }

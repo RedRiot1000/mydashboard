@@ -26,6 +26,8 @@ namespace MyDashboard
 
             // --pcajour-do … : processus administrateur qui installe les mises à jour de PC à Jour (pas d'instance unique)
             if (args.Contains(PcAJourApp.AdminRun.Flag)) { PcAJourApp.AdminRun.Run(args.ToList()); return; }
+            // tests de Garage sans fenêtre
+            if (args.Contains("--garage-selftest") || args.Contains("--garage-scan")) { GarageApp.GarageModule.TestMain(args); return; }
 
             // --render image.png [module] : rendu hors écran, aucune fenêtre ne s'ouvre
             int render = Array.IndexOf(args, "--render");
@@ -79,8 +81,8 @@ namespace MyDashboard
                 int tab;
                 if (ti >= 0 && ti + 1 < args.Length && int.TryParse(args[ti + 1], out tab))
                 {
-                    var dm = shell.AllModules.OfType<DisqueApp.DisqueModule>().FirstOrDefault();
-                    if (dm != null && dm.Built) dm.SelectTab(tab);
+                    var tm = shell.AllModules.FirstOrDefault(m => m.Id == page);
+                    if (tm != null && tm.Built) tm.SelectTab(tab);
                 }
                 shell.RenderTo(args[render + 1], 1240, 820);
                 return;

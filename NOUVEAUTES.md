@@ -3,6 +3,10 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.1.2 — 4 décembre 2026
+- Garage : nouvelle page pour gérer les mods de GTA V (bibliothèque, presets, partie temporaire, jeu propre pour le online).
+- Garage reprend directement la bibliothèque de l'ancien Garage ; les deux ne peuvent pas être ouverts en même temps.
+
 ## 0.1.1 — 4 décembre 2026
 - Historique des mises à jour : toutes les versions et ce qu'elles changent, dans Réglages.
 - Après une mise à jour, l'accueil affiche les nouveautés de la version installée.
