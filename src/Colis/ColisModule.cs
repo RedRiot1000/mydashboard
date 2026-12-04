@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -37,6 +37,14 @@ namespace MyDashboard.ColisApp
         public override string Glyph { get { return ""; } }
         public override Color[] Colors { get { return new[] { Modules.C("#10B981"), Modules.C("#06B6D4"), Modules.C("#3B82F6") }; } }
         public override bool Busy { get { return page != null && page.Working; } }
+        public override HomeStatus GetHomeStatus()
+        {
+            if (page != null && page.Working) return new HomeStatus("Envoi en cours…", HomeStatus.Tone.Live);
+            var hist = Store.LoadHistory();
+            int alive = hist.Count(h => h.Url != null && !(h.ExpiresDate.HasValue && h.ExpiresDate.Value < DateTime.Now));
+            if (alive > 0) return new HomeStatus(alive + " lien" + (alive > 1 ? "s" : "") + " en ligne", HomeStatus.Tone.Good);
+            return new HomeStatus(hist.Count == 0 ? "Aucun envoi pour l'instant" : "Aucun lien actif", HomeStatus.Tone.Neutral);
+        }
         public override string BusyText { get { return "Un colis est en cours de compression ou d'envoi."; } }
         public override void Cancel() { if (page != null) page.CancelWork(); }
         public override bool AcceptsFiles { get { return true; } }
@@ -269,6 +277,7 @@ namespace MyDashboard.ColisApp
         void OnDrop(object s, DragEventArgs e)
         {
             F<Border>("DropOverlay").Visibility = Visibility.Collapsed;
+            e.Handled = true;
             if (working || !e.Data.GetDataPresent(DataFormats.FileDrop)) return;
             AddPaths((string[])e.Data.GetData(DataFormats.FileDrop));
         }
@@ -519,12 +528,18 @@ namespace MyDashboard.ColisApp
                     var bounds = new List<KeyValuePair<long, string>>();
                     foreach (var it in items) { acc += it.Length; bounds.Add(new KeyValuePair<long, string>(acc, it.Name)); }
                     int bi = 0;
+                    var skipped = new List<string>();
+                    skipNote = null;
                     ZipWriter.Create(partial, items, job.Password, job.Level, done =>
                     {
                         Interlocked.Exchange(ref cur, done);
                         while (bi < bounds.Count - 1 && bounds[bi].Key < done) bi++;
                         if (bounds.Count > 0) curFile = bounds[bi].Value;
-                    }, () => cancel);
+                    }, () => cancel, skipped);
+                    if (skipped.Count > 0)
+                        skipNote = skipped.Count + " fichier" + (skipped.Count > 1 ? "s" : "") + " ignoré" + (skipped.Count > 1 ? "s" : "")
+                            + " (ouvert" + (skipped.Count > 1 ? "s" : "") + " par un autre programme ou protégé" + (skipped.Count > 1 ? "s" : "") + ") : "
+                            + string.Join(", ", skipped.Take(3).Select(Path.GetFileName)) + (skipped.Count > 3 ? "…" : "");
                     File.Move(partial, archive);
                     partial = null;
                     toSend = archive;
@@ -538,7 +553,8 @@ namespace MyDashboard.ColisApp
 
                 // --- envoi (avec bascule éventuelle) ---
                 var order = new List<Service> { job.Service };
-                if (job.Fallback) order.AddRange(Uploader.Services.Where(s => s != job.Service));
+                // jamais de bascule d'un service éphémère vers un lien permanent (Catbox) sans que tu l'aies choisi
+                if (job.Fallback) order.AddRange(Uploader.Services.Where(s => s != job.Service && (job.Service.Permanent || !s.Permanent)));
                 long size = new FileInfo(toSend).Length;
                 var errors = new List<string>();
                 foreach (var svc in order)
@@ -645,8 +661,17 @@ namespace MyDashboard.ColisApp
                 F<UIElement>("BtnCopy").Visibility = url != null ? Visibility.Visible : Visibility.Collapsed;
                 F<UIElement>("BtnOpen").Visibility = url != null ? Visibility.Visible : Visibility.Collapsed;
                 F<UIElement>("BtnFolder").Visibility = localPath != null && File.Exists(localPath) ? Visibility.Visible : Visibility.Collapsed;
+                if (skipNote != null)
+                {
+                    F<TextBlock>("DoneTitle").Text += "  ·  incomplet";
+                    MessageBox.Show(Shell.Current, "Le colis est prêt, mais " + skipNote + "\n\nFerme le programme qui les utilise puis refais le colis si tu en as besoin.",
+                        "Colis", MessageBoxButton.OK, MessageBoxImage.Information);
+                    skipNote = null;
+                }
             }));
         }
+
+        volatile string skipNote;   // fichiers sautés pendant la compression (montré à la fin)
 
         void Fail(string title, string message, string savedArchive)
         {
@@ -751,7 +776,7 @@ namespace MyDashboard.ColisApp
             foreach (var n in new[] { "BtnAddFiles", "BtnAddFiles2", "BtnAddFolder", "BtnAddFolder2", "BtnClear", "ArchiveName", "Password" })
                 F<UIElement>(n).IsEnabled = !lockUi;
             if (!lockUi) UpdateHints();
-            if (state == "ready") lastFailed = false;
+            if (state == "ready") { lastFailed = false; TaskbarItemInfo.ProgressState = TaskbarItemProgressState.None; }
         }
 
         static string UniquePath(string path)

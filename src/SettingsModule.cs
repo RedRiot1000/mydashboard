@@ -37,6 +37,18 @@ namespace MyDashboard
             pages.Children.Add(pagesList);
             root.Children.Add(Spaced(Ui.Card(pages, new Thickness(22, 18, 22, 14))));
 
+            // --- Fenêtre ---
+            var win = new StackPanel();
+            win.Children.Add(Section("", "Fenêtre"));
+            win.Children.Add(Ui.Toggle("La croix range MyDashboard près de l'horloge au lieu de le quitter", shell.Settings.CloseToTray,
+                on => { shell.Settings.CloseToTray = on; shell.Settings.Save(); shell.UpdateTray(); }));
+            win.Children.Add(Ui.Text("Pratique pour laisser tourner Régie, Surveille Rust ou la boîte mail de Masque. Clic droit sur l'icône pour ouvrir un outil ou quitter.",
+                12.5, FontWeights.Normal, "FaintText", new Thickness(0, 8, 0, 10)));
+            win.Children.Add(Ui.Text("Raccourcis : Ctrl+1 à Ctrl+9 ouvrent les outils dans l'ordre de la barre latérale, Ctrl+0 ouvre les Réglages. "
+                + "Des fichiers lâchés sur la fenêtre partent dans l'outil affiché s'il sait les prendre, sinon dans Colis.",
+                12.5, FontWeights.Normal, "FaintText", new Thickness(0)));
+            root.Children.Add(Spaced(Ui.Card(win, new Thickness(22, 18, 22, 18))));
+
             // --- Mises à jour ---
             var up = new StackPanel();
             up.Children.Add(Section("", "Mises à jour"));
@@ -109,6 +121,13 @@ namespace MyDashboard
             });
             gh.Margin = new Thickness(10, 0, 0, 0);
             links.Children.Add(gh);
+            var log = Ui.Button("Ghost", Ui.IconLabel("", "Journal d'erreurs"), () =>
+            {
+                if (!File.Exists(Program.ErrorLogPath)) { shell.Toast("Aucune erreur enregistrée", ""); return; }
+                try { Process.Start(new ProcessStartInfo(Program.ErrorLogPath) { UseShellExecute = true }); } catch { }
+            });
+            log.Margin = new Thickness(10, 0, 0, 0);
+            links.Children.Add(log);
             about.Children.Add(links);
             root.Children.Add(Spaced(Ui.Card(about, new Thickness(22, 18, 22, 18))));
 

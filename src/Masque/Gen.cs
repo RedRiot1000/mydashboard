@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -87,7 +87,7 @@ namespace MyDashboard.MasqueApp
             {
                 case 0: return Pick(Nouns) + Pick(Adjs) + (10 + Next(90));
                 case 1: return Pick(Nouns) + Pick(Adjs);
-                case 2: return Plain(id.Prenom) + Plain(id.Nom).Substring(0, 1) + (100 + Next(900));
+                case 2: { var n = Plain(id.Nom); var p = Plain(id.Prenom); if (p.Length == 0) goto default; return p + (n.Length > 0 ? n.Substring(0, 1) : "") + (100 + Next(900)); }
                 default: return "x" + Pick(Nouns) + Pick(Adjs) + "x";
             }
         }

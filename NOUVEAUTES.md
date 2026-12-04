@@ -1,7 +1,25 @@
-# Historique des mises à jour
+﻿# Historique des mises à jour
 
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
+
+## 0.1.4 — 5 décembre 2026
+- Accueil refait : l'état du PC en direct (processeur, mémoire, disque système, allumé depuis).
+- Chaque outil montre son état sur sa tuile : liens Colis en ligne, identités, place libre, points à traiter, mods actifs…
+- Les nouveautés n'affichent plus que la dernière version (le reste est dans l'historique).
+- Barre latérale : chaque outil a son icône à ses couleurs, et la version est affichée en bas.
+- Nouveau réglage : la croix peut ranger MyDashboard près de l'horloge (Régie, Surveille Rust ou la boîte mail continuent) ; clic droit sur l'icône pour ouvrir un outil ou quitter.
+- Raccourcis Ctrl+1 à Ctrl+9 pour passer d'un outil à l'autre, Ctrl+0 pour les Réglages ; la fenêtre retient sa place.
+- Des fichiers lâchés n'importe où sur la fenêtre partent dans l'outil affiché, ou dans Colis.
+- Journal des erreurs (Réglages, À propos) pour comprendre un plantage.
+- Colis : un fichier ouvert par un autre programme est sauté et signalé au lieu de faire échouer tout le colis ; plus de bascule d'un envoi éphémère vers un lien permanent.
+- Masque : un fichier d'identités illisible est mis de côté au lieu d'être écrasé ; l'adresse d'une identité enregistrée n'est plus remplacée sans demander ; la relève ralentit quand la page est cachée.
+- Analyse Disque : en analysant un seul dossier, plus de faux conseils (un dossier « AMD » ou « NVIDIA » n'est plus pris pour un reste de pilote).
+- PC à Jour : plus de faux « tout est à jour » sans Internet ; l'analyse ne s'arrête plus sur une carte mère inconnue ; fermer l'installation en cours demande confirmation.
+- Garage : retour arrière complet si une activation échoue, bibliothèque relue après l'ancien Garage, mods remis si le lancement « jeu propre » est annulé, paquets .oiv piégés bloqués, jamais de suppression définitive en douce.
+- Régie : la connexion Discord n'est plus perdue quand Internet saute, plus de fenêtre d'autorisation en boucle ; Régie ne recouvre plus l'écran principal s'il n'y a qu'un écran ou si l'écran 2 est débranché.
+- Surveille Rust : la carte graphique qui ne répond plus ne bloque plus la surveillance ; textes du bilan réseau plus justes.
+- Mise à jour : plus d'erreur si on clique « Vérifier maintenant » après une mise à jour déjà installée ; « Envoyer vers » marche aussi quand MyDashboard tourne en administrateur.
 
 ## 0.1.3 — 4 décembre 2026
 - Régie : nouvelle page avec le volume de chaque appli, qui est en vocal sur Discord et les bulles de messages.

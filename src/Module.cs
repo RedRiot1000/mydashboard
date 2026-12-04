@@ -18,6 +18,12 @@ namespace MyDashboard
         public abstract string Glyph { get; }      // icône Segoe Fluent / MDL2
         public abstract Color[] Colors { get; }    // 3 couleurs du dégradé d'accent
 
+        /// <summary>
+        /// Une ligne d'état pour la tuile de l'accueil (« 5 liens actifs »…), ou null.
+        /// Appelée hors du fil de l'interface : lire des fichiers ou des champs simples, jamais l'interface.
+        /// </summary>
+        public virtual HomeStatus GetHomeStatus() { return null; }
+
         /// <summary>true = page masquée tant qu'on ne l'active pas dans Réglages.</summary>
         public virtual bool HiddenByDefault { get { return false; } }
 
@@ -51,6 +57,15 @@ namespace MyDashboard
         public virtual void OnDisabled() { }
         /// <summary>Page réactivée dans Réglages.</summary>
         public virtual void OnEnabled() { }
+    }
+
+    /// <summary>État affiché sur la tuile d'un outil à l'accueil.</summary>
+    public class HomeStatus
+    {
+        public enum Tone { Neutral, Good, Warn, Live }
+        public string Text;
+        public Tone Kind;
+        public HomeStatus(string text, Tone kind) { Text = text; Kind = kind; }
     }
 
     /// <summary>Module pas encore porté.</summary>

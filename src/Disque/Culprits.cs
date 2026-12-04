@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Management;
@@ -178,7 +178,7 @@ namespace MyDashboard.DisqueApp
 
         static readonly CulpritDef SteamShader = new CulpritDef("Cache de shaders Steam", Safety.Yes,
             "Cache graphique des jeux Steam. Se recrée tout seul (le premier lancement d'un jeu peut être un peu plus lent).",
-            "Fermer Steam puis supprimer le contenu du dossier. Ou dans Steam : Paramètres → Téléchargements → « Vider le cache de téléchargement ».");
+            "Fermer Steam puis supprimer le contenu du dossier. Pour qu'il ne revienne pas : Steam → Paramètres → Téléchargements → désactiver « Pré-mise en cache des shaders ».");
         static readonly CulpritDef SteamDownloading = new CulpritDef("Téléchargements Steam en cours / abandonnés", Safety.Careful,
             "Jeux ou mises à jour en cours de téléchargement.", "Dans Steam, onglet Téléchargements : annuler les téléchargements qui ne servent plus.");
         static readonly CulpritDef SteamTemp = new CulpritDef("Fichiers temporaires Steam", Safety.Yes,
@@ -206,12 +206,14 @@ namespace MyDashboard.DisqueApp
             "Espace utilisé sur le disque mais que l'analyse n'a pas pu lire : dossiers protégés (autres comptes, dossiers système), points de restauration, fichiers système spéciaux.",
             "Si l'outil n'est pas en mode administrateur, cliquer « Relancer en administrateur » et refaire l'analyse : une grande partie deviendra visible. Le reste est souvent dû aux points de restauration (voir bouton « Protection du système »).") { Open = OpenKind.None };
 
-        public static List<CulpritHit> Find(Scanner sc)
+        /// <param name="relPrefix">chemin du dossier analysé depuis la racine du disque ("" pour un disque entier),
+        /// pour que les règles « à la racine » (C:\AMD, Windows\Installer…) ne s'appliquent qu'au bon endroit</param>
+        public static List<CulpritHit> Find(Scanner sc, string relPrefix)
         {
             var hits = new Dictionary<string, CulpritHit>(StringComparer.OrdinalIgnoreCase);
-            Walk(sc.Root, "", null, null, hits);
+            Walk(sc.Root, (relPrefix ?? "").Trim('\\').ToLowerInvariant(), null, null, hits);
 
-            foreach (var f in sc.RootFiles)
+            foreach (var f in (relPrefix ?? "").Length == 0 ? sc.RootFiles : new List<FileEntry>())
             {
                 string n = f.Name.ToLowerInvariant();
                 CulpritDef def = null;

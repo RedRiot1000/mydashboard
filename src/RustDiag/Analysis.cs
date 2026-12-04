@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -135,16 +135,19 @@ namespace MyDashboard.RustDiagApp
             d.Rows.Add(new Row { Label = "Ping Internet (pire)", Before = netB.Count == 0 ? "—" : netB.Max(p => p.Ms) + " ms", During = netMax + " ms" });
             d.Rows.Add(new Row { Label = "Pings perdus", Before = before.Count == 0 ? "—" : before.Count(p => p.Lost).ToString(), During = (boxLost + netLost).ToString() });
 
-            string figures = string.Format("box jusqu'à {0} ms, Internet jusqu'à {1} ms", boxMax, netMax);
+            string figures = box.Count > 0 ? string.Format("box jusqu'à {0} ms, Internet jusqu'à {1} ms", boxMax, netMax)
+                                           : string.Format("Internet jusqu'à {0} ms ; box non trouvée", netMax);
             if (boxLost > 0 || boxMax >= 100)
                 Add(d, 92, "La liaison entre ton PC et ta box a lâché",
                     string.Format("{0} ping{1} perdu{1} vers la box ({2}). Le problème est chez toi : câble Ethernet, prise de la box ou carte réseau. Essaie un autre câble et un autre port de la box.", boxLost, boxLost > 1 ? "s" : "", figures));
             else if (netLost > 0 || (netMax >= 150 && netMax >= 3 * Math.Max(netAvgB, 10)))
                 Add(d, 88, "Ta connexion Internet a coupé",
-                    string.Format("La box répondait bien, mais {0} ping{1} vers Internet {2} perdu{1} ({3}). Le problème vient de la box ou de ton fournisseur : si ça se répète, redémarre la box, puis appelle ton fournisseur.", netLost, netLost > 1 ? "s" : "", netLost > 1 ? "ont été" : "a été", figures));
+                    string.Format((box.Count > 0 ? "La box répondait bien, mais {0}" : "{0}") + " ping{1} vers Internet {2} perdu{1} ({3}). Le problème vient de la box ou de ton fournisseur : si ça se répète, redémarre la box, puis appelle ton fournisseur.", netLost, netLost > 1 ? "s" : "", netLost > 1 ? "ont été" : "a été", figures));
             else
                 Add(d, 20, d.Findings.Count == 0 ? "Ni ton PC ni ta connexion n'ont bougé" : "Ta connexion était parfaite",
-                    "Aucun ping perdu vers la box ni vers Internet (" + figures + "). Un lag ou un rollback vient alors du serveur Rust, pas de chez toi : regarde si les autres joueurs l'ont eu en même temps.");
+                    "Aucun ping perdu " + (box.Count > 0 ? "vers la box ni vers Internet" : "vers Internet") + " (" + figures + ")."
+                    + (d.Findings.Count == 0 ? " Un lag ou un rollback vient alors du serveur Rust, pas de chez toi : regarde si les autres joueurs l'ont eu en même temps."
+                                             : " Le problème vient donc de ton PC (voir au-dessus), pas du réseau."));
         }
 
         static Row R(string label, List<Sample> before, double b, double d, string format, string unit)

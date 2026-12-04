@@ -17,6 +17,10 @@ namespace MyDashboard
         public double Height { get; set; }
         public bool Maximized { get; set; }
         public string LastSeenVersion { get; set; }   // dernière version dont les nouveautés ont été lues
+        public bool HasPos { get; set; }              // position de la fenêtre retenue
+        public double Left { get; set; }
+        public double Top { get; set; }
+        public bool CloseToTray { get; set; }         // la croix range MyDashboard près de l'horloge au lieu de le quitter
 
         public Settings()
         {

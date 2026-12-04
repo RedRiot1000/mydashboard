@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -31,6 +31,11 @@ namespace MyDashboard.PcAJourApp
         }
         /// <summary>Première visite : lance l'analyse (pas au démarrage de MyDashboard).</summary>
         public override void OnShown() { page.FirstShow(); }
+        public override HomeStatus GetHomeStatus()
+        {
+            if (page == null) return new HomeStatus("Pas encore analysé", HomeStatus.Tone.Neutral);
+            return page.HomeLine();
+        }
     }
 
     public class PcAJourPage
@@ -143,7 +148,7 @@ namespace MyDashboard.PcAJourApp
         {
             if (scanning || installing) return;
             scanning = true;
-            items.Clear();
+            lock (items) items.Clear();
             scanBtn.IsEnabled = false; installBtn.IsEnabled = false; copyBtn.IsEnabled = false;
             summary.Text = "Analyse en cours…";
             status.Text = "";
@@ -159,7 +164,7 @@ namespace MyDashboard.PcAJourApp
                     machine.Text = hw.Summary;
                     var all = new List<Item>();
                     Scanner.Run(hw, (found, done, total) => { lock (all) all.AddRange(found); }).Wait();
-                    items.AddRange(all);
+                    lock (items) items.AddRange(all);
                 }
                 catch (Exception e) { status.Text = "Erreur : " + e.Message; }
                 ScanEnded();
@@ -172,7 +177,7 @@ namespace MyDashboard.PcAJourApp
                 machine.Text = hw.Summary;
                 await Scanner.Run(hw, (found, done, total) => root.Dispatcher.Invoke(new Action(() =>
                 {
-                    items.AddRange(found);
+                    lock (items) items.AddRange(found);
                     SetProgress((double)done / total);
                     status.Text = "Vérification " + done + " sur " + total + "…";
                     Render();
@@ -237,6 +242,20 @@ namespace MyDashboard.PcAJourApp
             }
         }
 
+        /// <summary>Ligne de l'accueil (lue hors du fil de l'interface : liste recopiée).</summary>
+        public HomeStatus HomeLine()
+        {
+            if (scanning) return new HomeStatus("Analyse en cours…", HomeStatus.Tone.Live);
+            List<Item> copy;
+            lock (items) copy = items.ToList();
+            if (copy.Count == 0) return new HomeStatus("Pas encore analysé", HomeStatus.Tone.Neutral);
+            int n = copy.Count(i => !IsIgnored(i) && (i.Status == St.Update || i.Status == St.Tune || i.Status == St.Check));
+            int e = copy.Count(i => !IsIgnored(i) && i.Status == St.Error);
+            if (n > 0) return new HomeStatus(n + " point" + (n > 1 ? "s" : "") + " à traiter", HomeStatus.Tone.Warn);
+            if (e > 0) return new HomeStatus(e + " élément" + (e > 1 ? "s" : "") + " non vérifié" + (e > 1 ? "s" : ""), HomeStatus.Tone.Warn);
+            return new HomeStatus("Ton PC est à jour", HomeStatus.Tone.Good);
+        }
+
         void RenderHeader()
         {
             int upd = Count(St.Update), tune = Count(St.Tune), chk = Count(St.Check), ok = Count(St.Ok), err = Count(St.Error);
@@ -247,7 +266,12 @@ namespace MyDashboard.PcAJourApp
             counters.Children.Add(Counter(ok, "à jour", St.Ok));
             if (err > 0) counters.Children.Add(Counter(err, "non vérifiés", St.Error));
             if (!scanning && items.Count > 0)
-                summary.Text = upd + tune + chk + err == 0 ? "Ton PC est à jour" : upd + tune + chk + " point" + (upd + tune + chk > 1 ? "s" : "") + " à traiter";
+            {
+                int n = upd + tune + chk;
+                summary.Text = n > 0 ? n + " point" + (n > 1 ? "s" : "") + " à traiter"
+                             : err > 0 ? err + " élément" + (err > 1 ? "s" : "") + " non vérifié" + (err > 1 ? "s" : "") + " (relance l'analyse)"
+                             : "Ton PC est à jour";
+            }
             UpdateInstallButton();
         }
 
@@ -525,9 +549,18 @@ namespace MyDashboard.PcAJourApp
             Content = root;
 
             var ins = new Installer(Log, v => Dispatcher.BeginInvoke(new Action(() => { bar.IsIndeterminate = false; bar.Value = v; })), dryRun);
+            bool running = true;
+            // fermer en pleine installation couperait winget ou Windows Update au milieu
+            Closing += (s, e) =>
+            {
+                if (!running) return;
+                if (MessageBox.Show(this, "L'installation est en cours. La couper maintenant peut laisser un programme à moitié mis à jour.\n\nFermer quand même ?",
+                        "PC à Jour", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) e.Cancel = true;
+            };
             ContentRendered += async (s, e) =>
             {
                 await Task.Run(() => ins.Run(jobs));
+                running = false;
                 bar.IsIndeterminate = false; bar.Value = 0;
                 head.Text = ins.Failures == 0 ? "Terminé" : "Terminé avec " + ins.Failures + " échec(s)";
                 if (autoClose) Close();

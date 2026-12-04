@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
@@ -458,6 +458,8 @@ namespace MyDashboard.GarageApp
         {
             var tmp = Path + ".garage-tmp";
             var tocLen = Align(BuildToc(Root, Encryption).Length);
+            try
+            {
             using (var o = new FileStream(tmp, FileMode.Create, FileAccess.Write))
             {
                 long pos = tocLen;
@@ -475,10 +477,12 @@ namespace MyDashboard.GarageApp
                 var toc = BuildToc(Root, Encryption);
                 o.Position = 0; o.Write(toc, 0, toc.Length);
             }
+            }
+            catch { try { File.Delete(tmp); } catch { } throw; }   // disque plein… : l'archive d'origine n'a pas été touchée
             foreach (var e in all) { e.NewData = null; e.NewDataFile = null; }
             fs.Dispose();
-            File.Copy(tmp, Path, true);
-            File.Delete(tmp);
+            // remplacement d'un coup (même disque) : une coupure ne laisse jamais une archive à moitié copiée
+            File.Replace(tmp, Path, null);
             fs = new FileStream(Path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
             Dirty = false;
         }

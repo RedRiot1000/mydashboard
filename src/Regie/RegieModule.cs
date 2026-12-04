@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.Linq;
 using System.Threading;
@@ -25,6 +25,11 @@ namespace MyDashboard.RegieApp
         public override string Blurb { get { return "Volume par appli, vocal Discord et streams rangés, sur ton 2e écran."; } }
         public override string Glyph { get { return ""; } }
         public override bool HiddenByDefault { get { return true; } }
+        public override HomeStatus GetHomeStatus()
+        {
+            if (page == null) return new HomeStatus("En veille", HomeStatus.Tone.Neutral);
+            return page.OnScreen ? new HomeStatus("Sur l'écran 2", HomeStatus.Tone.Live) : new HomeStatus("Prête", HomeStatus.Tone.Good);
+        }
         public override Color[] Colors { get { return new[] { Modules.C("#5865F2"), Modules.C("#6C72F7"), Modules.C("#9B6CFF") }; } }
 
         protected override FrameworkElement Build()
@@ -87,6 +92,7 @@ namespace MyDashboard.RegieApp
         }
 
         public void Shown() { EnsureRunning(); }
+        public bool OnScreen { get { return screen != null; } }
 
         /// <summary>Démarre Discord, le volume… sauf si l'ancienne Régie est ouverte (elle ferait tout en double).</summary>
         bool EnsureRunning()
@@ -100,6 +106,7 @@ namespace MyDashboard.RegieApp
             locked.Visibility = Visibility.Collapsed;
             running = true;
             board.Start();
+            if (config.AutoStart) config.ApplyAutoStart();   // remet le lancement avec Windows s'il était coupé par une désactivation
             return true;
         }
 
@@ -120,16 +127,28 @@ namespace MyDashboard.RegieApp
         {
             if (still || screen != null) return;
             if (!EnsureRunning()) { Shell.Current.Navigate("regie"); return; }
+            if (Screens.PickOrNull(config.Screen) == null)
+            {
+                Shell.Current.Toast("Un seul écran branché : Régie reste dans MyDashboard", "\uE7F4");
+                return;
+            }
             Children.Remove(board);
             screen = new RegieScreen(board, config);
             screen.Closed += (s, e) => { if (screen != null) ReturnToPage(); };
+            screen.ScreenLost += () =>
+            {
+                ReturnToPage(true);   // garde « sur l'écran 2 » : elle y retournera au prochain lancement
+                Shell.Current.Toast("Écran 2 débranché : Régie revient dans MyDashboard", "\uE7F4");
+            };
             board.SetOnScreen(true);
             placeholder.Visibility = Visibility.Visible;
             screen.Show();
             SaveOnScreen(true);
         }
 
-        public void ReturnToPage()
+        public void ReturnToPage() { ReturnToPage(false); }
+
+        void ReturnToPage(bool keepFlag)
         {
             if (screen == null) return;
             var w = screen;
@@ -139,7 +158,7 @@ namespace MyDashboard.RegieApp
             board.SetOnScreen(false);
             Children.Insert(0, board);
             placeholder.Visibility = Visibility.Collapsed;
-            SaveOnScreen(false);
+            if (!keepFlag) SaveOnScreen(false);
         }
 
         void SaveOnScreen(bool on)
@@ -155,6 +174,8 @@ namespace MyDashboard.RegieApp
             ReturnToPage();
             board.Stop();
             running = false;
+            // plus de lancement avec Windows tant que la page est désactivée (le choix est gardé pour la réactivation)
+            if (!still && config.AutoStart) { config.AutoStart = false; config.ApplyAutoStart(); config.AutoStart = true; }
             if (lockMutex != null) { try { lockMutex.ReleaseMutex(); } catch { } lockMutex.Dispose(); lockMutex = null; }
         }
 
@@ -253,16 +274,23 @@ namespace MyDashboard.RegieApp
             try { Icon = Application.Current.MainWindow.Icon; } catch { }
             Content = board;
             SourceInitialized += (s, e) => PlaceOnScreen();
-            EventHandler moved = (s, e) => Dispatcher.BeginInvoke(new Action(PlaceOnScreen));
+            EventHandler moved = (s, e) => Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (Screens.PickOrNull(config.Screen) == null) { var h = ScreenLost; if (h != null) h(); }
+                else PlaceOnScreen();
+            }));
             Microsoft.Win32.SystemEvents.DisplaySettingsChanged += moved;
             Closed += (s, e) => Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= moved;
             Activated += (s, e) => Dispatcher.BeginInvoke(new Action(board.BringStreamsToTop));
         }
 
+        public event Action ScreenLost;
+
         public void PlaceOnScreen()
         {
             var h = new WindowInteropHelper(this).Handle;
-            if (h != IntPtr.Zero) Screens.Place(h, Screens.Pick(config.Screen));
+            var s = Screens.PickOrNull(config.Screen);
+            if (h != IntPtr.Zero && s != null) Screens.Place(h, s);
         }
     }
 }

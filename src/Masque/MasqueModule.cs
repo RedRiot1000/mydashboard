@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -26,13 +26,22 @@ namespace MyDashboard.MasqueApp
         public override string Blurb { get { return "Identités jetables : faux profil, vraie boîte mail temporaire et alias."; } }
         public override string Glyph { get { return ""; } }
         public override Color[] Colors { get { return new[] { Modules.C("#8B5CF6"), Modules.C("#D946EF"), Modules.C("#EC4899") }; } }
+        public override HomeStatus GetHomeStatus()
+        {
+            if (!Shell.Current.Still) MasqueInfo.MigrateFromStandalone();
+            int n = Store.LoadIdentities().Count;
+            return n == 0 ? new HomeStatus("Aucune identité enregistrée", HomeStatus.Tone.Neutral)
+                          : new HomeStatus(n + " identité" + (n > 1 ? "s" : "") + " enregistrée" + (n > 1 ? "s" : ""), HomeStatus.Tone.Good);
+        }
         protected override FrameworkElement Build()
         {
             if (!Shell.Current.Still) MasqueInfo.MigrateFromStandalone();
             page = new MasquePage(Shell.Current.Still);
             return page.Root;
         }
-        public override void OnShown() { page.Start(); }
+        public override void OnShown() { page.Start(); page.SetPolling(true); }
+        public override void OnHidden() { page.SetPolling(false); }
+        public override void OnDisabled() { page.Stop(); }
     }
 
     public class MasquePage
@@ -45,9 +54,24 @@ namespace MyDashboard.MasqueApp
         /// <summary>Première visite : prépare une identité (et sa boîte mail).</summary>
         public void Start()
         {
+            if (!pollTimer.IsEnabled && started) pollTimer.Start();
             if (started) return;
             started = true;
+            if (Store.LoadProblem != null) { MyDashboard.Shell.Current.Toast(Store.LoadProblem, ""); Store.LoadProblem = null; }
             NewIdentity();
+        }
+
+        /// <summary>Page affichée : relève toutes les 10 s ; cachée : toutes les minutes (le code d'un mail arrive quand même).</summary>
+        public void SetPolling(bool visible)
+        {
+            pollTimer.Interval = TimeSpan.FromSeconds(visible ? 10 : 60);
+            if (visible && started && !pollTimer.IsEnabled) { pollTimer.Start(); Poll(); }
+        }
+
+        /// <summary>Page désactivée dans Réglages : plus aucune requête.</summary>
+        public void Stop()
+        {
+            pollTimer.Stop();
         }
 
         static readonly string[][] FieldDefs = {
@@ -186,7 +210,12 @@ namespace MyDashboard.MasqueApp
             cur = saved.Clone();
             ShowIdentity();
             if (cur.EmailMode == "alias") { UpdateInboxView(); return; }
-            if (!Mail.HasBox(cur)) { StartMailbox(); return; }
+            if (!Mail.HasBox(cur))
+            {
+                // identité enregistrée sans boîte réutilisable : on ne remplace pas son adresse en douce
+                if (!string.IsNullOrEmpty(cur.Email)) { token = null; creating = false; mailError = "Cette boîte n'est plus accessible ici. Clique sur la flèche du champ E-mail pour en créer une nouvelle."; UpdateInboxView(); return; }
+                StartMailbox(); return;
+            }
             Login();
         }
 
@@ -263,7 +292,10 @@ namespace MyDashboard.MasqueApp
                     if (cur.EmailMode == "alias") UseAlias();
                     else
                     {
-                        if (msgs.Count > 0 && MessageBox.Show(Shell.Current, "Créer une nouvelle adresse ? Les mails reçus sur l'actuelle ne seront plus affichés ici.",
+                        bool savedAddr = IsSaved() && !string.IsNullOrEmpty(cur.Email);
+                        if ((msgs.Count > 0 || savedAddr) && MessageBox.Show(Shell.Current,
+                                savedAddr ? "Remplacer l'adresse enregistrée " + cur.Email + " par une nouvelle ?\n\nSi tu t'en sers comme identifiant sur un site, note-la avant : elle ne sera plus gardée ici."
+                                          : "Créer une nouvelle adresse ? Les mails reçus sur l'actuelle ne seront plus affichés ici.",
                                 "Masque", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
                         StartMailbox();
                     }
@@ -411,6 +443,8 @@ namespace MyDashboard.MasqueApp
             return x is MailTm.ApiError ? x.Message : "Service de boîte jetable injoignable (" + x.Message + ")";
         }
 
+        int relogins;   // reconnexions d'affilée après un refus : évite de boucler
+
         async void Poll()
         {
             if (polling || token == null || demo) return;
@@ -423,12 +457,15 @@ namespace MyDashboard.MasqueApp
                 mailError = null;
                 var fresh = list.Where(m => !cache.ContainsKey(m.Id)).ToList();
                 bool firstLoad = cache.Count == 0 && msgs.Count == 0;
+                string prevNewest = msgs.Count > 0 ? msgs[0].Id : null;
+                relogins = 0;
                 foreach (var m in list) if (!cache.ContainsKey(m.Id)) cache[m.Id] = m;
                 msgs = list.Select(m => cache[m.Id]).ToList();
                 RenderMsgs();
                 if (fresh.Count > 0)
                 {
-                    if (!firstLoad || selId == null) Select(fresh[0]);
+                    // on ne saute sur le nouveau mail que si on ne lisait rien, ou le précédent plus récent
+                    if (selId == null || selId == prevNewest) Select(fresh[0]);
                     if (!firstLoad)
                     {
                         ToastMsg("Nouveau mail : " + Trim(fresh[0].Subject, 50));
@@ -441,7 +478,8 @@ namespace MyDashboard.MasqueApp
             catch (MailTm.ApiError e)
             {
                 if (g != gen) return;
-                if (e.Status == 401 && Mail.HasBox(cur)) { polling = false; Login(); return; }
+                if (e.Status == 401 && Mail.HasBox(cur) && relogins++ < 1) { polling = false; Login(); return; }
+                if (e.Status == 401) { mailError = "Le service refuse l'accès à cette boîte (expirée ?). Nouvel essai dans un moment."; relogins = 0; UpdateInboxView(); return; }
                 if (e.Status == 429) return;   // trop de requêtes : on réessaiera au prochain tour, sans alarmer
                 mailError = e.Message;
                 UpdateInboxView();

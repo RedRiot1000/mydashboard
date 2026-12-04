@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -91,6 +91,7 @@ namespace MyDashboard.MasqueApp
         public static void Save(Settings s) { WriteBytes(SettingsPath, new UTF8Encoding(false).GetBytes(new JavaScriptSerializer().Serialize(s))); }
 
         // Les identités sont chiffrées avec DPAPI : lisibles seulement par ce compte Windows sur ce PC
+        public static string LoadProblem;   // message à montrer une fois si le fichier des identités était illisible
         public static List<Identity> LoadIdentities()
         {
             try
@@ -102,7 +103,18 @@ namespace MyDashboard.MasqueApp
                     if (l != null) return l;
                 }
             }
-            catch { }
+            catch (IOException) { return new List<Identity>(); }   // fichier occupé : on ne touche à rien
+            catch
+            {
+                // fichier illisible (autre PC, mot de passe Windows réinitialisé, abîmé) : on le met de côté au lieu de l'écraser
+                try
+                {
+                    var keep = IdsPath + ".illisible-" + DateTime.Now.ToString("yyyyMMdd-HHmmss");
+                    File.Move(IdsPath, keep);
+                    LoadProblem = "Les identités enregistrées n'ont pas pu être lues : le fichier a été mis de côté (" + Path.GetFileName(keep) + ").";
+                }
+                catch { }
+            }
             return new List<Identity>();
         }
 

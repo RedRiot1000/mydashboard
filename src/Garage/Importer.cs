@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -91,6 +91,9 @@ namespace MyDashboard.GarageApp
             r.OivFiles = new List<string> { Game.Rel(r.WorkDir, oiv) };
             foreach (var kv in pkg.DiskFiles)
                 r.Items.Add(new ImportItem { Source = kv.Key, Shown = Game.Rel(Path.Combine(r.WorkDir, "_oiv", "content"), kv.Key), Target = kv.Value, Include = true });
+            // un paquet piégé ne doit jamais viser un fichier hors du dossier du jeu (« ..\ », chemin absolu)
+            int bad = pkg.Patches.RemoveAll(p => !SafeRel(p.Archive));
+            if (bad > 0) r.Warnings.Add(bad + " modification(s) du paquet visaient des fichiers hors du jeu : ignorées.");
             r.Patches = pkg.Patches;
             r.Warnings.AddRange(pkg.Warnings);
             if (pkg.Author.Length > 0 || pkg.Version.Length > 0)
@@ -226,6 +229,14 @@ namespace MyDashboard.GarageApp
                 else
                     r.Warnings.Add("Je n'ai pas reconnu la structure de ce mod. Choisis toi-même les fichiers et leur destination.");
             }
+        }
+
+        static bool SafeRel(string rel)
+        {
+            if (string.IsNullOrEmpty(rel) || System.IO.Path.IsPathRooted(rel) || rel.Contains(":")) return false;
+            foreach (var part in rel.Replace('/', '\\').Split('\\'))
+                if (part == "..") return false;
+            return true;
         }
 
         public static void Cleanup(ImportResult r)

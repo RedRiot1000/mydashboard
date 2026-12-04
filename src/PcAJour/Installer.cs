@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -71,6 +71,8 @@ namespace MyDashboard.PcAJourApp
             if (dryRun) { log("  (test) winget " + args); return; }
             int code = Stream("winget", args);
             if (code == 0) log("  OK");
+            else if (code == unchecked((int)0x8A15002B)) log("  Déjà à jour.");
+            else if (code == unchecked((int)0x8A150109)) { RebootNeeded = true; log("  OK (redémarrage nécessaire pour finir)."); }
             else { Failures++; log("  ÉCHEC (code " + code + "). Si l'appli est ouverte, ferme-la et réessaie."); }
         }
 
@@ -105,9 +107,9 @@ namespace MyDashboard.PcAJourApp
             dynamic result = inst.Install();
             for (int i = 0; i < titles.Count; i++)
             {
-                int code = (int)result.GetUpdateResult(i).ResultCode;
-                if (code != 2) Failures++;
-                log("  " + (code == 2 ? "OK" : "ÉCHEC") + " : " + titles[i]);
+                int code = (int)result.GetUpdateResult(i).ResultCode;   // 2 = réussi, 3 = réussi avec des avertissements
+                if (code != 2 && code != 3) Failures++;
+                log("  " + (code == 2 ? "OK" : code == 3 ? "OK (avec avertissements)" : "ÉCHEC") + " : " + titles[i]);
             }
             if ((bool)result.RebootRequired) RebootNeeded = true;
         }

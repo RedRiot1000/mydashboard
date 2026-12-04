@@ -58,8 +58,11 @@ namespace MyDashboard
 
             var app = new Application();
             app.ShutdownMode = ShutdownMode.OnMainWindowClose;
+            AppDomain.CurrentDomain.UnhandledException += (s, e) => LogError("fil de fond (fatal)", e.ExceptionObject as Exception);
+            System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (s, e) => { LogError("tâche", e.Exception); e.SetObserved(); };
             app.DispatcherUnhandledException += (s, e) =>
             {
+                LogError("interface", e.Exception);
                 MessageBox.Show("Oups, une erreur inattendue :\n\n" + e.Exception.Message, "MyDashboard",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
                 e.Handled = true;
@@ -132,7 +135,7 @@ namespace MyDashboard
                 {
                     try
                     {
-                        using (var s = new NamedPipeServerStream(PipeName, PipeDirection.In, 1))
+                        using (var s = CreatePipe())
                         {
                             s.WaitForConnection();
                             var ms = new MemoryStream();
@@ -146,6 +149,39 @@ namespace MyDashboard
             });
             t.IsBackground = true;
             t.Start();
+        }
+
+        public static string ErrorLogPath { get { return Path.Combine(AppInfo.Dir, "erreurs.log"); } }
+
+        /// <summary>Journal des erreurs inattendues (détail complet), pour comprendre un plantage chez un ami.</summary>
+        public static void LogError(string where, Exception ex)
+        {
+            if (ex == null) return;
+            try
+            {
+                Directory.CreateDirectory(AppInfo.Dir);
+                var fi = new FileInfo(ErrorLogPath);
+                if (fi.Exists && fi.Length > 512 * 1024) fi.Delete();   // reste petit
+                File.AppendAllText(ErrorLogPath, "==== " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  v" + AppInfo.Version + "  (" + where + ")"
+                    + Environment.NewLine + ex + Environment.NewLine + Environment.NewLine, Encoding.UTF8);
+            }
+            catch { }
+        }
+
+        /// <summary>Tube ouvert en écriture aux utilisateurs connectés : une instance lancée en administrateur
+        /// (Analyse Disque) reçoit quand même les « Envoyer vers » d'un Explorateur normal.</summary>
+        static NamedPipeServerStream CreatePipe()
+        {
+            try
+            {
+                var sec = new PipeSecurity();
+                sec.AddAccessRule(new PipeAccessRule(new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.AuthenticatedUserSid, null),
+                    PipeAccessRights.ReadWrite, System.Security.AccessControl.AccessControlType.Allow));
+                sec.AddAccessRule(new PipeAccessRule(System.Security.Principal.WindowsIdentity.GetCurrent().User,
+                    PipeAccessRights.FullControl, System.Security.AccessControl.AccessControlType.Allow));
+                return new NamedPipeServerStream(PipeName, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.None, 0, 0, sec);
+            }
+            catch { return new NamedPipeServerStream(PipeName, PipeDirection.In, 1); }
         }
 
         public static object LoadXaml(string name)

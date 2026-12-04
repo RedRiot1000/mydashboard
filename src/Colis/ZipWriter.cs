@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
@@ -47,6 +47,13 @@ namespace MyDashboard.ColisApp
         public static void Create(string outPath, IList<ZipSource> items, string password, Level level,
                                   Action<long> progress, Func<bool> cancelled)
         {
+            Create(outPath, items, password, level, progress, cancelled, null);
+        }
+
+        /// <param name="skipped">reçoit les fichiers impossibles à ouvrir (verrouillés, protégés) : ils sont sautés au lieu de tout faire échouer</param>
+        public static void Create(string outPath, IList<ZipSource> items, string password, Level level,
+                                  Action<long> progress, Func<bool> cancelled, IList<string> skipped)
+        {
             if (string.IsNullOrEmpty(password)) password = null;
             var recs = new List<Rec>();
             long done = 0;
@@ -56,6 +63,19 @@ namespace MyDashboard.ColisApp
                 foreach (var it in items)
                 {
                     if (cancelled()) throw new OperationCanceledException();
+                    FileStream src = null;
+                    if (!it.IsDir)
+                    {
+                        try { src = new FileStream(it.FullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16); }
+                        catch (Exception ex)
+                        {
+                            if (skipped == null || !(ex is IOException || ex is UnauthorizedAccessException)) throw;
+                            skipped.Add(it.Name);
+                            done += it.Length;
+                            progress(done);
+                            continue;
+                        }
+                    }
                     var r = new Rec();
                     r.Name = Encoding.UTF8.GetBytes(it.IsDir ? it.Name.TrimEnd('/') + "/" : it.Name);
                     r.Offset = fs.Position;
@@ -98,7 +118,8 @@ namespace MyDashboard.ColisApp
                             sink = aes;
                         }
                         var crcCalc = new Crc32();
-                        using (var src = new FileStream(it.FullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16))
+                        long read = 0;
+                        using (src)
                         {
                             Stream dst = store ? sink : new DeflateStream(sink, level == Level.Fast ? CompressionLevel.Fastest : CompressionLevel.Optimal, true);
                             int n;
@@ -107,6 +128,7 @@ namespace MyDashboard.ColisApp
                                 if (cancelled()) throw new OperationCanceledException();
                                 crcCalc.Update(buf, 0, n);
                                 dst.Write(buf, 0, n);
+                                read += n;
                                 done += n;
                                 progress(done);
                             }
@@ -114,6 +136,9 @@ namespace MyDashboard.ColisApp
                         }
                         if (aes != null) aes.Finish();
                         crc = crcCalc.Value;
+                        // le fichier a pu grossir ou rétrécir depuis l'inventaire (journal, sauvegarde de jeu) : on écrit la vraie taille
+                        if (z64 || read < 0xFFFFFFFFL) r.Size = read;
+                        else throw new IOException("« " + it.Name + " » a grossi pendant la compression ; recommence le colis.");
                     }
                     r.Comp = fs.Position - dataStart;
                     // AE-2 : le CRC n'est pas stocké (l'authentification HMAC le remplace)

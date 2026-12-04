@@ -25,6 +25,14 @@ namespace MyDashboard.DisqueApp
         public override string Glyph { get { return "\uEDA2"; } }
         public override Color[] Colors { get { return new[] { Modules.C("#F59E0B"), Modules.C("#F97316"), Modules.C("#EF4444") }; } }
         public override bool Busy { get { return page != null && page.Scanning; } }
+        public override HomeStatus GetHomeStatus()
+        {
+            if (page != null && page.Scanning) return new HomeStatus("Analyse en cours…", HomeStatus.Tone.Live);
+            var d = new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory));
+            if (!d.IsReady) return null;
+            double free = (double)d.AvailableFreeSpace / d.TotalSize;
+            return new HomeStatus(d.Name.TrimEnd('\\') + " " + Fmt.Size(d.AvailableFreeSpace) + " libres", free < 0.1 ? HomeStatus.Tone.Warn : HomeStatus.Tone.Good);
+        }
         public override string BusyText { get { return "Une analyse de disque est en cours."; } }
         public override void Cancel() { if (page != null) page.Stop(); }
         public override void SelectTab(int i) { if (page != null) page.SelectTab(i); }
@@ -379,7 +387,7 @@ namespace MyDashboard.DisqueApp
 
             if (err != null)
             {
-                F<TextBlock>("StatusText").Text = "Erreur pendant l'analyse : " + err.Message;
+                F<TextBlock>("StatusText").Text = "Erreur pendant l'analyse : " + err.GetBaseException().Message;
                 F<TextBlock>("EmptyText").Text = "L'analyse n'a pas pu aller au bout.";
                 ShowTab();
                 return;
@@ -432,8 +440,14 @@ namespace MyDashboard.DisqueApp
                 AddLegend(legend, CScanned, scannedTarget, Fmt.Size(scanned));
             }
 
-            hits = Culprits.Find(sc);
-            if (sw > 0) hits.Add(new CulpritHit { Def = Culprits.Shadow, Path = scannedDrive.Name + "System Volume Information", Size = sw });
+            string relPrefix = "";
+            if (scannedDrive == null)
+            {
+                try { var full = Path.GetFullPath(scannedTarget); relPrefix = full.Substring(Path.GetPathRoot(full).Length); }
+                catch { relPrefix = "?"; }   // chemin bizarre : aucune règle « à la racine »
+            }
+            hits = Culprits.Find(sc, relPrefix);
+            if (sw > 0 && scannedDrive != null) hits.Add(new CulpritHit { Def = Culprits.Shadow, Path = scannedDrive.Name + "System Volume Information", Size = sw });
             if (scannedDrive != null && invisible > 512L * 1024 * 1024)
                 hits.Add(new CulpritHit { Def = Culprits.Invisible, Path = "(" + Fmt.Num(sc.DeniedDirs) + " dossiers n'ont pas pu être lus)", Size = invisible });
             hits = hits.OrderByDescending(h => h.Size).ToList();

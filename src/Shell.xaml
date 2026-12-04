@@ -65,6 +65,7 @@
                     </Border>
                     <Border Height="1" Background="#12FFFFFF" Margin="6,0,6,8"/>
                     <StackPanel x:Name="NavBottom"/>
+                    <TextBlock x:Name="VersionText" FontSize="11" Foreground="{StaticResource FaintText}" Margin="12,10,0,0"/>
                 </StackPanel>
 
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">

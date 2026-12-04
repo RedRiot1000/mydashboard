@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
@@ -39,7 +39,20 @@ namespace MyDashboard
             return wc;
         }
 
+        static readonly object gate = new object();
+        static string installed;   // version déjà mise en place pendant cette session (évite un 2e téléchargement)
+
         public static string CheckAndInstall()
+        {
+            lock (gate)
+            {
+                if (installed != null) return installed;
+                installed = Install();
+                return installed;
+            }
+        }
+
+        static string Install()
         {
             string json;
             using (var wc = Client())

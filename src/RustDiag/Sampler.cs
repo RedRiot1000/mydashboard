@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -125,7 +125,10 @@ namespace MyDashboard.RustDiagApp
                 { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
                 using (var p = Process.Start(info))
                 {
-                    string line = p.StandardOutput.ReadLine();
+                    // nvidia-smi peut se figer (pilote planté, justement ce qu'on cherche) : jamais plus de 3 s
+                    var read = p.StandardOutput.ReadLineAsync();
+                    if (!read.Wait(3000)) { try { p.Kill(); } catch { } return; }
+                    string line = read.Result;
                     p.WaitForExit(3000);
                     var f = (line ?? "").Split(',').Select(x => x.Trim()).ToArray();
                     if (f.Length < 8) return;

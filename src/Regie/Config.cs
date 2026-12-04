@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -64,10 +64,21 @@ namespace MyDashboard.RegieApp
             return new Config();
         }
 
+        static readonly object saveGate = new object();
         public void Save()
         {
-            Directory.CreateDirectory(Dir);
-            File.WriteAllText(FilePath, new JavaScriptSerializer().Serialize(this), Encoding.UTF8);
+            // appelé aussi depuis le fil Discord (nouveau jeton) : un seul à la fois, et jamais d'exception
+            lock (saveGate)
+            {
+                try
+                {
+                    Directory.CreateDirectory(Dir);
+                    var tmp = FilePath + ".tmp";
+                    File.WriteAllText(tmp, new JavaScriptSerializer().Serialize(this), Encoding.UTF8);
+                    if (File.Exists(FilePath)) File.Replace(tmp, FilePath, null); else File.Move(tmp, FilePath);
+                }
+                catch { }
+            }
         }
 
         [ScriptIgnore]
@@ -132,6 +143,14 @@ namespace MyDashboard.RegieApp
             var chosen = all.FirstOrDefault(s => s.DeviceName == deviceName);
             if (chosen != null) return chosen;
             return all.FirstOrDefault(s => !s.Primary) ?? System.Windows.Forms.Screen.PrimaryScreen;
+        }
+
+        /// <summary>L'écran choisi s'il est branché, sinon un écran secondaire ; null s'il ne reste que l'écran principal
+        /// (Régie ne doit jamais recouvrir le jeu ou le bureau sans qu'on l'ait choisi).</summary>
+        public static System.Windows.Forms.Screen PickOrNull(string deviceName)
+        {
+            var all = System.Windows.Forms.Screen.AllScreens;
+            return all.FirstOrDefault(s => s.DeviceName == deviceName) ?? all.FirstOrDefault(s => !s.Primary);
         }
 
         public static string Label(System.Windows.Forms.Screen s, int index)

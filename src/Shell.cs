@@ -9,6 +9,7 @@ using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
 using System.Windows.Threading;
 
 namespace MyDashboard
@@ -57,6 +58,16 @@ namespace MyDashboard
             MinWidth = 1000; MinHeight = 680;
             if (Settings.Maximized) WindowState = WindowState.Maximized;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            // dernière position, si elle tombe encore sur un écran branché
+            if (Settings.HasPos && !still
+                && Settings.Left + 120 < SystemParameters.VirtualScreenLeft + SystemParameters.VirtualScreenWidth
+                && Settings.Left + Width - 120 > SystemParameters.VirtualScreenLeft
+                && Settings.Top >= SystemParameters.VirtualScreenTop - 8
+                && Settings.Top + 60 < SystemParameters.VirtualScreenTop + SystemParameters.VirtualScreenHeight)
+            {
+                WindowStartupLocation = WindowStartupLocation.Manual;
+                Left = Settings.Left; Top = Settings.Top;
+            }
             Background = new SolidColorBrush(Color.FromRgb(12, 15, 26));
             TaskbarItemInfo = new System.Windows.Shell.TaskbarItemInfo();
             try
@@ -79,12 +90,33 @@ namespace MyDashboard
             toastTimer.Tick += (s, e) => { toastTimer.Stop(); Fade(F<Border>("Toast"), 0); };
             F<Button>("BtnRestart").Click += (s, e) => Restart();
             Closing += OnClosing;
+            Closed += (s, e) => DisposeTray();
+            PreviewKeyDown += OnShortcut;
+            // fichiers lâchés sur une page qui ne les prend pas elle-même : la page s'en sert si elle sait, sinon Colis
+            root.AllowDrop = true;
+            root.DragOver += (s, e) =>
+            {
+                if (e.Handled) return;
+                e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) && DropTarget() != null ? DragDropEffects.Copy : DragDropEffects.None;
+                e.Handled = true;
+            };
+            root.Drop += (s, e) =>
+            {
+                if (e.Handled || !e.Data.GetDataPresent(DataFormats.FileDrop)) return;
+                e.Handled = true;
+                var target = DropTarget();
+                var paths = (string[])e.Data.GetData(DataFormats.FileDrop);
+                if (target == null || paths == null || paths.Length == 0) return;
+                Dispatcher.BeginInvoke(new Action(() => { Navigate(target.Id); target.ReceiveFiles(paths.ToList()); }));
+            };
 
             BuildNav();
+            F<TextBlock>("VersionText").Text = "MyDashboard " + AppInfo.Version;
             var start = AllModules.FirstOrDefault(m => m.Id == Settings.LastModule && IsShown(m));
             // juste après une mise à jour : on ouvre l'accueil, qui montre les nouveautés
             if (Changelog.Unseen(Settings).Count > 0) start = null;
             Navigate(start != null ? start.Id : "home");
+            UpdateTray();
         }
 
         // =============================================================== navigation
@@ -116,8 +148,22 @@ namespace MyDashboard
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(30) });
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var ic = Ui.Icon(m.Glyph, 15);
-            g.Children.Add(ic);
+            // pastille aux couleurs de l'outil : douce au repos, en dégradé quand la page est ouverte
+            var chip = new Border { Width = 28, Height = 28, CornerRadius = new CornerRadius(8), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(-4, 0, 0, 0) };
+            var ic = Ui.Icon(m.Glyph, 13.5);
+            ic.HorizontalAlignment = HorizontalAlignment.Center;
+            chip.Child = ic;
+            var soft = new SolidColorBrush(Ui.Alpha(m.Colors[0], 0x24)); soft.Freeze();
+            var glyphSoft = new SolidColorBrush(Ui.Lighten(m.Colors[1], 0.4)); glyphSoft.Freeze();
+            var full = Ui.Gradient(m.Colors);
+            Action<bool> paint = on =>
+            {
+                chip.Background = on ? (Brush)full : soft;
+                ic.Foreground = on ? (Brush)Brushes.White : glyphSoft;
+                chip.Effect = on ? new DropShadowEffect { Color = m.Colors[1], BlurRadius = 14, ShadowDepth = 0, Opacity = 0.6 } : null;
+            };
+            paint(false);
+            g.Children.Add(chip);
             var t = new TextBlock { Text = m.Title, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
             Grid.SetColumn(t, 1);
             g.Children.Add(t);
@@ -130,7 +176,8 @@ namespace MyDashboard
             }
             var rb = new RadioButton { Content = g, GroupName = "nav" };
             rb.SetResourceReference(FrameworkElement.StyleProperty, "Nav");
-            rb.Checked += (s, e) => { if (current == null || current.Id != m.Id) Navigate(m.Id); };
+            rb.Checked += (s, e) => { paint(true); if (current == null || current.Id != m.Id) Navigate(m.Id); };
+            rb.Unchecked += (s, e) => paint(false);
             navs[m.Id] = rb;
             return rb;
         }
@@ -245,14 +292,98 @@ namespace MyDashboard
                     Toast("Aucun outil ne sait encore recevoir ces fichiers", "");
                     return;
                 }
+                if (!IsShown(target)) { Toast("« " + target.Title + " » est désactivé dans les Réglages", ""); return; }
                 Navigate(target.Id);
                 target.ReceiveFiles(files);
             }
-            else if (open != null) Navigate(open);
+            else if (open != null)
+            {
+                var t = Find(open);
+                if (t != null && t != settingsModule && !IsShown(t)) { Toast("« " + t.Title + " » est désactivé dans les Réglages", ""); return; }
+                Navigate(open);
+            }
+        }
+
+        Module DropTarget()
+        {
+            if (current != null && current.Ready && current.AcceptsFiles) return current;
+            var colis = Find("colis");
+            return colis != null && IsShown(colis) && colis.Ready ? colis : null;
+        }
+
+        /// <summary>Ctrl+1…9 : outils de la barre latérale dans l'ordre ; Ctrl+0 : Réglages.</summary>
+        void OnShortcut(object sender, System.Windows.Input.KeyEventArgs e)
+        {
+            if ((System.Windows.Input.Keyboard.Modifiers & ~System.Windows.Input.ModifierKeys.Shift) != System.Windows.Input.ModifierKeys.Control) return;
+            var k = e.Key == System.Windows.Input.Key.System ? e.SystemKey : e.Key;
+            int n = -1;
+            if (k >= System.Windows.Input.Key.D0 && k <= System.Windows.Input.Key.D9) n = k - System.Windows.Input.Key.D0;
+            else if (k >= System.Windows.Input.Key.NumPad0 && k <= System.Windows.Input.Key.NumPad9) n = k - System.Windows.Input.Key.NumPad0;
+            if (n < 0) return;
+            if (n == 0) { Navigate(settingsModule.Id); e.Handled = true; return; }
+            var list = VisibleModules.ToList();
+            if (n <= list.Count) { Navigate(list[n - 1].Id); e.Handled = true; }
+        }
+
+        // =============================================================== zone de notification
+
+        System.Windows.Forms.NotifyIcon tray;
+        bool quitting, trayHintShown;
+
+        /// <summary>Icône près de l'horloge quand « fermer = ranger » est activé.</summary>
+        public void UpdateTray()
+        {
+            if (still) return;
+            if (!Settings.CloseToTray) { DisposeTray(); return; }
+            if (tray == null)
+            {
+                tray = new System.Windows.Forms.NotifyIcon { Text = "MyDashboard" };
+                try { tray.Icon = System.Drawing.Icon.ExtractAssociatedIcon(System.Reflection.Assembly.GetExecutingAssembly().Location); }
+                catch { tray.Icon = System.Drawing.SystemIcons.Application; }
+                tray.MouseClick += (s, e) => { if (e.Button == System.Windows.Forms.MouseButtons.Left) Dispatcher.BeginInvoke(new Action(BringToFront)); };
+                tray.ContextMenuStrip = new System.Windows.Forms.ContextMenuStrip();
+                tray.ContextMenuStrip.Opening += (s, e) => FillTrayMenu();
+                FillTrayMenu();
+            }
+            tray.Visible = true;
+        }
+
+        void FillTrayMenu()
+        {
+            var menu = tray.ContextMenuStrip;
+            menu.Items.Clear();
+            var open = menu.Items.Add("Ouvrir MyDashboard", null, (s, e) => BringToFront());
+            open.Font = new System.Drawing.Font(open.Font, System.Drawing.FontStyle.Bold);
+            menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
+            foreach (var m in VisibleModules.Where(x => x.Id != "home" && x.Ready).ToList())
+            {
+                var id = m.Id;
+                menu.Items.Add(m.Title + (m.Built && m.Busy ? "  (en cours)" : ""), null, (s, e) => { BringToFront(); Navigate(id); });
+            }
+            menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
+            menu.Items.Add("Quitter", null, (s, e) => Quit());
+        }
+
+        void DisposeTray()
+        {
+            if (tray == null) return;
+            tray.Visible = false;
+            tray.Dispose();
+            tray = null;
+        }
+
+        /// <summary>Quitte vraiment (menu de l'icône), même si « fermer = ranger » est activé.</summary>
+        public void Quit()
+        {
+            BringToFront();
+            quitting = true;
+            Close();
+            quitting = false;   // fermeture annulée (travail en cours refusé) : la croix range de nouveau
         }
 
         public void BringToFront()
         {
+            if (!IsVisible) Show();
             if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
             Activate(); Topmost = true; Topmost = false; Focus();
         }
@@ -282,6 +413,7 @@ namespace MyDashboard
                 return;
             }
             try { Process.Start(Updater.ExePath, "--after-update"); } catch { return; }
+            quitting = true;
             Application.Current.Shutdown();
         }
 
@@ -311,6 +443,20 @@ namespace MyDashboard
 
         void OnClosing(object sender, CancelEventArgs e)
         {
+            SaveBounds();
+            // la croix range MyDashboard près de l'horloge : Régie, Surveille Rust, la relève des mails… continuent
+            if (Settings.CloseToTray && !quitting && !forceClose && !still)
+            {
+                e.Cancel = true;
+                UpdateTray();
+                Hide();
+                if (!trayHintShown && tray != null)
+                {
+                    trayHintShown = true;
+                    try { tray.ShowBalloonTip(3000, "MyDashboard continue en fond", "Clique sur l'icône pour le rouvrir, clic droit puis « Quitter » pour le fermer.", System.Windows.Forms.ToolTipIcon.None); } catch { }
+                }
+                return;
+            }
             var busy = AllModules.Where(m => m.Built && m.Busy).ToList();
             if (busy.Count > 0 && !forceClose)
             {
@@ -319,8 +465,18 @@ namespace MyDashboard
                 if (r != MessageBoxResult.Yes) { e.Cancel = true; return; }
                 foreach (var m in busy) m.Cancel();
             }
-            Settings.Maximized = WindowState == WindowState.Maximized;
-            if (WindowState == WindowState.Normal) { Settings.Width = Width; Settings.Height = Height; }
+        }
+
+        void SaveBounds()
+        {
+            if (still) return;
+            if (IsVisible) Settings.Maximized = WindowState == WindowState.Maximized;
+            var b = WindowState == WindowState.Normal ? new Rect(Left, Top, Width, Height) : RestoreBounds;
+            if (!b.IsEmpty && b.Width > 0 && !double.IsNaN(b.Left))
+            {
+                Settings.Width = b.Width; Settings.Height = b.Height;
+                Settings.Left = b.Left; Settings.Top = b.Top; Settings.HasPos = true;
+            }
             Settings.Save();
         }
 

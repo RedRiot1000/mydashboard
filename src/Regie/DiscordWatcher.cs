@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -66,12 +66,13 @@ namespace MyDashboard.RegieApp
             FindWindows(out main, out popouts);
             if (main == IntPtr.Zero) { Publish(new List<string>()); return; }
 
+            // pas encore connecté : impossible d'écarter mon propre live, inutile de parcourir Discord (ça le ralentit)
+            string self = selfName();
+            if (string.IsNullOrEmpty(self)) return;
+
             var mainBtns = Buttons(main);
             var popBtns = popouts.SelectMany(Buttons).ToList();
             var all = mainBtns.Concat(popBtns).ToList();
-
-            string self = selfName();
-            if (string.IsNullOrEmpty(self)) return; // pas encore connecté : impossible d'écarter mon propre live
             var tiles = all.Where(b => b.Name.StartsWith(TilePrefix)).ToList();
             var live = tiles.Select(b => b.Name.Substring(TilePrefix.Length).Trim())
                             .Where(n => n.Length > 0 && !n.Equals(self, StringComparison.OrdinalIgnoreCase))

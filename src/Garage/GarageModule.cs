@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -26,6 +26,18 @@ namespace MyDashboard.GarageApp
         public override string Glyph { get { return "\uE804"; } }
         public override Color[] Colors { get { return new[] { Modules.C("#F97316"), Modules.C("#EF4444"), Modules.C("#EC4899") }; } }
         public override bool Busy { get { return page != null && page.IsBusy; } }
+        public override HomeStatus GetHomeStatus()
+        {
+            // lecture seule de la bibliothèque (rien n'est créé si Garage n'a jamais servi)
+            var f = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Garage", "garage.json");
+            if (!File.Exists(f)) return new HomeStatus("Bibliothèque vide", HomeStatus.Tone.Neutral);
+            var d = new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<Data>(File.ReadAllText(f));
+            if (d == null || d.Mods == null || d.Mods.Count == 0) return new HomeStatus("Bibliothèque vide", HomeStatus.Tone.Neutral);
+            if (d.Session != null) return new HomeStatus("Partie temporaire en cours", HomeStatus.Tone.Live);
+            int on = d.Mods.Count(m => m.Active);
+            return on == 0 ? new HomeStatus("Jeu d'origine · " + d.Mods.Count + " mods rangés", HomeStatus.Tone.Good)
+                           : new HomeStatus(on + " mod" + (on > 1 ? "s" : "") + " actif" + (on > 1 ? "s" : "") + " sur " + d.Mods.Count, HomeStatus.Tone.Good);
+        }
         public override string BusyText { get { return page != null ? page.BusyText : base.BusyText; } }
         public override bool AcceptsFiles { get { return true; } }
         public override void ReceiveFiles(IList<string> paths) { var v = View; page.Import(paths); }
@@ -66,7 +78,7 @@ namespace MyDashboard.GarageApp
         Dispatcher Dispatcher { get { return root.Dispatcher; } }
 
         readonly FrameworkElement root;
-        readonly Library lib;
+        Library lib;
         readonly bool still;
         List<string> unmanaged = new List<string>();
         string chosenPreset;            // null = mods actuels
@@ -97,9 +109,7 @@ namespace MyDashboard.GarageApp
             this.still = still;
             // bibliothèque partagée avec l'ancien Garage.exe (%LOCALAPPDATA%\Garage, plusieurs Go : on ne la copie pas)
             Store.Init(null);
-            var data = Store.Load();
-            if (!Game.IsGameDir(data.GameDir)) data.GameDir = Game.Detect() ?? data.GameDir;
-            lib = new Library(data);
+            lib = new Library(LoadData());
 
             root = (FrameworkElement)MyDashboard.Program.LoadXaml("GarageView.xaml");
             Wire();
@@ -111,6 +121,15 @@ namespace MyDashboard.GarageApp
             }
             F<Button>("BtnRetry").Click += (s, e) => { if (TakeLock()) { Refresh(); Dispatcher.BeginInvoke(new Action(StartupChecks), DispatcherPriority.ContextIdle); } };
             Refresh();
+        }
+
+        /// <summary>Bibliothèque lue sur le disque. Le dossier du jeu n'est cherché ailleurs que si aucun mod n'est actif :
+        /// sinon on retirerait des mods d'une autre installation que celle où ils sont posés.</summary>
+        static Data LoadData()
+        {
+            var data = Store.Load();
+            if (!Game.IsGameDir(data.GameDir) && !data.Mods.Any(m => m.Active)) data.GameDir = Game.Detect() ?? data.GameDir;
+            return data;
         }
 
         /// <summary>Prend le verrou de Garage.exe ; si l'ancien Garage est ouvert, la page reste bloquée.</summary>
@@ -129,6 +148,8 @@ namespace MyDashboard.GarageApp
                     F<Border>("Locked").Visibility = Visibility.Visible;
                     return false;
                 }
+                // l'ancien Garage a pu changer la bibliothèque pendant qu'il était ouvert : on la relit
+                if (!busy && watch == 0) lib = new Library(LoadData());
             }
             locked = false;
             F<Border>("Locked").Visibility = Visibility.Collapsed;
@@ -153,7 +174,7 @@ namespace MyDashboard.GarageApp
             F<RadioButton>("NavPresets").Checked += (s, e) => ShowPage("PagePresets");
             F<RadioButton>("NavClean").Checked += (s, e) => { ShowPage("PageClean"); Refresh(); };
             F<Button>("BtnAdd").Click += (s, e) => BrowseAndImport();
-            F<TextBox>("Search").TextChanged += (s, e) => RenderMods();
+            F<TextBox>("Search").TextChanged += (s, e) => { if (!busy) RenderMods(); };   // pendant un travail, la bibliothèque bouge sur un autre fil
             F<Button>("BtnAdoptBanner").Click += (s, e) => AdoptFlow();
             F<Button>("BtnAdopt").Click += (s, e) => AdoptFlow();
             F<Button>("BtnMakeClean").Click += (s, e) => MakeClean();
@@ -174,13 +195,14 @@ namespace MyDashboard.GarageApp
             r.Drop += (s, e) =>
             {
                 F<Border>("DropOverlay").Visibility = Visibility.Collapsed;
+                e.Handled = true;
                 if (!CanDrop(e)) return;
                 var paths = (string[])e.Data.GetData(DataFormats.FileDrop);
                 Dispatcher.BeginInvoke(new Action(() => Import(paths)));
             };
         }
 
-        bool CanDrop(DragEventArgs e) { return !busy && e.Data.GetDataPresent(DataFormats.FileDrop); }
+        bool CanDrop(DragEventArgs e) { return !busy && !locked && e.Data.GetDataPresent(DataFormats.FileDrop); }
         bool IsMouseOverWindow(DragEventArgs e)
         {
             var p = e.GetPosition(root);
@@ -664,6 +686,7 @@ namespace MyDashboard.GarageApp
         public void Import(IList<string> paths)
         {
             if (busy || paths == null || paths.Count == 0) return;
+            if (locked) { Toast("Ferme d'abord l'ancien Garage"); return; }
             ImportResult res = null;
             Run("Ouverture de l'archive…", () => { res = Importer.Open(paths, lib); }, () =>
             {
@@ -783,7 +806,12 @@ namespace MyDashboard.GarageApp
             {
                 if (all.Count > 0) lib.Adopt(Library.SuggestGroups(all).GroupBy(kv => kv.Value).ToDictionary(g => g.Key, g => g.Select(kv => kv.Key).ToList()));
                 lib.StartSession(new string[0], "GTA Online", false);
-                if (lib.Unmanaged().Count > 0) throw new GarageException("Des fichiers moddés sont encore là, lancement annulé.");
+                if (lib.Unmanaged().Count > 0)
+                {
+                    // on remet les mods tout de suite : sinon ils resteraient retirés sans que rien ne les ramène
+                    try { lib.EndSession(); } catch { }
+                    throw new GarageException("Des fichiers moddés sont encore là, lancement annulé. Tes mods ont été remis.");
+                }
             }, LaunchNow);
         }
 

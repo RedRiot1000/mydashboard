@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -146,6 +146,9 @@ namespace MyDashboard.GarageApp
                 throw new GarageException("Ces mods posent les mêmes fichiers :\n\n" + string.Join("\n", plan.Conflicts.Take(8)));
             var journal = new List<KeyValuePair<string, string>>();   // déplacements faits (de, vers)
             var flags = D.Mods.ToDictionary(m => m.Id, m => m.Active);
+            // listes aussi remises en cas d'erreur : sinon un mod réactivé perd la trace des fichiers d'origine qu'il remplace
+            var overwrote = D.Mods.ToDictionary(m => m.Id, m => new List<string>(m.Overwrote ?? new List<string>()));
+            var files = D.Mods.ToDictionary(m => m.Id, m => new List<string>(m.Files ?? new List<string>()));
             if (plan.Empty) return plan;
             var final = new HashSet<string>(ActiveMods.Select(m => m.Id).Except(plan.ToDisable.Select(m => m.Id)).Concat(plan.ToEnable.Select(m => m.Id)));
             var before = new HashSet<string>(ActiveMods.Select(m => m.Id));
@@ -155,6 +158,7 @@ namespace MyDashboard.GarageApp
                 foreach (var m in plan.ToDisable) DisableOne(m, journal);
                 foreach (var m in plan.ToEnable.OrderByDescending(x => x.Provides.Count)) EnableOne(m, journal);
                 SyncAfter(final, present);
+                Save();   // dans le try : si l'enregistrement échoue, les fichiers sont remis comme avant
             }
             catch (Exception ex)
             {
@@ -162,12 +166,17 @@ namespace MyDashboard.GarageApp
                 {
                     try { Directory.CreateDirectory(Path.GetDirectoryName(journal[i].Key)); File.Move(journal[i].Value, journal[i].Key); } catch { }
                 }
-                foreach (var m in D.Mods) { bool a; if (flags.TryGetValue(m.Id, out a)) m.Active = a; }
+                foreach (var m in D.Mods)
+                {
+                    bool a; if (flags.TryGetValue(m.Id, out a)) m.Active = a;
+                    List<string> l;
+                    if (overwrote.TryGetValue(m.Id, out l)) m.Overwrote = l;
+                    if (files.TryGetValue(m.Id, out l)) m.Files = l;
+                }
                 try { SyncPatches(a => before, a => true); } catch { }
                 try { Save(); } catch { }
                 throw new GarageException("Rien n'a été changé, une erreur est survenue :\n" + ex.Message);
             }
-            Save();
             return plan;
         }
 
@@ -410,7 +419,11 @@ namespace MyDashboard.GarageApp
             {
                 if (!Directory.Exists(dir)) continue;
                 try { Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(dir, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin); }
-                catch { Directory.Delete(dir, true); }
+                catch (Exception ex)
+                {
+                    // jamais de suppression définitive en douce : le message annonce la corbeille
+                    throw new GarageException("Le mod n'a pas pu être mis à la corbeille (" + ex.Message + "). Rien n'a été supprimé de ta bibliothèque.");
+                }
             }
             D.Mods.Remove(m);
             foreach (var p in D.Presets) p.ModIds.Remove(m.Id);

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Management;
@@ -94,17 +94,21 @@ namespace MyDashboard.PcAJourApp
         public static Hardware ReadHardware()
         {
             var h = new Hardware();
-            var bb = Wmi("SELECT Manufacturer,Product FROM Win32_BaseBoard").First();
-            h.BoardMaker = S(bb, "Manufacturer"); h.Board = S(bb, "Product");
+            // machines virtuelles, cartes exotiques : une info manquante ne doit pas faire tomber toute l'analyse
+            var bb = Wmi("SELECT Manufacturer,Product FROM Win32_BaseBoard").FirstOrDefault();
+            if (bb != null) { h.BoardMaker = S(bb, "Manufacturer"); h.Board = S(bb, "Product"); }
+            if (h.BoardMaker == null) h.BoardMaker = "";
+            if (h.Board == null) h.Board = "";
             var sys = Wmi("SELECT Manufacturer,Model FROM Win32_ComputerSystem").FirstOrDefault();
             if (sys != null) { h.SystemMaker = S(sys, "Manufacturer"); h.SystemModel = S(sys, "Model"); }
             var box = Wmi("SELECT ChassisTypes FROM Win32_SystemEnclosure").FirstOrDefault();
             var chassis = box == null ? null : box["ChassisTypes"] as ushort[];
             h.Laptop = chassis != null && chassis.Any(c => new ushort[] { 8, 9, 10, 11, 12, 14, 18, 21, 30, 31, 32 }.Contains(c));
-            var bios = Wmi("SELECT SMBIOSBIOSVersion,ReleaseDate FROM Win32_BIOS").First();
-            h.BiosVersion = S(bios, "SMBIOSBIOSVersion");
-            h.BiosDate = ManagementDateTimeConverter.ToDateTime(S(bios, "ReleaseDate"));
-            h.Cpu = S(Wmi("SELECT Name FROM Win32_Processor").First(), "Name");
+            var bios = Wmi("SELECT SMBIOSBIOSVersion,ReleaseDate FROM Win32_BIOS").FirstOrDefault();
+            h.BiosVersion = bios != null ? S(bios, "SMBIOSBIOSVersion") : "";
+            try { h.BiosDate = ManagementDateTimeConverter.ToDateTime(S(bios, "ReleaseDate")); } catch { }
+            var cpuObj = Wmi("SELECT Name FROM Win32_Processor").FirstOrDefault();
+            h.Cpu = cpuObj != null ? S(cpuObj, "Name") ?? "" : "";
             foreach (var g in Wmi("SELECT Name FROM Win32_VideoController")) h.Gpus.Add(S(g, "Name"));
             var main = h.Gpus.FirstOrDefault(n => n.Contains("NVIDIA")) ?? h.Gpus.FirstOrDefault() ?? "";
             long ram = Wmi("SELECT Capacity FROM Win32_PhysicalMemory").Sum(o => Convert.ToInt64(o["Capacity"]));
@@ -330,11 +334,12 @@ namespace MyDashboard.PcAJourApp
             var sticks = Wmi("SELECT PartNumber,ConfiguredClockSpeed,SMBIOSMemoryType FROM Win32_PhysicalMemory");
             if (sticks.Count > 0)
             {
-                int conf = sticks.Min(o => Convert.ToInt32(o["ConfiguredClockSpeed"]));
+                // vitesse inconnue (champ vide) : pas de fausse alerte « RAM sous sa vitesse »
+                int conf = sticks.Where(o => o["ConfiguredClockSpeed"] != null).Select(o => Convert.ToInt32(o["ConfiguredClockSpeed"])).Where(v => v > 0).DefaultIfEmpty(0).Min();
                 string part = S(sticks[0], "PartNumber");
                 int rated = Regex.Matches(part, @"(?<!\d)\d{4}(?!\d)").Cast<Match>().Select(x => int.Parse(x.Value)).Where(v => v >= 2133 && v <= 10000).DefaultIfEmpty(0).Max();
                 bool ddr5 = Convert.ToInt32(sticks[0]["SMBIOSMemoryType"]) == 34;
-                bool slow = rated > 0 ? conf < rated - 100 : (ddr5 && conf <= 4800);
+                bool slow = conf > 0 && (rated > 0 ? conf < rated - 100 : (ddr5 && conf <= 4800));
                 string label = "RAM : " + sticks.Count + " barrette(s) " + part;
                 if (slow)
                     res.Add(new Item(Sections.Perf, label, St.Tune, "La RAM tourne sous sa vitesse prévue. Active EXPO ou XMP dans le BIOS.").Versions(conf + " MT/s", rated > 0 ? rated + " MT/s" : null));
@@ -524,7 +529,8 @@ namespace MyDashboard.PcAJourApp
                 if (!table) { if (Regex.IsMatch(line, @"^-{10,}")) table = true; continue; }
                 if (line.Length == 0) break;
                 var m = WingetRow.Match(line);
-                if (!m.Success || !Regex.IsMatch(m.Groups["id"].Value, @"^[\w\-+]+(\.[\w\-+]+)+$")) break;
+                // une ligne illisible (identifiant tronqué « … », appli du Store) est sautée, pas toute la suite
+                if (!m.Success || !Regex.IsMatch(m.Groups["id"].Value, @"^[\w\-+]+(\.[\w\-+]+)+$")) continue;
                 string id = m.Groups["id"].Value, ver = m.Groups["ver"].Value, next = m.Groups["new"].Value;
                 var a = Util.Numbers(ver); var b = Util.Numbers(next);
                 bool runtime = Regex.IsMatch(id, @"NodeJS|Python|Java|JDK", RegexOptions.IgnoreCase);
@@ -546,7 +552,14 @@ namespace MyDashboard.PcAJourApp
                     .Link("Microsoft Store", "ms-windows-store://pdp/?productid=9NBLGGH4NNS1") };
             }
             var res = ParseWinget(text);
-            if (res.Count == 0) res.Add(new Item(Sections.Apps, "Applications", St.Ok, "Toutes les applications suivies par winget sont à jour."));
+            if (res.Count == 0)
+            {
+                // sans tableau ni message « aucune mise à jour », winget n'a pas pu vérifier (pas d'Internet, source en panne)
+                bool table = Regex.IsMatch(text, @"(?m)^\s*-{10,}");
+                bool none = Regex.IsMatch(text, @"(?i)aucun|no (available|applicable|installed|newer)");
+                if (table || none) res.Add(new Item(Sections.Apps, "Applications", St.Ok, "Toutes les applications suivies par winget sont à jour."));
+                else res.Add(new Item(Sections.Apps, "Applications", St.Check, "winget n'a pas pu vérifier les mises à jour (pas d'Internet ?). Relance l'analyse plus tard."));
+            }
             return res;
         }
     }

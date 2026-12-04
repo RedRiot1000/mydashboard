@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -150,6 +150,11 @@ namespace MyDashboard.RustDiagApp
         public override bool HiddenByDefault { get { return true; } }
 
         public override bool Busy { get { return page != null && page.Recording; } }
+        public override HomeStatus GetHomeStatus()
+        {
+            if (page == null) return new HomeStatus("Arrêtée", HomeStatus.Tone.Neutral);
+            return page.Recording ? new HomeStatus("Partie en cours d'enregistrement", HomeStatus.Tone.Live) : new HomeStatus("En attente de Rust", HomeStatus.Tone.Good);
+        }
         public override string BusyText { get { return "Une partie de Rust est en cours d'enregistrement (Surveille Rust)."; } }
 
         protected override FrameworkElement Build()
@@ -406,7 +411,7 @@ namespace MyDashboard.RustDiagApp
 
         void BeginSession()
         {
-            samples.Clear(); drops.Clear(); open = null;
+            samples.Clear(); drops.Clear(); open = null; pendingMark = "";
             recorder = new Recorder();
             net = new NetWatch();   // pings seulement pendant une partie
             recording = true; started = DateTime.Now; lastSample = started;

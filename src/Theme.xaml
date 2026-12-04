@@ -157,7 +157,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
                     <Grid>
-                        <Border x:Name="bd" CornerRadius="10" Background="Transparent" Padding="12,9">
+                        <Border x:Name="bd" CornerRadius="10" Background="Transparent" Padding="12,6">
                             <ContentPresenter/>
                         </Border>
                         <Border x:Name="bar" Width="3" Height="18" CornerRadius="2" HorizontalAlignment="Left"

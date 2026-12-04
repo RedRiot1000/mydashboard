@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Pipes;
@@ -64,7 +64,14 @@ namespace MyDashboard.RegieApp
         {
             stopping = true;
             try { if (pipe != null) pipe.Dispose(); } catch { }
+            // libère une demande en attente (fenêtre d'autorisation ouverte…) pour que le fil s'arrête tout de suite
+            lock (pending) { foreach (var p in pending.Values) p.Done.Set(); pending.Clear(); }
         }
+
+        /// <summary>Discord a refusé (autorisation refusée, mauvais secret) : on ne redemande pas en boucle.</summary>
+        class Refused : Exception { public Refused(string m) : base(m) { } }
+        /// <summary>Jeton rejeté par Discord (et pas une simple coupure réseau).</summary>
+        class TokenRejected : Exception { public TokenRejected(string m) : base(m) { } }
 
         void Say(string text, bool ok) { var h = Status; if (h != null) h(text, ok); }
 
@@ -79,6 +86,12 @@ namespace MyDashboard.RegieApp
                     if (!config.DiscordConfigured) { Say("Discord à configurer", false); return; }
                     if (!Connect()) { Say("Discord n'est pas lancé", false); Sleep(5000); continue; }
                     Session();
+                }
+                catch (Refused ex)
+                {
+                    if (stopping) return;
+                    Say("Discord : " + ex.Message + ". Rouvre les réglages de Régie et enregistre pour réessayer.", false);
+                    stopping = true;
                 }
                 catch (Exception ex)
                 {
@@ -143,8 +156,9 @@ namespace MyDashboard.RegieApp
             string access = null;
             if (config.RefreshToken.Length > 0)
             {
+                // jeton rejeté : on redemande l'autorisation ; coupure réseau : on garde le jeton et on réessaiera
                 try { access = TokenRequest("refresh_token", "refresh_token", config.RefreshToken); }
-                catch { access = null; }
+                catch (TokenRejected) { access = null; }
             }
 
             if (access == null || !TryAuthenticate(access))
@@ -156,10 +170,12 @@ namespace MyDashboard.RegieApp
                     // Les notifications peuvent être refusées : on réessaie avec le vocal seul
                     reply = Request("AUTHORIZE", new Dictionary<string, object> { { "client_id", config.ClientId.Trim() }, { "scopes", VoiceScopes } }, null, 300000);
                 }
-                if (IsError(reply)) throw new Exception("autorisation refusée (" + ErrorText(reply) + ")");
+                if (stopping) return;
+                if (IsError(reply)) throw new Refused("autorisation refusée (" + ErrorText(reply) + ")");
                 var code = Str(Obj(reply, "data"), "code");
-                access = TokenRequest("authorization_code", "code", code);
-                if (!TryAuthenticate(access)) throw new Exception("authentification refusée par Discord");
+                try { access = TokenRequest("authorization_code", "code", code); }
+                catch (TokenRejected ex) { throw new Refused(ex.Message + " — vérifie le Client Secret"); }
+                if (!TryAuthenticate(access)) throw new Refused("authentification refusée par Discord");
             }
         }
 
@@ -197,8 +213,11 @@ namespace MyDashboard.RegieApp
             {
                 string detail = "";
                 if (ex.Response != null) using (var r = new StreamReader(ex.Response.GetResponseStream())) detail = r.ReadToEnd();
+                var hr = ex.Response as HttpWebResponse;
+                bool rejected = hr != null && ((int)hr.StatusCode == 400 || (int)hr.StatusCode == 401);
+                if (!rejected) throw new Exception("Discord injoignable pour le moment (" + ex.Message + ")");
                 if (grant == "refresh_token") { config.RefreshToken = ""; config.Save(); }
-                throw new Exception("échange du jeton refusé : " + (detail.Length > 0 ? detail : ex.Message));
+                throw new TokenRejected("échange du jeton refusé : " + (detail.Length > 0 ? detail : ex.Message));
             }
             var d = (Dictionary<string, object>)json.DeserializeObject(text);
             var refresh = Str(d, "refresh_token");
