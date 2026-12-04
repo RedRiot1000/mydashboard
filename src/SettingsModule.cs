@@ -1,0 +1,136 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+
+namespace MyDashboard
+{
+    /// <summary>Réglages : pages visibles, mises à jour, à propos.</summary>
+    public class SettingsModule : Module
+    {
+        public override string Id { get { return "settings"; } }
+        public override string Title { get { return "Réglages"; } }
+        public override string Blurb { get { return "Pages visibles, mises à jour et infos."; } }
+        public override string Glyph { get { return ""; } }
+        public override Color[] Colors { get { return new[] { Modules.C("#64748B"), Modules.C("#6366F1"), Modules.C("#8B5CF6") }; } }
+
+        StackPanel pagesList;
+        TextBlock updateStatus;
+        Button checkBtn;
+
+        protected override FrameworkElement Build()
+        {
+            var shell = Shell.Current;
+            var root = new StackPanel { Margin = new Thickness(44, 40, 44, 36), MaxWidth = 760, HorizontalAlignment = HorizontalAlignment.Left };
+            root.Children.Add(Ui.Text("Réglages", 30, FontWeights.Bold, "Text", new Thickness(0)));
+            root.Children.Add(Ui.Text("MyDashboard " + AppInfo.Version, 13.5, FontWeights.Normal, "SubText", new Thickness(2, 4, 0, 28)));
+
+            // --- Pages visibles ---
+            var pages = new StackPanel();
+            pages.Children.Add(Section("", "Pages visibles"));
+            pages.Children.Add(Ui.Text("Masque les outils dont tu ne te sers pas : ils disparaissent de la barre latérale et de l'accueil.",
+                12.5, FontWeights.Normal, "FaintText", new Thickness(0, 0, 0, 12)));
+            pagesList = new StackPanel();
+            pages.Children.Add(pagesList);
+            root.Children.Add(Spaced(Ui.Card(pages, new Thickness(22, 18, 22, 14))));
+
+            // --- Mises à jour ---
+            var up = new StackPanel();
+            up.Children.Add(Section("", "Mises à jour"));
+            var auto = Ui.Toggle("Installer automatiquement les nouvelles versions au lancement", shell.Settings.AutoUpdate,
+                on => { shell.Settings.AutoUpdate = on; shell.Settings.Save(); });
+            up.Children.Add(auto);
+            var row = new DockPanel { Margin = new Thickness(0, 14, 0, 2) };
+            checkBtn = Ui.Button("Ghost", Ui.IconLabel("", "Vérifier maintenant"), CheckNow);
+            DockPanel.SetDock(checkBtn, Dock.Left);
+            row.Children.Add(checkBtn);
+            updateStatus = Ui.Text("", 12.5, FontWeights.Normal, "SubText", new Thickness(14, 0, 0, 0));
+            updateStatus.VerticalAlignment = VerticalAlignment.Center;
+            row.Children.Add(updateStatus);
+            up.Children.Add(row);
+            root.Children.Add(Spaced(Ui.Card(up, new Thickness(22, 18, 22, 18))));
+
+            // --- À propos ---
+            var about = new StackPanel();
+            about.Children.Add(Section("", "À propos"));
+            about.Children.Add(Ui.Text("Un seul logiciel pour tous tes outils maison. Chaque page est un ancien logiciel indépendant, "
+                + "regroupé ici avec ses propres réglages.", 12.5, FontWeights.Normal, "SubText", new Thickness(0, 0, 0, 14)));
+            var links = new StackPanel { Orientation = Orientation.Horizontal };
+            links.Children.Add(Ui.Button("Ghost", Ui.IconLabel("", "Dossier des données"), () =>
+            {
+                Directory.CreateDirectory(AppInfo.Dir);
+                try { Process.Start("explorer.exe", "\"" + AppInfo.Dir + "\""); } catch { }
+            }));
+            var gh = Ui.Button("Ghost", Ui.IconLabel("", "Page GitHub"), () =>
+            {
+                try { Process.Start(new ProcessStartInfo("https://github.com/" + AppInfo.Repo) { UseShellExecute = true }); } catch { }
+            });
+            gh.Margin = new Thickness(10, 0, 0, 0);
+            links.Children.Add(gh);
+            about.Children.Add(links);
+            root.Children.Add(Spaced(Ui.Card(about, new Thickness(22, 18, 22, 18))));
+
+            return new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        }
+
+        public override void OnShown()
+        {
+            var shell = Shell.Current;
+            pagesList.Children.Clear();
+            foreach (var m in shell.AllModules)
+            {
+                if (m.Id == "home") continue;
+                var mod = m;
+                var line = new DockPanel { Margin = new Thickness(0, 4, 0, 4) };
+                var tg = Ui.Toggle("", !shell.Settings.Hidden.Contains(m.Id), on => shell.SetHidden(mod.Id, !on));
+                tg.VerticalAlignment = VerticalAlignment.Center;
+                DockPanel.SetDock(tg, Dock.Right);
+                line.Children.Add(tg);
+                var tile = Ui.GlyphTile(m.Glyph, 30, 13, 9, m.Colors);
+                tile.Margin = new Thickness(0, 0, 12, 0);
+                tile.Effect = null;
+                line.Children.Add(tile);
+                var txt = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+                txt.Children.Add(Ui.Text(m.Title + (m.Ready ? "" : "  ·  bientôt"), 13.5, FontWeights.SemiBold, "Text", new Thickness(0)));
+                txt.Children.Add(Ui.Text(m.Blurb, 11.5, FontWeights.Normal, "FaintText", new Thickness(0, 1, 0, 0)));
+                line.Children.Add(txt);
+                pagesList.Children.Add(line);
+            }
+            if (shell.UpdatedTo != null) updateStatus.Text = "Version " + shell.UpdatedTo + " installée : elle démarre au prochain lancement.";
+        }
+
+        async void CheckNow()
+        {
+            checkBtn.IsEnabled = false;
+            updateStatus.Text = "Recherche…";
+            string result;
+            try
+            {
+                var v = await Task.Run(() => Updater.CheckAndInstall());
+                if (v != null) { Shell.Current.OnUpdated(v); result = "Version " + v + " installée : elle démarre au prochain lancement."; }
+                else result = "Tu as déjà la dernière version.";
+            }
+            catch (Exception ex)
+            {
+                result = ex.Message.Contains("404") ? "Aucune version publiée pour l'instant." : "Impossible de vérifier : " + ex.Message;
+            }
+            updateStatus.Text = result;
+            checkBtn.IsEnabled = true;
+        }
+
+        static UIElement Section(string glyph, string title)
+        {
+            var sp = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 10) };
+            var ic = Ui.Icon(glyph, 14, "AccentLight");
+            ic.Margin = new Thickness(0, 1, 10, 0);
+            sp.Children.Add(ic);
+            sp.Children.Add(Ui.Text(title, 15, FontWeights.SemiBold, "Text", new Thickness(0)));
+            return sp;
+        }
+
+        static UIElement Spaced(FrameworkElement e) { e.Margin = new Thickness(0, 0, 0, 16); return e; }
+    }
+}

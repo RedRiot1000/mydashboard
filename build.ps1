@@ -1,0 +1,33 @@
+# Compile MyDashboard.exe (WPF) avec le compilateur C# fourni avec Windows (.NET Framework 4.x)
+$ErrorActionPreference = 'Stop'
+$here = Split-Path -Parent $MyInvocation.MyCommand.Path
+$fw = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
+$dist = Join-Path $here 'dist'
+New-Item -ItemType Directory -Force $dist | Out-Null
+
+# Si le logiciel est ouvert, Windows interdit de l'écraser mais autorise de le renommer
+$exe = "$dist\MyDashboard.exe"
+if (Test-Path $exe) {
+    Remove-Item "$exe.old" -ErrorAction SilentlyContinue
+    if (-not (Test-Path "$exe.old")) { Move-Item $exe "$exe.old" }
+}
+
+# Tous les .cs de src\ et de ses sous-dossiers (un sous-dossier par module)
+$src = Get-ChildItem (Join-Path $here 'src') -Filter *.cs -Recurse | ForEach-Object { $_.FullName }
+# Chaque .xaml devient une ressource « MyDashboard.<nom>.xaml »
+$res = Get-ChildItem (Join-Path $here 'src') -Filter *.xaml -Recurse | ForEach-Object { "/resource:$($_.FullName),MyDashboard.$($_.Name)" }
+
+$cscArgs = @('/nologo', '/target:winexe', '/platform:anycpu', '/optimize+', '/codepage:65001',
+    "/out:$exe", "/win32manifest:$here\src\app.manifest", "/win32icon:$here\src\app.ico") + $res + @(
+    '/r:System.dll', '/r:System.Core.dll', '/r:System.Xml.dll', '/r:System.Xaml.dll', '/r:System.Web.Extensions.dll',
+    '/r:Microsoft.CSharp.dll', '/r:System.Drawing.dll', '/r:System.Net.dll', '/r:System.IO.Compression.dll', '/r:System.Management.dll', '/r:System.Security.dll',
+    "/r:$fw\WPF\WindowsBase.dll", "/r:$fw\WPF\PresentationCore.dll", "/r:$fw\WPF\PresentationFramework.dll")
+
+& "$fw\csc.exe" @cscArgs @src
+if ($LASTEXITCODE -ne 0) { throw "Compilation impossible" }
+
+Copy-Item (Join-Path $here 'LISEZ-MOI.txt') $dist -Force
+$zip = Join-Path $here 'MyDashboard.zip'
+if (Test-Path $zip) { Remove-Item $zip }
+Compress-Archive -Path $exe, "$dist\LISEZ-MOI.txt" -DestinationPath $zip
+Write-Host "OK : $exe et $zip"

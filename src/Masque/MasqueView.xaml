@@ -1,0 +1,222 @@
+<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      Background="Transparent" TextElement.FontFamily="{StaticResource Ui}" TextOptions.TextFormattingMode="Display">
+    <Grid.Resources>
+        <Style TargetType="ScrollBar" BasedOn="{StaticResource ThinScroll}"/>
+    </Grid.Resources>
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="270"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- ===================== Colonne principale ===================== -->
+        <Grid Margin="28,22,24,22">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <!-- En-tête -->
+            <DockPanel Margin="0,0,0,18">
+                <StackPanel Orientation="Horizontal">
+                    <Border Width="42" Height="42" CornerRadius="13" Background="{DynamicResource Accent}">
+                        <Border.Effect><DropShadowEffect Color="{DynamicResource Glow}" BlurRadius="22" ShadowDepth="0" Opacity="0.6"/></Border.Effect>
+                        <TextBlock Text="&#xEA18;" FontFamily="{StaticResource Glyph}" FontSize="20" Foreground="White"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <StackPanel Margin="13,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="Masque" FontSize="22" FontWeight="Bold" Foreground="{StaticResource Text}"/>
+                        <TextBlock Text="Une identité jetable pour les sites dont tu doutes" FontSize="12" Foreground="{StaticResource FaintText}" Margin="0,-2,0,0"/>
+                    </StackPanel>
+                </StackPanel>
+                <Button x:Name="BtnNew" Style="{StaticResource Primary}" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE710;" FontFamily="{StaticResource Glyph}" FontSize="13" Margin="0,1,9,0"/>
+                        <TextBlock Text="Nouvelle identité"/>
+                    </StackPanel>
+                </Button>
+            </DockPanel>
+
+            <Grid Grid.Row="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MinWidth="360" MaxWidth="450"/>
+                    <ColumnDefinition Width="16"/>
+                    <ColumnDefinition Width="1.15*" MinWidth="290"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- ============ Carte identité ============ -->
+                <Border Style="{StaticResource CardBox}" Padding="0">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="18,16,12,4">
+                            <StackPanel Margin="0,0,6,0">
+                                <TextBlock Text="SITE CONCERNÉ" Style="{StaticResource Label}"/>
+                                <TextBox x:Name="SiteBox" Style="{StaticResource Field}" Tag="ex. promo-incroyable.com (pour t'y retrouver)"/>
+
+                                <TextBlock Text="IDENTITÉ" Style="{StaticResource Label}" Margin="0,16,0,4"/>
+                                <StackPanel x:Name="Fields"/>
+
+                                <!-- Mot de passe : options -->
+                                <DockPanel Margin="0,8,0,0">
+                                    <CheckBox x:Name="SymToggle" Style="{StaticResource Toggle}" Content="Symboles" DockPanel.Dock="Right" VerticalAlignment="Center"/>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="Longueur" Foreground="{StaticResource FaintText}" FontSize="12" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                        <RadioButton x:Name="Len12" Style="{StaticResource Seg}" GroupName="len" Content="12"/>
+                                        <RadioButton x:Name="Len16" Style="{StaticResource Seg}" GroupName="len" Content="16"/>
+                                        <RadioButton x:Name="Len24" Style="{StaticResource Seg}" GroupName="len" Content="24"/>
+                                    </StackPanel>
+                                </DockPanel>
+
+                                <!-- Alias perso -->
+                                <Button x:Name="BtnAliasToggle" Style="{StaticResource Link}" HorizontalAlignment="Left" Margin="0,14,0,0">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xE946;" FontFamily="{StaticResource Glyph}" FontSize="12" Margin="0,1,7,0"/>
+                                        <TextBlock x:Name="AliasToggleText" Text="Le site refuse cette adresse e-mail ?"/>
+                                    </StackPanel>
+                                </Button>
+                                <Border x:Name="AliasPanel" Visibility="Collapsed" Margin="0,10,0,0" CornerRadius="12" Background="#0AFFFFFF" BorderBrush="#14FFFFFF" BorderThickness="1" Padding="14,12">
+                                    <StackPanel>
+                                        <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource SubText}" LineHeight="17"
+                                                   Text="Certains sites bloquent les boîtes jetables. Utilise alors un alias de ta vraie adresse : moi+nomdusite@gmail.com. Les mails arrivent dans ta boîte habituelle, et si tu reçois du spam à cette adresse, tu sauras qui a revendu tes données."/>
+                                        <DockPanel Margin="0,10,0,0">
+                                            <Button x:Name="BtnUseAlias" Style="{StaticResource Ghost}" Padding="12,8" DockPanel.Dock="Right" Margin="8,0,0,0" Content="Utiliser un alias"/>
+                                            <TextBox x:Name="AliasBase" Style="{StaticResource Field}" Tag="Ton adresse (Gmail, Outlook, Proton…)"/>
+                                        </DockPanel>
+                                        <Button x:Name="BtnBackToTm" Style="{StaticResource Link}" HorizontalAlignment="Left" Margin="0,10,0,0" Visibility="Collapsed"
+                                                Content="Revenir à une boîte jetable"/>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+
+                        <Border Grid.Row="1" BorderBrush="#12FFFFFF" BorderThickness="0,1,0,0" Padding="18,14">
+                            <DockPanel>
+                                <Button x:Name="BtnSave" Style="{StaticResource Primary}" DockPanel.Dock="Right" Padding="16,10">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock x:Name="SaveGlyph" Text="&#xE74E;" FontFamily="{StaticResource Glyph}" FontSize="13" Margin="0,1,8,0"/>
+                                        <TextBlock x:Name="SaveText" Text="Enregistrer"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button x:Name="BtnCopyAll" Style="{StaticResource Ghost}" HorizontalAlignment="Left" Padding="14,10">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xE8C8;" FontFamily="{StaticResource Glyph}" FontSize="13" Margin="0,1,8,0"/>
+                                        <TextBlock Text="Tout copier"/>
+                                    </StackPanel>
+                                </Button>
+                            </DockPanel>
+                        </Border>
+                    </Grid>
+                </Border>
+
+                <!-- ============ Boîte de réception ============ -->
+                <Border Grid.Column="2" Style="{StaticResource CardBox}" Padding="0">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <DockPanel Margin="18,16,12,10">
+                            <Button x:Name="BtnRefresh" Style="{StaticResource IconBtn}" DockPanel.Dock="Right" Content="&#xE72C;" ToolTip="Vérifier maintenant"/>
+                            <StackPanel>
+                                <TextBlock Text="Boîte de réception" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource Text}"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+                                    <Ellipse x:Name="StatusDot" Width="7" Height="7" Fill="#6B7086" VerticalAlignment="Center" Margin="0,1,7,0"/>
+                                    <TextBlock x:Name="StatusText" Text="" FontSize="12" Foreground="{StaticResource FaintText}" TextTrimming="CharacterEllipsis"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </DockPanel>
+
+                        <!-- Liste des mails -->
+                        <Border x:Name="MsgListBox" Grid.Row="1" BorderBrush="#12FFFFFF" BorderThickness="0,1,0,1" MaxHeight="230">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <StackPanel x:Name="MsgList" Margin="8,6"/>
+                            </ScrollViewer>
+                        </Border>
+
+                        <!-- Vide -->
+                        <StackPanel x:Name="InboxEmpty" Grid.Row="2" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="30,0,30,40" MaxWidth="380">
+                            <Grid Width="72" Height="72" HorizontalAlignment="Center">
+                                <Ellipse Fill="{DynamicResource AccentSoft}"/>
+                                <TextBlock x:Name="EmptyGlyph" Text="&#xE715;" FontFamily="{StaticResource Glyph}" FontSize="28" Foreground="{DynamicResource AccentLight}"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Grid>
+                            <TextBlock x:Name="EmptyTitle" Text="En attente de mails" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource Text}"
+                                       HorizontalAlignment="Center" Margin="0,16,0,6"/>
+                            <TextBlock x:Name="EmptyText" TextWrapping="Wrap" TextAlignment="Center" FontSize="12.5" LineHeight="18" Foreground="{StaticResource SubText}"
+                                       Text="Inscris-toi sur le site avec l'adresse e-mail de gauche. Le mail de confirmation apparaîtra ici tout seul, avec le code ou le lien prêt à l'emploi."/>
+                        </StackPanel>
+
+                        <!-- Détail d'un mail -->
+                        <Grid x:Name="MsgDetail" Grid.Row="2" Visibility="Collapsed" Margin="18,14,12,16">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <StackPanel>
+                                <TextBlock x:Name="DetSubject" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource Text}" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="DetFrom" FontSize="12" Foreground="{StaticResource FaintText}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                            <WrapPanel x:Name="DetActions" Grid.Row="1" Margin="0,12,0,0">
+                                <Button x:Name="BtnCode" Style="{StaticResource Primary}" Padding="14,9" Margin="0,0,8,8">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xE8C8;" FontFamily="{StaticResource Glyph}" FontSize="13" Margin="0,1,8,0"/>
+                                        <TextBlock Text="Copier le code "/>
+                                        <TextBlock x:Name="CodeText" FontFamily="Consolas" FontWeight="Bold" FontSize="14"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button x:Name="BtnLink" Style="{StaticResource Ghost}" Padding="14,9" Margin="0,0,8,8">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xE8A7;" FontFamily="{StaticResource Glyph}" FontSize="13" Margin="0,1,8,0"/>
+                                        <TextBlock x:Name="LinkText" Text="Ouvrir le lien de confirmation"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button x:Name="BtnCopyLink" Style="{StaticResource Ghost}" Padding="14,9" Margin="0,0,8,8">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xE71B;" FontFamily="{StaticResource Glyph}" FontSize="13" Margin="0,1,8,0"/>
+                                        <TextBlock Text="Copier le lien"/>
+                                    </StackPanel>
+                                </Button>
+                            </WrapPanel>
+                            <Border Grid.Row="2" CornerRadius="12" Background="#0AFFFFFF" BorderBrush="#12FFFFFF" BorderThickness="1" Margin="0,4,0,0">
+                                <TextBox x:Name="DetBody" IsReadOnly="True" TextWrapping="Wrap" Background="Transparent" BorderThickness="0"
+                                         Foreground="#D8DAE5" FontSize="12.5" Padding="12,10" VerticalScrollBarVisibility="Auto"
+                                         SelectionBrush="#8B5CF6" CaretBrush="White"/>
+                            </Border>
+                        </Grid>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Grid>
+
+        <!-- ===================== Colonne « Mes identités » ===================== -->
+        <Border Grid.Column="1" Background="#0CFFFFFF" BorderBrush="#12FFFFFF" BorderThickness="1,0,0,0">
+            <Grid Margin="18,24,14,18">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <DockPanel Margin="4,0,4,12">
+                    <TextBlock x:Name="HistCount" DockPanel.Dock="Right" FontSize="12" Foreground="{StaticResource FaintText}" VerticalAlignment="Center"/>
+                    <TextBlock Text="Mes identités" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource Text}"/>
+                </DockPanel>
+                <TextBox x:Name="HistFilter" Grid.Row="1" Style="{StaticResource Field}" Tag="Rechercher un site, un pseudo…" Margin="0,0,4,10"/>
+                <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+                    <StackPanel x:Name="HistList" Margin="0,0,4,0"/>
+                </ScrollViewer>
+                <TextBlock Grid.Row="3" TextWrapping="Wrap" FontSize="11" Foreground="{StaticResource FaintText}" Margin="4,10,4,0" LineHeight="15"
+                           Text="Rangées chiffrées sur ce PC, lisibles seulement par ta session Windows."/>
+            </Grid>
+        </Border>
+    </Grid>
+
+</Grid>

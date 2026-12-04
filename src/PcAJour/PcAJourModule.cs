@@ -1,0 +1,543 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Media;
+
+namespace MyDashboard.PcAJourApp
+{
+    /// <summary>Le module PC à Jour dans MyDashboard.</summary>
+    public class PcAJourModule : Module
+    {
+        PcAJourPage page;
+        public override string Id { get { return "pcajour"; } }
+        public override string Title { get { return "PC à Jour"; } }
+        public override string Blurb { get { return "Pilotes, Windows, applis et réglages de perf : tout vérifié d'un coup."; } }
+        public override string Glyph { get { return ""; } }
+        public override Color[] Colors { get { return new[] { Modules.C("#22C55E"), Modules.C("#10B981"), Modules.C("#0EA5C9") }; } }
+        protected override FrameworkElement Build()
+        {
+            if (!Shell.Current.Still) Ignores.MigrateFromStandalone();
+            page = new PcAJourPage(Shell.Current.Still);
+            return page.Root;
+        }
+        /// <summary>Première visite : lance l'analyse (pas au démarrage de MyDashboard).</summary>
+        public override void OnShown() { page.FirstShow(); }
+    }
+
+    public class PcAJourPage
+    {
+        public FrameworkElement Root { get { return root; } }
+
+        readonly Grid root = new Grid();
+        readonly bool demo;
+        readonly StackPanel list = new StackPanel { Margin = new Thickness(0, 0, 10, 10) };
+        readonly TextBlock summary, machine, status;
+        readonly StackPanel counters = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 12, 0, 0) };
+        readonly Border barFill = new Border { CornerRadius = new CornerRadius(2), HorizontalAlignment = HorizontalAlignment.Left, Width = 0 };
+        readonly Grid barHost = new Grid { Height = 4, Margin = new Thickness(0, 12, 0, 0) };
+        readonly Button scanBtn, installBtn, hideBtn, copyBtn;
+        readonly List<Item> items = new List<Item>();
+        readonly HashSet<string> ignored;
+        bool hideOk, scanning, started, installing;
+        double progress;
+        Hardware hw;
+
+        public PcAJourPage(bool demo)
+        {
+            this.demo = demo;
+            ignored = demo ? new HashSet<string>() : Ignores.Load();
+            TextElement(root);
+
+            var main = new Grid { Margin = new Thickness(28, 22, 28, 18) };
+            main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            main.RowDefinitions.Add(new RowDefinition());
+            root.Children.Add(main);
+
+            // ---------- en-tête
+            var head = new DockPanel { Margin = new Thickness(0, 0, 0, 16) };
+            var titleRow = new StackPanel { Orientation = Orientation.Horizontal };
+            titleRow.Children.Add(Ui.GlyphTile("", 42, 20, 13));
+            var tt = new StackPanel { Margin = new Thickness(13, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            tt.Children.Add(Ui.Text("PC à Jour", 22, FontWeights.Bold, "Text", new Thickness(0)));
+            machine = Ui.Text("Lecture de la configuration…", 12, FontWeights.Normal, "FaintText", new Thickness(0, -2, 0, 0));
+            machine.TextTrimming = TextTrimming.CharacterEllipsis;
+            tt.Children.Add(machine);
+            titleRow.Children.Add(tt);
+
+            var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            DockPanel.SetDock(right, Dock.Right);
+            scanBtn = Ui.Button("Ghost", Ui.IconLabel("", "Relancer l'analyse"), StartScan);
+            installBtn = Ui.Button("Primary", Ui.IconLabel("", "Installer la sélection"), InstallSelected);
+            installBtn.Margin = new Thickness(10, 0, 0, 0);
+            installBtn.IsEnabled = false;
+            right.Children.Add(scanBtn);
+            right.Children.Add(installBtn);
+            head.Children.Add(right);
+            head.Children.Add(titleRow);
+            main.Children.Add(head);
+
+            // ---------- résumé
+            var sum = new StackPanel();
+            var sumTop = new DockPanel();
+            var tools = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
+            DockPanel.SetDock(tools, Dock.Right);
+            hideBtn = Small("Masquer ce qui est à jour", () => { hideOk = !hideOk; Render(); });
+            copyBtn = Small("Copier le rapport", CopyReport);
+            copyBtn.IsEnabled = false;
+            tools.Children.Add(hideBtn);
+            tools.Children.Add(copyBtn);
+            sumTop.Children.Add(tools);
+            summary = Ui.Text("Prêt à analyser", 20, FontWeights.Bold, "Text", new Thickness(0));
+            sumTop.Children.Add(summary);
+            sum.Children.Add(sumTop);
+            sum.Children.Add(counters);
+            barHost.Children.Add(new Border { CornerRadius = new CornerRadius(2), Background = new SolidColorBrush(Color.FromArgb(0x14, 255, 255, 255)) });
+            barFill.SetResourceReference(Border.BackgroundProperty, "Accent");
+            barHost.Children.Add(barFill);
+            barHost.SizeChanged += (s, e) => UpdateBar();
+            sum.Children.Add(barHost);
+            status = Ui.Text("L'analyse se lance à la première ouverture de la page. Rien n'est installé sans ton clic.", 12, FontWeights.Normal, "FaintText", new Thickness(0, 8, 0, 0));
+            status.TextWrapping = TextWrapping.Wrap;
+            sum.Children.Add(status);
+            var sumCard = Ui.Card(sum, new Thickness(20, 16, 20, 14));
+            sumCard.Margin = new Thickness(0, 0, 0, 6);
+            Grid.SetRow(sumCard, 1);
+            main.Children.Add(sumCard);
+
+            // ---------- liste
+            var scroll = new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(0, 0, -10, 0) };
+            Grid.SetRow(scroll, 2);
+            main.Children.Add(scroll);
+
+            RenderHeader();
+        }
+
+        static void TextElement(Grid g)
+        {
+            g.SetValue(System.Windows.Documents.TextElement.FontFamilyProperty, Application.Current.FindResource("Ui"));
+            TextOptions.SetTextFormattingMode(g, TextFormattingMode.Display);
+            var sb = new Style(typeof(System.Windows.Controls.Primitives.ScrollBar), (Style)Application.Current.FindResource("ThinScroll"));
+            g.Resources.Add(typeof(System.Windows.Controls.Primitives.ScrollBar), sb);
+        }
+
+        public void FirstShow()
+        {
+            if (started) return;
+            started = true;
+            StartScan();
+        }
+
+        // =============================================================== analyse
+
+        public async void StartScan()
+        {
+            if (scanning || installing) return;
+            scanning = true;
+            items.Clear();
+            scanBtn.IsEnabled = false; installBtn.IsEnabled = false; copyBtn.IsEnabled = false;
+            summary.Text = "Analyse en cours…";
+            status.Text = "";
+            SetProgress(0.02);
+            Render();
+
+            if (demo)
+            {
+                // rendu hors écran : analyse complète, synchrone (rien n'est installé)
+                try
+                {
+                    hw = Checks.ReadHardware();
+                    machine.Text = hw.Summary;
+                    var all = new List<Item>();
+                    Scanner.Run(hw, (found, done, total) => { lock (all) all.AddRange(found); }).Wait();
+                    items.AddRange(all);
+                }
+                catch (Exception e) { status.Text = "Erreur : " + e.Message; }
+                ScanEnded();
+                return;
+            }
+
+            try
+            {
+                if (hw == null) hw = await Task.Run(() => Checks.ReadHardware());
+                machine.Text = hw.Summary;
+                await Scanner.Run(hw, (found, done, total) => root.Dispatcher.Invoke(new Action(() =>
+                {
+                    items.AddRange(found);
+                    SetProgress((double)done / total);
+                    status.Text = "Vérification " + done + " sur " + total + "…";
+                    Render();
+                })));
+            }
+            catch (Exception e) { status.Text = "Erreur : " + e.Message; }
+            ScanEnded();
+            if (!Shell.Current.IsActive) Shell.Current.Toast("PC à Jour : analyse terminée", "");
+        }
+
+        void ScanEnded()
+        {
+            scanning = false;
+            scanBtn.IsEnabled = true; copyBtn.IsEnabled = true;
+            SetProgress(0);
+            if (!status.Text.StartsWith("Erreur"))
+                status.Text = "Analyse terminée à " + DateTime.Now.ToString("HH:mm") + ". Rien n'est installé sans ton clic.";
+            Render();
+        }
+
+        void SetProgress(double v) { progress = v; UpdateBar(); }
+        void UpdateBar() { barFill.Width = Math.Max(0, barHost.ActualWidth * progress); barHost.Opacity = progress > 0 ? 1 : 0.5; }
+
+        // =============================================================== affichage
+
+        bool IsIgnored(Item i) { return i.Status != St.Ok && ignored.Contains(i.Key); }
+        IEnumerable<Item> Active { get { return items.Where(i => !IsIgnored(i)); } }
+        int Count(St s) { return Active.Count(i => i.Status == s); }
+
+        void Render()
+        {
+            list.Children.Clear();
+            ((TextBlock)hideBtn.Content).Text = hideOk ? "Tout afficher" : "Masquer ce qui est à jour";
+            var hidden = Active.Count(i => i.Status == St.Ok || i.Status == St.Info);
+            foreach (var section in Sections.Order.Concat(new[] { "Ignorés" }))
+            {
+                var rows = (section == "Ignorés" ? items.Where(IsIgnored) : Active.Where(i => i.Section == section && (!hideOk || (i.Status != St.Ok && i.Status != St.Info))))
+                    .OrderBy(i => Rank(i.Status)).ThenBy(i => i.Title, StringComparer.CurrentCultureIgnoreCase).ToList();
+                if (rows.Count == 0) continue;
+                list.Children.Add(Ui.Text((section == "Ignorés" ? "IGNORÉS (NON COMPTÉS)" : section.ToUpper()), 11.5, FontWeights.SemiBold, "FaintText", new Thickness(4, 16, 0, 8)));
+                var inner = new StackPanel();
+                for (int i = 0; i < rows.Count; i++) inner.Children.Add(Row(rows[i], i > 0));
+                list.Children.Add(Ui.Card(inner, new Thickness(0)));
+            }
+            if (hideOk && hidden > 0 && !scanning)
+                list.Children.Add(Ui.Text(hidden + " élément" + (hidden > 1 ? "s" : "") + " à jour masqué" + (hidden > 1 ? "s" : "") + ".", 12.5, FontWeights.Normal, "FaintText", new Thickness(4, 16, 0, 0)));
+            if (items.Count == 0 && !scanning && !started)
+                list.Children.Add(Ui.Text("Les résultats apparaîtront ici.", 13, FontWeights.Normal, "SubText", new Thickness(4, 20, 0, 0)));
+            RenderHeader();
+        }
+
+        static int Rank(St s)
+        {
+            switch (s)
+            {
+                case St.Error: return 0;
+                case St.Update: return 1;
+                case St.Tune: return 2;
+                case St.Check: return 3;
+                case St.Info: return 4;
+                default: return 5;
+            }
+        }
+
+        void RenderHeader()
+        {
+            int upd = Count(St.Update), tune = Count(St.Tune), chk = Count(St.Check), ok = Count(St.Ok), err = Count(St.Error);
+            counters.Children.Clear();
+            counters.Children.Add(Counter(upd, "mises à jour", St.Update));
+            counters.Children.Add(Counter(tune, "réglages à corriger", St.Tune));
+            counters.Children.Add(Counter(chk, "à vérifier", St.Check));
+            counters.Children.Add(Counter(ok, "à jour", St.Ok));
+            if (err > 0) counters.Children.Add(Counter(err, "non vérifiés", St.Error));
+            if (!scanning && items.Count > 0)
+                summary.Text = upd + tune + chk + err == 0 ? "Ton PC est à jour" : upd + tune + chk + " point" + (upd + tune + chk > 1 ? "s" : "") + " à traiter";
+            UpdateInstallButton();
+        }
+
+        UIElement Counter(int n, string label, St s)
+        {
+            var p = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 22, 0) };
+            p.Children.Add(new TextBlock { Text = n.ToString(), FontSize = 16, FontWeight = FontWeights.Bold, Foreground = StatusBrush(s), VerticalAlignment = VerticalAlignment.Center });
+            var lab = Ui.Text(label, 12.5, FontWeights.Normal, "SubText", new Thickness(7, 0, 0, 0));
+            lab.VerticalAlignment = VerticalAlignment.Center;
+            p.Children.Add(lab);
+            return p;
+        }
+
+        void UpdateInstallButton()
+        {
+            int n = Active.Count(i => i.Installable && i.Selected);
+            var lbl = installBtn.Content as StackPanel;
+            var t = lbl != null ? lbl.Children.OfType<TextBlock>().LastOrDefault() : null;
+            if (t != null) t.Text = n > 0 ? "Installer la sélection (" + n + ")" : "Installer la sélection";
+            installBtn.IsEnabled = n > 0 && !scanning && !installing;
+        }
+
+        static Color StatusColor(St s)
+        {
+            switch (s)
+            {
+                case St.Ok: return Modules.C("#34D399");
+                case St.Update: return Modules.C("#38BDF8");
+                case St.Check: return Modules.C("#FBBF24");
+                case St.Tune: return Modules.C("#FB923C");
+                case St.Error: return Modules.C("#F87171");
+                default: return Modules.C("#9CA3B4");
+            }
+        }
+        static SolidColorBrush StatusBrush(St s) { return new SolidColorBrush(StatusColor(s)); }
+
+        static string StatusText(St s)
+        {
+            switch (s)
+            {
+                case St.Ok: return "À jour";
+                case St.Update: return "Mise à jour";
+                case St.Check: return "À vérifier";
+                case St.Tune: return "À corriger";
+                case St.Error: return "Non vérifié";
+                default: return "Info";
+            }
+        }
+
+        UIElement Row(Item it, bool separator)
+        {
+            var g = new Grid { Margin = new Thickness(16, 11, 14, 11) };
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(32) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(104) });
+            g.ColumnDefinitions.Add(new ColumnDefinition());
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MaxWidth = 230 });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            if (it.Installable)
+            {
+                var c = new CheckBox { Style = (Style)Application.Current.FindResource("Tick"), IsChecked = it.Selected, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
+                c.Click += (s, e) => { it.Selected = c.IsChecked == true; UpdateInstallButton(); };
+                g.Children.Add(c);
+            }
+
+            var col = StatusColor(it.Status);
+            var badge = new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(9, 3, 9, 4), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, Background = new SolidColorBrush(Color.FromArgb(0x26, col.R, col.G, col.B)) };
+            badge.Child = new TextBlock { Text = StatusText(it.Status), FontSize = 11.5, FontWeight = FontWeights.SemiBold, Foreground = new SolidColorBrush(col) };
+            Grid.SetColumn(badge, 1); g.Children.Add(badge);
+
+            var mid = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 14, 0) };
+            var title = Ui.Text(it.Title, 13.5, FontWeights.SemiBold, "Text", new Thickness(0));
+            title.TextWrapping = TextWrapping.Wrap;
+            mid.Children.Add(title);
+            if (!string.IsNullOrEmpty(it.Detail))
+            {
+                var d = Ui.Text(it.Detail, 12, FontWeights.Normal, "SubText", new Thickness(0, 2, 0, 0));
+                d.TextWrapping = TextWrapping.Wrap;
+                mid.Children.Add(d);
+            }
+            Grid.SetColumn(mid, 2); g.Children.Add(mid);
+
+            if (it.Installed != null || it.Latest != null)
+            {
+                string v = (it.Installed ?? "?") + (it.Latest != null && it.Latest != it.Installed ? "  →  " + it.Latest : "");
+                var ver = Ui.Text(v, 12, FontWeights.Normal, "SubText", new Thickness(0, 0, 12, 0), TextAlignment.Right);
+                ver.VerticalAlignment = VerticalAlignment.Center;
+                ver.TextWrapping = TextWrapping.Wrap;
+                Grid.SetColumn(ver, 3); g.Children.Add(ver);
+            }
+
+            var acts = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            if (it.Help != null) acts.Children.Add(Small("Comment faire", () => MessageBox.Show(Shell.Current, it.Help, it.Title, MessageBoxButton.OK, MessageBoxImage.Information)));
+            if (it.LinkUrl != null) acts.Children.Add(Small(it.LinkText, () => Open(it.LinkUrl)));
+            if (it.Status != St.Ok && it.Status != St.Info)
+            {
+                bool off = ignored.Contains(it.Key);
+                acts.Children.Add(Small(off ? "Ne plus ignorer" : "Ignorer", () =>
+                {
+                    if (off) ignored.Remove(it.Key); else ignored.Add(it.Key);
+                    if (!demo) Ignores.Save(ignored);
+                    Render();
+                }));
+            }
+            Grid.SetColumn(acts, 4); g.Children.Add(acts);
+
+            var b = new Border { Child = g, BorderThickness = new Thickness(0, separator ? 1 : 0, 0, 0) };
+            b.SetResourceReference(Border.BorderBrushProperty, "Line");
+            return b;
+        }
+
+        static Button Small(string text, Action click)
+        {
+            var b = Ui.Button("Ghost", new TextBlock { Text = text }, click);
+            b.Padding = new Thickness(11, 5, 11, 6);
+            b.FontSize = 12;
+            b.Margin = new Thickness(6, 0, 0, 0);
+            return b;
+        }
+
+        static void Open(string target)
+        {
+            try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); }
+            catch (Exception e) { Shell.Current.Toast("Impossible d'ouvrir : " + e.Message, ""); }
+        }
+
+        void CopyReport()
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine("PC à Jour (MyDashboard " + AppInfo.Version + ") · " + DateTime.Now.ToString("dd/MM/yyyy HH:mm"));
+            if (hw != null) sb.AppendLine(hw.Summary + "  ·  BIOS " + hw.BiosVersion);
+            sb.AppendLine(summary.Text);
+            foreach (var section in Sections.Order)
+            {
+                var rows = Active.Where(i => i.Section == section).OrderBy(i => Rank(i.Status)).ToList();
+                if (rows.Count == 0) continue;
+                sb.AppendLine().AppendLine("== " + section + " ==");
+                foreach (var i in rows)
+                {
+                    string v = i.Installed == null && i.Latest == null ? "" : "  [" + (i.Installed ?? "?") + (i.Latest != null && i.Latest != i.Installed ? " -> " + i.Latest : "") + "]";
+                    sb.AppendLine("- " + StatusText(i.Status) + " : " + i.Title + v);
+                    if (i.Status != St.Ok && !string.IsNullOrEmpty(i.Detail)) sb.AppendLine("    " + i.Detail.Replace("\n", " "));
+                }
+            }
+            var ign = items.Where(IsIgnored).ToList();
+            if (ign.Count > 0) sb.AppendLine().AppendLine("Ignorés : " + string.Join(", ", ign.Select(i => i.Title)));
+            try
+            {
+                Clipboard.SetText(sb.ToString());
+                Shell.Current.Toast("Rapport copié : colle-le avec Ctrl+V", "");
+            }
+            catch (Exception e) { status.Text = "Copie impossible : " + e.Message; }
+        }
+
+        async void InstallSelected()
+        {
+            var chosen = Active.Where(i => i.Installable && i.Selected).ToList();
+            if (chosen.Count == 0) return;
+            string text = chosen.Count + " mise(s) à jour vont être installées.\n\n"
+                + "Windows va demander l'autorisation administrateur. Ferme les applis concernées, sinon elles peuvent échouer. "
+                + "En validant, tu acceptes aussi les conditions de licence des logiciels mis à jour.";
+            if (chosen.Any(i => i.Kind != "winget")) text += "\n\nUn point de restauration sera créé avant les pilotes et les mises à jour Windows.";
+            if (MessageBox.Show(Shell.Current, text, "PC à Jour", MessageBoxButton.OKCancel, MessageBoxImage.Information) != MessageBoxResult.OK) return;
+
+            var args = AdminRun.Flag + " " + string.Join(" ", chosen.Select(i => "\"" + i.Kind + "=" + i.Payload + "\""));
+            var psi = new ProcessStartInfo(Updater.ExePath, args) { UseShellExecute = true, Verb = "runas" };
+            Process p;
+            try { p = Process.Start(psi); }
+            catch (Win32Exception) { return; }   // fenêtre de Windows refusée
+            installing = true;
+            installBtn.IsEnabled = false; scanBtn.IsEnabled = false;
+            status.Text = "Installation en cours dans l'autre fenêtre…";
+            await Task.Run(() => p.WaitForExit());
+            installing = false;
+            StartScan();
+        }
+    }
+
+    /// <summary>Éléments que l'utilisateur a choisi d'ignorer, gardés d'une analyse à l'autre.</summary>
+    public static class Ignores
+    {
+        static readonly string Dir = Path.Combine(MyDashboard.AppInfo.Dir, "pcajour");
+        static string FilePath { get { return Path.Combine(Dir, "ignores.txt"); } }
+        static readonly string OldFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PCaJour", "ignores.txt");
+
+        /// <summary>Reprend une fois la liste de l'ancien PC à Jour (copie, l'original reste intact).</summary>
+        public static void MigrateFromStandalone()
+        {
+            try
+            {
+                if (File.Exists(FilePath) || !File.Exists(OldFile)) return;
+                Directory.CreateDirectory(Dir);
+                File.Copy(OldFile, FilePath);
+            }
+            catch { }
+        }
+
+        public static HashSet<string> Load()
+        {
+            try { return new HashSet<string>(File.ReadAllLines(FilePath).Where(l => l.Trim() != "")); }
+            catch { return new HashSet<string>(); }
+        }
+
+        public static void Save(HashSet<string> keys)
+        {
+            try
+            {
+                Directory.CreateDirectory(Dir);
+                File.WriteAllLines(FilePath, keys.OrderBy(k => k));
+            }
+            catch { }
+        }
+    }
+
+    /// <summary>
+    /// Processus administrateur lancé pour installer : MyDashboard.exe --pcajour-do "wu=…" "winget=…" "nv=…"
+    /// (--dry-run ne change rien au système, --log fichier écrit le journal et ferme la fenêtre à la fin).
+    /// </summary>
+    public static class AdminRun
+    {
+        public const string Flag = "--pcajour-do";
+        public static string LogFile;
+
+        public static void Run(List<string> a)
+        {
+            var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
+            app.DispatcherUnhandledException += (s, e) =>
+            {
+                MessageBox.Show("Erreur inattendue :\n\n" + e.Exception.Message, "PC à Jour", MessageBoxButton.OK, MessageBoxImage.Warning);
+                e.Handled = true;
+            };
+            app.Resources.MergedDictionaries.Add((ResourceDictionary)MyDashboard.Program.LoadXaml("Theme.xaml"));
+            bool dry = a.Contains("--dry-run");
+            int log = a.IndexOf("--log");
+            if (log >= 0 && log + 1 < a.Count) LogFile = a[log + 1];
+            int run = a.IndexOf(Flag);
+            var jobs = a.Skip(run + 1).Where(j => Array.IndexOf(new[] { "wu", "winget", "nv" }, j.Split('=')[0]) >= 0).ToList();
+            app.Run(new RunWindow(jobs, dry, LogFile != null));
+        }
+    }
+
+    /// <summary>Fenêtre du processus administrateur : déroule les installations et affiche le journal.</summary>
+    public class RunWindow : Window
+    {
+        readonly TextBox box;
+        readonly ProgressBar bar = new ProgressBar { Height = 4, BorderThickness = new Thickness(0), Background = Brushes.Transparent, IsIndeterminate = true, Maximum = 1 };
+        readonly TextBlock head;
+
+        [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+
+        public RunWindow(List<string> jobs, bool dryRun, bool autoClose)
+        {
+            Title = "PC à Jour : installation";
+            Width = 760; Height = 520;
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            Background = new SolidColorBrush(Modules.C("#0E1016"));
+            SetResourceReference(FontFamilyProperty, "Ui");
+            SourceInitialized += (s, e) => { int on = 1; try { DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, 20, ref on, 4); } catch { } };
+            bar.Foreground = new SolidColorBrush(Modules.C("#10B981"));
+
+            head = Ui.Text(dryRun ? "Test à blanc en cours…" : "Installation en cours…", 20, FontWeights.SemiBold, "Text", new Thickness(22, 18, 22, 12));
+            box = new TextBox
+            {
+                IsReadOnly = true, Background = new SolidColorBrush(Modules.C("#171A23")), Foreground = Ui.Res("Text"), BorderThickness = new Thickness(0),
+                FontFamily = new FontFamily("Consolas"), FontSize = 12.5, Padding = new Thickness(12), Margin = new Thickness(22, 10, 22, 22),
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto, TextWrapping = TextWrapping.Wrap
+            };
+            var root = new Grid();
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            root.RowDefinitions.Add(new RowDefinition());
+            root.Children.Add(head);
+            Grid.SetRow(bar, 1); root.Children.Add(bar);
+            Grid.SetRow(box, 2); root.Children.Add(box);
+            Content = root;
+
+            var ins = new Installer(Log, v => Dispatcher.BeginInvoke(new Action(() => { bar.IsIndeterminate = false; bar.Value = v; })), dryRun);
+            ContentRendered += async (s, e) =>
+            {
+                await Task.Run(() => ins.Run(jobs));
+                bar.IsIndeterminate = false; bar.Value = 0;
+                head.Text = ins.Failures == 0 ? "Terminé" : "Terminé avec " + ins.Failures + " échec(s)";
+                if (autoClose) Close();
+            };
+        }
+
+        void Log(string line)
+        {
+            Dispatcher.BeginInvoke(new Action(() => { box.AppendText(line + "\n"); box.ScrollToEnd(); }));
+            if (AdminRun.LogFile != null) try { File.AppendAllText(AdminRun.LogFile, line + "\n"); } catch { }
+        }
+    }
+}

@@ -1,0 +1,97 @@
+using System;
+using System.Collections.Generic;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+
+namespace MyDashboard
+{
+    /// <summary>
+    /// Une page de MyDashboard (un ancien logiciel devenu module).
+    /// La vue n'est construite qu'à la première visite.
+    /// </summary>
+    public abstract class Module
+    {
+        public abstract string Id { get; }
+        public abstract string Title { get; }
+        public abstract string Blurb { get; }      // une phrase pour l'accueil
+        public abstract string Glyph { get; }      // icône Segoe Fluent / MDL2
+        public abstract Color[] Colors { get; }    // 3 couleurs du dégradé d'accent
+
+        /// <summary>false = pas encore porté : la page affiche « Bientôt ».</summary>
+        public virtual bool Ready { get { return true; } }
+
+        /// <summary>true pendant un travail qu'il ne faut pas couper (envoi, analyse…).</summary>
+        public virtual bool Busy { get { return false; } }
+        public virtual string BusyText { get { return "Un travail est en cours dans « " + Title + " »."; } }
+
+        /// <summary>Arrête proprement le travail en cours (fermeture du logiciel).</summary>
+        public virtual void Cancel() { }
+
+        /// <summary>Fichiers reçus depuis l'explorateur (menu Envoyer vers, glisser sur l'icône…).</summary>
+        public virtual bool AcceptsFiles { get { return false; } }
+        public virtual void ReceiveFiles(IList<string> paths) { }
+
+        FrameworkElement view;
+        public FrameworkElement View
+        {
+            get { if (view == null) view = Build(); return view; }
+        }
+        public bool Built { get { return view != null; } }
+        protected abstract FrameworkElement Build();
+
+        public virtual void OnShown() { }
+        public virtual void OnHidden() { }
+    }
+
+    /// <summary>Module pas encore porté.</summary>
+    public class ComingSoon : Module
+    {
+        readonly string id, title, blurb, glyph; readonly Color[] colors;
+        public ComingSoon(string id, string title, string blurb, string glyph, Color[] colors)
+        { this.id = id; this.title = title; this.blurb = blurb; this.glyph = glyph; this.colors = colors; }
+
+        public override string Id { get { return id; } }
+        public override string Title { get { return title; } }
+        public override string Blurb { get { return blurb; } }
+        public override string Glyph { get { return glyph; } }
+        public override Color[] Colors { get { return colors; } }
+        public override bool Ready { get { return false; } }
+
+        protected override FrameworkElement Build()
+        {
+            var sp = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, MaxWidth = 440 };
+            var tile = Ui.GlyphTile(glyph, 88, 34, 26, colors);
+            tile.HorizontalAlignment = HorizontalAlignment.Center;
+            sp.Children.Add(tile);
+            sp.Children.Add(Ui.Text(title, 24, FontWeights.Bold, "Text", new Thickness(0, 22, 0, 6), TextAlignment.Center));
+            sp.Children.Add(Ui.Text(blurb, 13.5, FontWeights.Normal, "SubText", new Thickness(0, 0, 0, 18), TextAlignment.Center));
+            var pill = new Border { CornerRadius = new CornerRadius(10), Padding = new Thickness(14, 7, 14, 8), HorizontalAlignment = HorizontalAlignment.Center };
+            pill.SetResourceReference(Border.BackgroundProperty, "AccentSoft");
+            pill.Child = Ui.Text("Arrive dans une prochaine version", 12.5, FontWeights.SemiBold, null, new Thickness(0), TextAlignment.Center);
+            ((TextBlock)pill.Child).Foreground = Brushes.White;
+            sp.Children.Add(pill);
+            return new Grid { Children = { sp } };
+        }
+    }
+
+    public static class Modules
+    {
+        public static Color C(string hex) { return (Color)ColorConverter.ConvertFromString(hex); }
+
+        public static readonly Color[] Brand = { C("#3B82F6"), C("#6366F1"), C("#A855F7") };
+
+        /// <summary>L'ordre ici est l'ordre de la barre latérale.</summary>
+        public static List<Module> CreateAll()
+        {
+            return new List<Module>
+            {
+                new HomeModule(),
+                new ColisApp.ColisModule(),
+                new MasqueApp.MasqueModule(),
+                new DisqueApp.DisqueModule(),
+                new PcAJourApp.PcAJourModule(),
+            };
+        }
+    }
+}

@@ -1,0 +1,89 @@
+<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      x:Name="Root" TextElement.FontFamily="{StaticResource Ui}" TextOptions.TextFormattingMode="Display">
+    <Grid.Resources>
+        <Style TargetType="ScrollBar" BasedOn="{StaticResource ThinScroll}"/>
+    </Grid.Resources>
+
+    <!-- Fond : les taches de couleur suivent l'accent de la page affichée -->
+    <Grid.Background>
+        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#0C0F1A" Offset="0"/>
+            <GradientStop Color="#10132A" Offset="0.55"/>
+            <GradientStop Color="#0B121C" Offset="1"/>
+        </LinearGradientBrush>
+    </Grid.Background>
+    <Canvas IsHitTestVisible="False" ClipToBounds="True">
+        <Ellipse Width="760" Height="760" Canvas.Left="-160" Canvas.Top="-360" Fill="{DynamicResource Blob1}"/>
+        <Ellipse Width="620" Height="620" Canvas.Left="700" Canvas.Top="-320" Fill="{DynamicResource Blob2}"/>
+    </Canvas>
+    <Ellipse Width="900" Height="900" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-400,-460"
+             IsHitTestVisible="False" Fill="{DynamicResource Blob3}"/>
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="244"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- ===================== Barre latérale ===================== -->
+        <Border Background="#0CFFFFFF" BorderBrush="#12FFFFFF" BorderThickness="0,0,1,0">
+            <DockPanel Margin="16,22,16,18">
+                <!-- Logo -->
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="6,0,0,28">
+                    <Border Width="40" Height="40" CornerRadius="12">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                <GradientStop Color="#3B82F6" Offset="0"/>
+                                <GradientStop Color="#6366F1" Offset="0.5"/>
+                                <GradientStop Color="#A855F7" Offset="1"/>
+                            </LinearGradientBrush>
+                        </Border.Background>
+                        <Border.Effect><DropShadowEffect Color="#6366F1" BlurRadius="20" ShadowDepth="0" Opacity="0.6"/></Border.Effect>
+                        <TextBlock Text="&#xE80A;" FontFamily="{StaticResource Glyph}" FontSize="18" Foreground="White"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="MyDashboard" FontSize="18.5" FontWeight="Bold" Foreground="{StaticResource Text}"/>
+                        <TextBlock Text="Tes outils maison" FontSize="11.5" Foreground="{StaticResource FaintText}" Margin="0,-1,0,0"/>
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- Bas : mise à jour, réglages, version -->
+                <StackPanel DockPanel.Dock="Bottom">
+                    <Border x:Name="UpdateBanner" CornerRadius="12" Padding="12,10" Margin="0,0,0,10" Visibility="Collapsed"
+                            Background="#1F6366F1" BorderBrush="#556366F1" BorderThickness="1">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE896;" FontFamily="{StaticResource Glyph}" FontSize="12" Foreground="#A5B4FC" Margin="0,2,8,0"/>
+                                <TextBlock x:Name="UpdateText" Foreground="White" FontSize="12.5" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <Button x:Name="BtnRestart" Style="{StaticResource Link}" Margin="20,4,0,0" HorizontalAlignment="Left">
+                                <TextBlock Text="Relancer maintenant" Foreground="#C7D2FE" TextDecorations="Underline"/>
+                            </Button>
+                        </StackPanel>
+                    </Border>
+                    <Border Height="1" Background="#12FFFFFF" Margin="6,0,6,8"/>
+                    <StackPanel x:Name="NavBottom"/>
+                </StackPanel>
+
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel x:Name="NavHost"/>
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
+
+        <!-- ===================== Pages ===================== -->
+        <Grid x:Name="PageHost" Grid.Column="1" ClipToBounds="True"/>
+    </Grid>
+
+    <!-- Notification -->
+    <Border x:Name="Toast" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="244,0,0,34" CornerRadius="12"
+            Background="#F01B2030" BorderBrush="#33FFFFFF" BorderThickness="1" Padding="16,10" Opacity="0" IsHitTestVisible="False">
+        <Border.Effect><DropShadowEffect BlurRadius="24" ShadowDepth="4" Opacity="0.5"/></Border.Effect>
+        <StackPanel Orientation="Horizontal">
+            <TextBlock x:Name="ToastGlyph" Text="&#xE73E;" FontFamily="{StaticResource Glyph}" FontSize="13" Foreground="{DynamicResource AccentLight}" Margin="0,1,9,0"/>
+            <TextBlock x:Name="ToastText" Foreground="White" FontSize="13"/>
+        </StackPanel>
+    </Border>
+</Grid>

@@ -1,0 +1,73 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using System.Web.Script.Serialization;
+
+namespace MyDashboard
+{
+    /// <summary>Réglages du logiciel (les modules gardent leurs propres fichiers dans le même dossier).</summary>
+    public class Settings
+    {
+        public string LastModule { get; set; }
+        public List<string> Hidden { get; set; }   // modules masqués de la barre latérale
+        public bool AutoUpdate { get; set; }
+        public double Width { get; set; }
+        public double Height { get; set; }
+        public bool Maximized { get; set; }
+
+        public Settings()
+        {
+            LastModule = "home";
+            Hidden = new List<string>();
+            AutoUpdate = true;
+        }
+
+        static string PathFile { get { return Path.Combine(AppInfo.Dir, "reglages.json"); } }
+
+        public static Settings Load()
+        {
+            try
+            {
+                if (File.Exists(PathFile))
+                {
+                    var s = new JavaScriptSerializer().Deserialize<Settings>(File.ReadAllText(PathFile, Encoding.UTF8));
+                    if (s != null) { if (s.Hidden == null) s.Hidden = new List<string>(); return s; }
+                }
+            }
+            catch { }
+            return new Settings();
+        }
+
+        public void Save()
+        {
+            Json.Save(PathFile, this);
+        }
+    }
+
+    /// <summary>Lecture / écriture JSON atomique, partagée par les modules.</summary>
+    public static class Json
+    {
+        public static T Load<T>(string path) where T : class
+        {
+            try
+            {
+                if (!File.Exists(path)) return null;
+                return new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<T>(File.ReadAllText(path, Encoding.UTF8));
+            }
+            catch { return null; }
+        }
+
+        public static void Save(string path, object o)
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                var tmp = path + ".tmp";
+                File.WriteAllText(tmp, new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Serialize(o), new UTF8Encoding(false));
+                if (File.Exists(path)) File.Replace(tmp, path, null); else File.Move(tmp, path);
+            }
+            catch { }
+        }
+    }
+}

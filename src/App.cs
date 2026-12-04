@@ -1,0 +1,146 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Pipes;
+using System.Linq;
+using System.Net;
+using System.Reflection;
+using System.Text;
+using System.Threading;
+using System.Windows;
+using System.Windows.Markup;
+
+namespace MyDashboard
+{
+    public static class Program
+    {
+        const string PipeName = "MyDashboard.Instance.v1";
+        static Mutex mutex;
+
+        [STAThread]
+        public static void Main(string[] args)
+        {
+            // .NET Framework : forcer TLS 1.2 (+ 1.3 si dispo) pour GitHub et les services en ligne
+            try { ServicePointManager.SecurityProtocol = (SecurityProtocolType)(3072 | 12288); }
+            catch { ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072; }
+
+            // --pcajour-do … : processus administrateur qui installe les mises à jour de PC à Jour (pas d'instance unique)
+            if (args.Contains(PcAJourApp.AdminRun.Flag)) { PcAJourApp.AdminRun.Run(args.ToList()); return; }
+
+            // --render image.png [module] : rendu hors écran, aucune fenêtre ne s'ouvre
+            int render = Array.IndexOf(args, "--render");
+            bool renderMode = render >= 0 && render + 1 < args.Length;
+
+            // --after-update / --elevated : relancé par l'instance précédente, qui est en train de se fermer.
+            // On attend qu'elle libère la place au lieu de lui passer nos arguments.
+            bool replacing = args.Contains("--after-update") || args.Contains("--elevated");
+            var argList = args.Where(a => a != "--after-update" && a != "--elevated").ToList();
+            if (!renderMode)
+            {
+                Updater.CleanupOld();
+                bool first = true;
+                try { mutex = new Mutex(true, "MyDashboard.SingleInstance.v1", out first); }
+                catch (UnauthorizedAccessException) { first = false; }   // instance ouverte en administrateur
+                if (!first)
+                {
+                    if (replacing && mutex != null)
+                    {
+                        try { mutex.WaitOne(15000); } catch (AbandonedMutexException) { }
+                    }
+                    else if (SendToRunning(argList)) return;
+                }
+            }
+
+            var app = new Application();
+            app.ShutdownMode = ShutdownMode.OnMainWindowClose;
+            app.DispatcherUnhandledException += (s, e) =>
+            {
+                MessageBox.Show("Oups, une erreur inattendue :\n\n" + e.Exception.Message, "MyDashboard",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                e.Handled = true;
+            };
+            app.Resources.MergedDictionaries.Add((ResourceDictionary)LoadXaml("Theme.xaml"));
+
+            var shell = new Shell(renderMode);
+
+            if (renderMode)
+            {
+                var page = render + 2 < args.Length && !args[render + 2].StartsWith("--") ? args[render + 2] : "home";
+                shell.Navigate(page);
+                // fichiers éventuels après « --files » : donnés au module affiché (vérifier une page remplie)
+                int fi = Array.IndexOf(args, "--files");
+                if (fi >= 0)
+                {
+                    var target = shell.AllModules.FirstOrDefault(m => m.Id == page);
+                    if (target != null && target.AcceptsFiles) target.ReceiveFiles(args.Skip(fi + 1).Where(a => !a.StartsWith("--")).ToList());
+                }
+                // --tab n : onglet affiché (Analyse Disque)
+                int ti = Array.IndexOf(args, "--tab");
+                int tab;
+                if (ti >= 0 && ti + 1 < args.Length && int.TryParse(args[ti + 1], out tab))
+                {
+                    var dm = shell.AllModules.OfType<DisqueApp.DisqueModule>().FirstOrDefault();
+                    if (dm != null && dm.Built) dm.SelectTab(tab);
+                }
+                shell.RenderTo(args[render + 1], 1240, 820);
+                return;
+            }
+
+            StartPipeServer(shell);
+            shell.Loaded += (s, e) =>
+            {
+                if (argList.Count > 0) shell.HandleArgs(argList);
+                shell.StartUpdateCheck();
+            };
+            app.Run(shell);
+        }
+
+        /// <summary>MyDashboard est déjà ouvert : on lui passe nos arguments et on s'arrête.</summary>
+        static bool SendToRunning(List<string> args)
+        {
+            try
+            {
+                using (var c = new NamedPipeClientStream(".", PipeName, PipeDirection.Out))
+                {
+                    c.Connect(2000);
+                    var full = args.Select(a => a.StartsWith("--") || !(File.Exists(a) || Directory.Exists(a)) ? a : Path.GetFullPath(a));
+                    var b = Encoding.UTF8.GetBytes(string.Join("\n", full) + "\n");
+                    c.Write(b, 0, b.Length);
+                    c.Flush();
+                }
+                return true;
+            }
+            catch { return false; }
+        }
+
+        static void StartPipeServer(Shell shell)
+        {
+            var t = new Thread(() =>
+            {
+                while (true)
+                {
+                    try
+                    {
+                        using (var s = new NamedPipeServerStream(PipeName, PipeDirection.In, 1))
+                        {
+                            s.WaitForConnection();
+                            var ms = new MemoryStream();
+                            s.CopyTo(ms);
+                            var lines = Encoding.UTF8.GetString(ms.ToArray()).Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries).ToList();
+                            shell.Dispatcher.BeginInvoke(new Action(() => { shell.BringToFront(); shell.HandleArgs(lines); }));
+                        }
+                    }
+                    catch { Thread.Sleep(500); }
+                }
+            });
+            t.IsBackground = true;
+            t.Start();
+        }
+
+        public static object LoadXaml(string name)
+        {
+            using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("MyDashboard." + name))
+                return XamlReader.Load(s);
+        }
+    }
+}

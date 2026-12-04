@@ -1,0 +1,19 @@
+MyDashboard - tous tes outils maison dans un seul logiciel
+==========================================================
+
+Aucune installation : double-clique sur MyDashboard.exe.
+
+- La barre de gauche donne accès à chaque outil. L'accueil les présente tous.
+- Réglages : masque les outils dont tu ne te sers pas.
+- Les nouvelles versions s'installent toutes seules au lancement
+  (désactivable dans Réglages). Un bandeau propose alors de relancer.
+- Tes données et réglages sont rangés dans %APPDATA%\MyDashboard
+
+Les outils
+----------
+- Colis : compresse des fichiers (mot de passe possible) et les envoie en ligne.
+- Masque : identité jetable avec une vraie boîte mail temporaire.
+- Analyse Disque : trouve ce qui remplit un disque et explique quoi libérer sans risque.
+  Ne supprime rien. Plus complet en mode administrateur (bouton dans la page).
+- PC à Jour : vérifie Windows, pilotes, BIOS, réglages de perf, disques et applis.
+  Rien n'est installé sans ton clic ; l'installation demande l'accord administrateur.
