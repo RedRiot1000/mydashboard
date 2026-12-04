@@ -21,6 +21,7 @@ namespace MyDashboard
         StackPanel root;
         TextBlock hello, date;
         WrapPanel tiles;
+        Border news = new Border();
 
         protected override FrameworkElement Build()
         {
@@ -29,6 +30,12 @@ namespace MyDashboard
             date = Ui.Text("", 13.5, FontWeights.Normal, "SubText", new Thickness(2, 4, 0, 30));
             root.Children.Add(hello);
             root.Children.Add(date);
+            // colonne étoile plafonnée : la carte prend la largeur des tuiles, alignée à gauche
+            var newsHost = new Grid();
+            newsHost.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MaxWidth = 852 });
+            newsHost.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            newsHost.Children.Add(news);
+            root.Children.Add(newsHost);
             root.Children.Add(Ui.Text("TES OUTILS", 11.5, FontWeights.SemiBold, "FaintText", new Thickness(2, 0, 0, 12)));
             tiles = new WrapPanel();
             root.Children.Add(tiles);
@@ -43,11 +50,83 @@ namespace MyDashboard
             var d = now.ToString("dddd d MMMM", fr);
             date.Text = char.ToUpper(d[0]) + d.Substring(1) + "  ·  tous tes outils au même endroit";
 
+            ShowNews();
+
             tiles.Children.Clear();
             foreach (var m in Shell.Current.VisibleModules.Where(x => x.Id != Id))
                 tiles.Children.Add(Tile(m));
             if (tiles.Children.Count == 0)
                 tiles.Children.Add(Ui.Text("Tous les modules sont masqués. Va dans Réglages pour en réafficher.", 13, FontWeights.Normal, "SubText", new Thickness(2, 0, 0, 0)));
+        }
+
+        /// <summary>Carte « Nouveautés » tant que l'utilisateur n'a pas lu ce que la mise à jour a apporté.</summary>
+        void ShowNews()
+        {
+            var settings = Shell.Current.Settings;
+            var unseen = Changelog.Unseen(settings);
+            news.Child = null;
+            news.Visibility = unseen.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            if (unseen.Count == 0) return;
+
+            var sp = new StackPanel();
+            var head = new Grid { Margin = new Thickness(0, 0, 0, 12) };
+            head.ColumnDefinitions.Add(new ColumnDefinition());
+            head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var btns = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
+            Grid.SetColumn(btns, 1);
+            var all = Ui.Button("Ghost", Ui.IconLabel("\uE81C", "Tout l'historique"), () => Shell.Current.Navigate("settings"));
+            all.Padding = new Thickness(12, 7, 12, 8); all.FontSize = 12.5;
+            var ok = Ui.Button("Primary", Ui.IconLabel("\uE73E", "Compris"), () => { Changelog.MarkSeen(settings); ShowNews(); });
+            ok.Padding = new Thickness(14, 7, 14, 8); ok.FontSize = 12.5; ok.Margin = new Thickness(8, 0, 0, 0);
+            btns.Children.Add(all);
+            btns.Children.Add(ok);
+            head.Children.Add(btns);
+
+            var titleRow = new StackPanel { Orientation = Orientation.Horizontal };
+            var star = Ui.GlyphTile("\uE735", 34, 15, 11);
+            star.Margin = new Thickness(0, 0, 12, 0);
+            titleRow.Children.Add(star);
+            var tt = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
+            var title = Ui.Text("MyDashboard est passé en version " + AppInfo.Version, 16, FontWeights.SemiBold, "Text", new Thickness(0));
+            title.TextWrapping = TextWrapping.Wrap;
+            tt.Children.Add(title);
+            tt.Children.Add(Ui.Text("Voici ce qui a changé", 12, FontWeights.Normal, "FaintText", new Thickness(0, 1, 0, 0)));
+            titleRow.Children.Add(tt);
+            head.Children.Add(titleRow);
+            sp.Children.Add(head);
+
+            foreach (var r in unseen)
+            {
+                if (unseen.Count > 1)
+                    sp.Children.Add(Ui.Text("Version " + r.Name + (r.Date.Length > 0 ? "  ·  " + r.Date : ""), 12, FontWeights.SemiBold, "SubText", new Thickness(0, 6, 0, 4)));
+                foreach (var it in r.Items) sp.Children.Add(Bullet(it));
+            }
+
+            news.Child = sp;
+            news.Padding = new Thickness(22, 18, 22, 16);
+            news.Margin = new Thickness(0, 0, 16, 28);
+            news.HorizontalAlignment = HorizontalAlignment.Stretch;
+            news.CornerRadius = new CornerRadius(18);
+            news.BorderThickness = new Thickness(1);
+            news.SetResourceReference(Border.BorderBrushProperty, "AccentSolid");
+            news.Background = new SolidColorBrush(Color.FromArgb(0x10, 255, 255, 255));
+        }
+
+        /// <summary>Une ligne à puce (aussi utilisée par l'historique des Réglages).</summary>
+        public static UIElement Bullet(string text)
+        {
+            var g = new Grid { Margin = new Thickness(0, 0, 0, 6) };
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(18) });
+            g.ColumnDefinitions.Add(new ColumnDefinition());
+            var dot = new Border { Width = 6, Height = 6, CornerRadius = new CornerRadius(3), VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(2, 7, 0, 0) };
+            dot.SetResourceReference(Border.BackgroundProperty, "AccentLight");
+            g.Children.Add(dot);
+            var t = Ui.Text(text, 13, FontWeights.Normal, "SubText", new Thickness(0));
+            t.TextWrapping = TextWrapping.Wrap;
+            t.LineHeight = 19;
+            Grid.SetColumn(t, 1);
+            g.Children.Add(t);
+            return g;
         }
 
         UIElement Tile(Module m)

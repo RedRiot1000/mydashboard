@@ -15,6 +15,7 @@ namespace MyDashboard
         public double Width { get; set; }
         public double Height { get; set; }
         public bool Maximized { get; set; }
+        public string LastSeenVersion { get; set; }   // dernière version dont les nouveautés ont été lues
 
         public Settings()
         {
@@ -36,7 +37,8 @@ namespace MyDashboard
                 }
             }
             catch { }
-            return new Settings();
+            // toute première ouverture : rien à annoncer
+            return new Settings { LastSeenVersion = AppInfo.Version };
         }
 
         public void Save()

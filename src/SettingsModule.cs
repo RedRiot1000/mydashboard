@@ -53,6 +53,45 @@ namespace MyDashboard
             up.Children.Add(row);
             root.Children.Add(Spaced(Ui.Card(up, new Thickness(22, 18, 22, 18))));
 
+            // --- Historique des mises à jour ---
+            var hist = new StackPanel();
+            hist.Children.Add(Section("\uE81C", "Historique des mises à jour"));
+            hist.Children.Add(Ui.Text("Chaque version et ce qu'elle a changé. La plus récente est en haut.",
+                12.5, FontWeights.Normal, "FaintText", new Thickness(0, 0, 0, 10)));
+            bool first = true;
+            foreach (var r in Changelog.All)
+            {
+                var rel = new StackPanel { Margin = new Thickness(0, first ? 4 : 10, 0, 0) };
+                var line = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
+                line.Children.Add(Ui.Text("Version " + r.Name, 14, FontWeights.SemiBold, "Text", new Thickness(0)));
+                if (r.Date.Length > 0)
+                {
+                    var dt = Ui.Text("  ·  " + r.Date, 12.5, FontWeights.Normal, "FaintText", new Thickness(0));
+                    dt.VerticalAlignment = VerticalAlignment.Center;
+                    line.Children.Add(dt);
+                }
+                if (r.Name == AppInfo.Version)
+                {
+                    var pill = new Border { CornerRadius = new CornerRadius(7), Padding = new Thickness(8, 2, 8, 3), Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+                    pill.SetResourceReference(Border.BackgroundProperty, "AccentSoft");
+                    pill.Child = Ui.Text("installée", 11, FontWeights.SemiBold, "Text", new Thickness(0));
+                    line.Children.Add(pill);
+                }
+                rel.Children.Add(line);
+                foreach (var it in r.Items) rel.Children.Add(HomeModule.Bullet(it));
+                if (!first)
+                {
+                    var b = new Border { BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(0, 12, 0, 0), Child = rel };
+                    b.SetResourceReference(Border.BorderBrushProperty, "Line");
+                    hist.Children.Add(b);
+                }
+                else hist.Children.Add(rel);
+                first = false;
+            }
+            if (Changelog.All.Count == 0)
+                hist.Children.Add(Ui.Text("Historique indisponible.", 12.5, FontWeights.Normal, "SubText", new Thickness(0)));
+            root.Children.Add(Spaced(Ui.Card(hist, new Thickness(22, 18, 22, 12))));
+
             // --- À propos ---
             var about = new StackPanel();
             about.Children.Add(Section("", "À propos"));

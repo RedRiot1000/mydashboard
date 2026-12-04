@@ -72,6 +72,8 @@ namespace MyDashboard
 
             BuildNav();
             var start = AllModules.FirstOrDefault(m => m.Id == Settings.LastModule && IsShown(m));
+            // juste après une mise à jour : on ouvre l'accueil, qui montre les nouveautés
+            if (Changelog.Unseen(Settings).Count > 0) start = null;
             Navigate(start != null ? start.Id : "home");
         }
 

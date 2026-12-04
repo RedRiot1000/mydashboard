@@ -14,10 +14,20 @@ jobs:
       - name: Compiler
         shell: powershell
         run: .\build.ps1
+      - name: Notes de version (section de NOUVEAUTES.md)
+        shell: powershell
+        run: |
+          $v = '${{ github.ref_name }}'.TrimStart('v')
+          $t = [IO.File]::ReadAllText('NOUVEAUTES.md', [Text.Encoding]::UTF8)
+          $m = [regex]::Match($t, '(?ms)^## ' + [regex]::Escape($v) + '\b[^\n]*\n(.*?)(?=^## |\z)')
+          $body = if ($m.Success) { $m.Groups[1].Value.Trim() } else { "Version $v" }
+          $body += "`n`n[Historique complet](https://github.com/${{ github.repository }}/blob/main/NOUVEAUTES.md)"
+          [IO.File]::WriteAllText('notes.md', $body, (New-Object Text.UTF8Encoding $false))
       - name: Publier la release
         uses: softprops/action-gh-release@v2
         with:
           name: MyDashboard ${{ github.ref_name }}
+          body_path: notes.md
           files: |
             dist/MyDashboard.exe
             MyDashboard.zip

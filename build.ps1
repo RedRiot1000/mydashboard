@@ -16,6 +16,8 @@ if (Test-Path $exe) {
 $src = Get-ChildItem (Join-Path $here 'src') -Filter *.cs -Recurse | ForEach-Object { $_.FullName }
 # Chaque .xaml devient une ressource « MyDashboard.<nom>.xaml »
 $res = Get-ChildItem (Join-Path $here 'src') -Filter *.xaml -Recurse | ForEach-Object { "/resource:$($_.FullName),MyDashboard.$($_.Name)" }
+# L'historique des mises à jour est affiché dans le logiciel
+$res += "/resource:$(Join-Path $here 'NOUVEAUTES.md'),MyDashboard.NOUVEAUTES.md"
 
 $cscArgs = @('/nologo', '/target:winexe', '/platform:anycpu', '/optimize+', '/codepage:65001',
     "/out:$exe", "/win32manifest:$here\src\app.manifest", "/win32icon:$here\src\app.ico") + $res + @(
