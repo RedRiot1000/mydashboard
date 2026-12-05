@@ -15,9 +15,9 @@ Les outils
 - Masque : identité jetable avec une vraie boîte mail temporaire.
 - Espace disque : trouve ce qui remplit un disque, explique quoi libérer, nettoie en un clic les caches et fichiers temporaires inutiles, et retrouve les fichiers en double.
   Ne supprime rien. Plus complet en mode administrateur (bouton dans la page).
-- PC à Jour : vérifie Windows, pilotes, BIOS, réglages de perf, disques et applis.
+- PC à Jour : vérifie Windows, pilotes, BIOS, réglages de perf, disques et applis, choisit ce qui se lance avec Windows désinstalle proprement (restes compris) et teste la connexion.
   Rien n'est installé sans ton clic ; l'installation demande l'accord administrateur.
-- Garage : bibliothèque de mods GTA V, presets, partie temporaire, jeu propre pour le online.
+- Garage : bibliothèque de mods GTA V, presets, partie temporaire, jeu propre pour le online, et copie tes parties du mode histoire.
   Ne pas ouvrir l'ancien Garage.exe en même temps.
 - Régie : volume par appli, vocal Discord et streams rangés. Bouton « Mettre sur l'écran 2 »
   pour l'avoir en plein écran sur ton 2e écran (elle y revient au lancement suivant).

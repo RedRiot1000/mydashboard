@@ -49,7 +49,7 @@ namespace MyDashboard.GarageApp
         public override void OnShown() { page.Shown(); }
         public override void SelectTab(int i)
         {
-            if (page != null && i >= 0 && i < 3) page.ShowPage(new[] { "PageMods", "PagePresets", "PageClean" }[i]);
+            if (page != null && i >= 0 && i < 4) page.ShowPage(new[] { "PageMods", "PagePresets", "PageClean", "PageSaves" }[i]);
         }
 
         /// <summary>Tests sans fenêtre, comme dans Garage.exe : --garage-selftest rapport --game faux --data faux,
@@ -57,6 +57,9 @@ namespace MyDashboard.GarageApp
         public static int TestMain(string[] args)
         {
             Func<string, string> arg = n => { int i = Array.IndexOf(args, n); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; };
+            // parties : avant tout, pour ne jamais ouvrir la vraie bibliothèque
+            var sv = arg("--garage-saves-test");
+            if (sv != null) return Saves.SelfTest(sv, arg("--docs"), arg("--data"));
             Store.Init(arg("--data"));
             var data = Store.Load();
             var game = arg("--game");
@@ -83,6 +86,7 @@ namespace MyDashboard.GarageApp
         List<string> unmanaged = new List<string>();
         string chosenPreset;            // null = mods actuels
         bool busy, started, locked;
+        SavesView saves;                // onglet « Parties », créé à la première visite
         static Mutex mutex;             // même verrou que Garage.exe : jamais deux Garage sur la même bibliothèque
 
         // surveillance du jeu : 0 rien, 1 attente du lancement, 2 en cours, 3 fermé (confirmation)
@@ -162,6 +166,8 @@ namespace MyDashboard.GarageApp
             if (started) { if (!busy && !locked) Refresh(); return; }
             started = true;
             Refresh();   // l'accent de la page est maintenant en place
+            // copie des parties du mode histoire si elles ont changé depuis la dernière (rapide : quelques Mo)
+            if (!still) System.Threading.Tasks.Task.Run(() => Saves.AutoBackup("À l'ouverture de Garage"));
             if (!TakeLock()) return;
             Dispatcher.BeginInvoke(new Action(StartupChecks), DispatcherPriority.ContextIdle);
         }
@@ -173,6 +179,7 @@ namespace MyDashboard.GarageApp
             F<RadioButton>("NavMods").Checked += (s, e) => ShowPage("PageMods");
             F<RadioButton>("NavPresets").Checked += (s, e) => ShowPage("PagePresets");
             F<RadioButton>("NavClean").Checked += (s, e) => { ShowPage("PageClean"); Refresh(); };
+            F<RadioButton>("NavSaves").Checked += (s, e) => ShowPage("PageSaves");
             F<Button>("BtnAdd").Click += (s, e) => BrowseAndImport();
             F<TextBox>("Search").TextChanged += (s, e) => { if (!busy) RenderMods(); };   // pendant un travail, la bibliothèque bouge sur un autre fil
             F<Button>("BtnAdoptBanner").Click += (s, e) => AdoptFlow();
@@ -211,10 +218,15 @@ namespace MyDashboard.GarageApp
 
         public void ShowPage(string name)
         {
-            foreach (var p in new[] { "PageMods", "PagePresets", "PageClean" })
+            foreach (var p in new[] { "PageMods", "PagePresets", "PageClean", "PageSaves" })
                 F<Grid>(p).Visibility = p == name ? Visibility.Visible : Visibility.Collapsed;
-            var nav = name == "PageMods" ? "NavMods" : name == "PagePresets" ? "NavPresets" : "NavClean";
+            var nav = name == "PageMods" ? "NavMods" : name == "PagePresets" ? "NavPresets" : name == "PageSaves" ? "NavSaves" : "NavClean";
             F<RadioButton>(nav).IsChecked = true;
+            if (name == "PageSaves")
+            {
+                if (saves == null) { saves = new SavesView(still); F<Grid>("PageSaves").Children.Add(saves); }
+                saves.Shown(false);
+            }
         }
 
         // =============================================================== rendu
@@ -817,6 +829,7 @@ namespace MyDashboard.GarageApp
 
         void LaunchNow()
         {
+            if (!still) Saves.AutoBackup("Avant une partie");   // ne lève jamais d'erreur
             try { Game.Launch(lib.GameDir); }
             catch (Exception ex)
             {

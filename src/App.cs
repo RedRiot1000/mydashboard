@@ -27,7 +27,7 @@ namespace MyDashboard
             // --pcajour-do … : processus administrateur qui installe les mises à jour de PC à Jour (pas d'instance unique)
             if (args.Contains(PcAJourApp.AdminRun.Flag)) { PcAJourApp.AdminRun.Run(args.ToList()); return; }
             // tests de Garage sans fenêtre
-            if (args.Contains("--garage-selftest") || args.Contains("--garage-scan")) { GarageApp.GarageModule.TestMain(args); return; }
+            if (args.Contains("--garage-selftest") || args.Contains("--garage-scan") || args.Contains("--garage-saves-test")) { GarageApp.GarageModule.TestMain(args); return; }
             // test de l'analyse de Surveille Rust sans fenêtre
             int rt = Array.IndexOf(args, "--rustdiag-selftest");
             if (rt >= 0 && rt + 1 < args.Length) { RustDiagApp.RustDiagModule.SelfTest(args[rt + 1]); return; }
@@ -43,6 +43,14 @@ namespace MyDashboard
             if (dt >= 0 && dt + 2 < args.Length) { DisqueApp.Dupes.SelfTest(args[dt + 1], args[dt + 2]); return; }
             int dm = Array.IndexOf(args, "--doublons-mesure");
             if (dm >= 0 && dm + 2 < args.Length) { DisqueApp.Dupes.Measure(args[dm + 1], args.Skip(dm + 2).ToList(), 1L << 20); return; }
+            int sa = Array.IndexOf(args, PcAJourApp.Startup.AdminFlag);
+            if (sa >= 0) { Environment.Exit(PcAJourApp.Startup.RunAdmin(args.Skip(sa + 1).ToArray())); return; }
+            int st = Array.IndexOf(args, "--demarrage-test");
+            if (st >= 0 && st + 1 < args.Length) { PcAJourApp.Startup.SelfTest(args[st + 1]); return; }
+            int ut = Array.IndexOf(args, "--desinstall-test");
+            if (ut >= 0 && ut + 1 < args.Length) { PcAJourApp.Programs.SelfTest(args[ut + 1]); return; }
+            int netTest = Array.IndexOf(args, "--reseau-test");
+            if (netTest >= 0 && netTest + 1 < args.Length) { PcAJourApp.NetCheck.SelfTest(args[netTest + 1], Array.IndexOf(args, "--debit") >= 0); return; }
             int vt = Array.IndexOf(args, "--video-test");
             if (vt >= 0 && vt + 3 < args.Length) { ColisApp.Video.SelfTest(args, vt); return; }
             int nb = Array.IndexOf(args, "--nettoyeur-bac");

@@ -3,6 +3,17 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.1.7 — 5 décembre 2026
+- PC à Jour a un mode « Démarrage » : tout ce qui se lance avec Windows (registre, dossier Démarrage, applis du Store), avec un conseil pour chacun : à garder, peut attendre, ou à voir.
+- Un interrupteur par programme, ou « Couper ceux qui peuvent attendre » en un clic (lanceurs de jeux, messageries, navigateurs qui se pré-lancent, télémétrie…).
+- Rien n'est supprimé : c'est le même réglage que le Gestionnaire des tâches, et tout se remet d'un clic.
+- PC à Jour a aussi un mode « Désinstaller » : tous les programmes et applis du Store, triés par taille (ou nom, date), avec une recherche.
+- Chaque programme part par son propre désinstalleur ; ensuite MyDashboard cherche ce qu'il a laissé (dossier d'installation, réglages dans AppData / ProgramData) et tu choisis quoi mettre à la Corbeille. Un dossier encore utilisé par un autre programme n'est jamais proposé.
+- Et un mode « Réseau » : en 10 secondes, ping vers la box et vers Internet, réponse du DNS, état du câble ou du Wi-Fi, avec un verdict clair (d'où vient le problème : PC et box, ou après la box).
+- « Ping en direct » trace la box et Internet toutes les demi-secondes : laisse-le tourner pendant une partie pour voir un lag au moment où il arrive. Mesure du débit sur demande, vidage du cache DNS, résumé à copier.
+- Garage a un onglet « Parties » : tes parties du mode histoire (mission, avancement, date) et leurs copies. Une copie se fait toute seule avant chaque partie lancée par Garage et à l'ouverture si elles ont changé (les 30 dernières sont gardées), ou à la main avec un nom.
+- « Remettre » restaure une copie ; tes parties du moment sont copiées juste avant, pour pouvoir revenir en arrière. Utile avant d'installer un gros mod.
+
 ## 0.1.6 — 5 décembre 2026
 - Colis a un mode « Capture » : une zone (tu glisses), une fenêtre (tu cliques dessus) ou l'écran entier, tout de suite ou dans 3 ou 5 secondes.
 - Ctrl + Impr. écran marche n'importe quand, même MyDashboard en fond : tu choisis la zone, l'image est copiée, prête à coller dans Discord. Au choix, Colis peut plutôt la mettre en ligne et copier son lien (valable 3 jours).

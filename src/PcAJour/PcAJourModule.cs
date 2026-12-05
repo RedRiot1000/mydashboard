@@ -31,6 +31,16 @@ namespace MyDashboard.PcAJourApp
         }
         /// <summary>Première visite : lance l'analyse (pas au démarrage de MyDashboard).</summary>
         public override void OnShown() { page.FirstShow(); }
+        public override bool Busy { get { return page != null && (page.StartupBusy || page.UninstallBusy); } }
+        public override string BusyText { get { return page != null && page.UninstallBusy ? "Une désinstallation est en cours." : "Un réglage du démarrage est en cours."; } }
+        /// <summary>Rendus de vérification : 10 = Démarrage, 20 / 21 / 22 = Désinstaller (liste, en cours, restes), 30 / 31 = Réseau (avant / après test).</summary>
+        public override void SelectTab(int i)
+        {
+            var v = View;
+            if (i == 10) page.SetMode(1);
+            if (i >= 20 && i <= 22) { page.SetMode(2); page.UninstallDemo(i - 20); }
+            if (i >= 30 && i <= 31) { page.SetMode(3); page.NetworkDemo(i - 30); }
+        }
         public override HomeStatus GetHomeStatus()
         {
             if (page == null) return new HomeStatus("Pas encore analysé", HomeStatus.Tone.Neutral);
@@ -50,6 +60,64 @@ namespace MyDashboard.PcAJourApp
         readonly Border barFill = new Border { CornerRadius = new CornerRadius(2), HorizontalAlignment = HorizontalAlignment.Left, Width = 0 };
         readonly Grid barHost = new Grid { Height = 4, Margin = new Thickness(0, 12, 0, 0) };
         readonly Button scanBtn, installBtn, hideBtn, copyBtn;
+        readonly StackPanel headRight;
+        readonly Border sumCardRef;
+        readonly ScrollViewer listScroll;
+        readonly Grid mainGrid;
+        readonly RadioButton modeCheck, modeStart, modeUninst, modeNet;
+        StartupView startup;
+        UninstallView uninst;
+        NetworkView net;
+        int mode;
+        public bool StartupBusy { get { return startup != null && startup.Busy; } }
+        public bool UninstallBusy { get { return uninst != null && uninst.Busy; } }
+        public void UninstallDemo(int s) { if (uninst != null) uninst.DemoState(s); }
+        public void NetworkDemo(int s) { if (net != null) net.DemoState(s); }
+
+        /// <summary>0 = vérifier le PC, 1 = démarrage, 2 = désinstaller, 3 = réseau.</summary>
+        public void SetMode(int m)
+        {
+            mode = m;
+            if (m == 1 && startup == null)
+            {
+                startup = new StartupView(demo);
+                Grid.SetRow(startup, 1); Grid.SetRowSpan(startup, 2);
+                mainGrid.Children.Add(startup);
+            }
+            if (m == 2 && uninst == null)
+            {
+                uninst = new UninstallView(demo);
+                Grid.SetRow(uninst, 1); Grid.SetRowSpan(uninst, 2);
+                mainGrid.Children.Add(uninst);
+            }
+            if (m == 3 && net == null)
+            {
+                net = new NetworkView(demo);
+                Grid.SetRow(net, 1); Grid.SetRowSpan(net, 2);
+                mainGrid.Children.Add(net);
+            }
+            if (net != null && m != 3) net.Hidden();
+            var chk = m == 0 ? Visibility.Visible : Visibility.Collapsed;
+            headRight.Visibility = chk; sumCardRef.Visibility = chk; listScroll.Visibility = chk;
+            if (startup != null) startup.Visibility = m == 1 ? Visibility.Visible : Visibility.Collapsed;
+            if (uninst != null) uninst.Visibility = m == 2 ? Visibility.Visible : Visibility.Collapsed;
+            if (net != null) net.Visibility = m == 3 ? Visibility.Visible : Visibility.Collapsed;
+            var rb = m == 1 ? modeStart : m == 2 ? modeUninst : m == 3 ? modeNet : modeCheck;
+            if (rb.IsChecked != true) rb.IsChecked = true;
+            if (m == 1) startup.Shown();
+            if (m == 2) uninst.Shown();
+            if (m == 3) net.Shown();
+        }
+
+        static RadioButton ModeRadio(string glyph, string text, bool on)
+        {
+            var sp = new StackPanel { Orientation = Orientation.Horizontal };
+            sp.Children.Add(new TextBlock { Text = glyph, FontFamily = (FontFamily)Application.Current.FindResource("Glyph"), FontSize = 12, Margin = new Thickness(0, 1, 7, 0) });
+            sp.Children.Add(new TextBlock { Text = text });
+            var rb = new RadioButton { GroupName = "pcmode", Content = sp, IsChecked = on, VerticalAlignment = VerticalAlignment.Center };
+            rb.SetResourceReference(FrameworkElement.StyleProperty, "Seg");
+            return rb;
+        }
         readonly List<Item> items = new List<Item>();
         readonly HashSet<string> ignored;
         bool hideOk, scanning, started, installing;
@@ -63,6 +131,7 @@ namespace MyDashboard.PcAJourApp
             TextElement(root);
 
             var main = new Grid { Margin = new Thickness(28, 22, 28, 18) };
+            mainGrid = main;
             main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             main.RowDefinitions.Add(new RowDefinition());
@@ -75,14 +144,27 @@ namespace MyDashboard.PcAJourApp
             var tt = new StackPanel { Margin = new Thickness(13, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             tt.Children.Add(Ui.Text("PC à Jour", 22, FontWeights.Bold, "Text", new Thickness(0)));
             machine = Ui.Text("Lecture de la configuration…", 12, FontWeights.Normal, "FaintText", new Thickness(0, -2, 0, 0));
-            machine.TextTrimming = TextTrimming.CharacterEllipsis;
+            machine.TextTrimming = TextTrimming.CharacterEllipsis; machine.TextWrapping = TextWrapping.NoWrap;
             tt.Children.Add(machine);
             titleRow.Children.Add(tt);
+            tt.Width = 150;
+            var modes = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+            modeCheck = ModeRadio("\uE895", "Vérifier", true);
+            modeStart = ModeRadio("\uE7E8", "Démarrage", false);
+            modeUninst = ModeRadio("\uE74D", "Désinstaller", false);
+            modeNet = ModeRadio("\uE968", "Réseau", false);
+            modes.Children.Add(modeCheck); modes.Children.Add(modeStart); modes.Children.Add(modeUninst); modes.Children.Add(modeNet);
+            modeCheck.Checked += (s, e) => { if (mode != 0) SetMode(0); };
+            modeStart.Checked += (s, e) => { if (mode != 1) SetMode(1); };
+            modeUninst.Checked += (s, e) => { if (mode != 2) SetMode(2); };
+            modeNet.Checked += (s, e) => { if (mode != 3) SetMode(3); };
+            titleRow.Children.Add(modes);
 
             var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            headRight = right;
             DockPanel.SetDock(right, Dock.Right);
-            scanBtn = Ui.Button("Ghost", Ui.IconLabel("", "Relancer l'analyse"), StartScan);
-            installBtn = Ui.Button("Primary", Ui.IconLabel("", "Installer la sélection"), InstallSelected);
+            scanBtn = Ui.Button("Ghost", Ui.IconLabel("", "Relancer"), StartScan);
+            installBtn = Ui.Button("Primary", Ui.IconLabel("", "Installer"), InstallSelected);
             installBtn.Margin = new Thickness(10, 0, 0, 0);
             installBtn.IsEnabled = false;
             right.Children.Add(scanBtn);
@@ -117,11 +199,13 @@ namespace MyDashboard.PcAJourApp
             var sumCard = Ui.Card(sum, new Thickness(20, 16, 20, 14));
             sumCard.Margin = new Thickness(0, 0, 0, 6);
             Grid.SetRow(sumCard, 1);
+            sumCardRef = sumCard;
             main.Children.Add(sumCard);
 
             // ---------- liste
             var scroll = new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(0, 0, -10, 0) };
             Grid.SetRow(scroll, 2);
+            listScroll = scroll;
             main.Children.Add(scroll);
 
             RenderHeader();
@@ -161,7 +245,7 @@ namespace MyDashboard.PcAJourApp
                 try
                 {
                     hw = Checks.ReadHardware();
-                    machine.Text = hw.Summary;
+                    machine.Text = hw.Summary; machine.ToolTip = hw.Summary;
                     var all = new List<Item>();
                     Scanner.Run(hw, (found, done, total) => { lock (all) all.AddRange(found); }).Wait();
                     lock (items) items.AddRange(all);
@@ -174,7 +258,7 @@ namespace MyDashboard.PcAJourApp
             try
             {
                 if (hw == null) hw = await Task.Run(() => Checks.ReadHardware());
-                machine.Text = hw.Summary;
+                machine.Text = hw.Summary; machine.ToolTip = hw.Summary;
                 await Scanner.Run(hw, (found, done, total) => root.Dispatcher.Invoke(new Action(() =>
                 {
                     lock (items) items.AddRange(found);
@@ -290,7 +374,7 @@ namespace MyDashboard.PcAJourApp
             int n = Active.Count(i => i.Installable && i.Selected);
             var lbl = installBtn.Content as StackPanel;
             var t = lbl != null ? lbl.Children.OfType<TextBlock>().LastOrDefault() : null;
-            if (t != null) t.Text = n > 0 ? "Installer la sélection (" + n + ")" : "Installer la sélection";
+            if (t != null) t.Text = n > 0 ? "Installer (" + n + ")" : "Installer";
             installBtn.IsEnabled = n > 0 && !scanning && !installing;
         }
 
