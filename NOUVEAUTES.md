@@ -3,6 +3,9 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.1.9 — 5 décembre 2026
+- Garage (mods GTA V) est maintenant masqué par défaut sur une nouvelle installation, comme Régie et Surveille Rust : il s'active dans Réglages. Rien ne change si tu l'avais déjà.
+
 ## 0.1.8 — 5 décembre 2026
 - Correctif : la 0.1.7 ne s'ouvrait plus après la mise à jour (plantage au lancement, sur l'accueil des nouveautés). MyDashboard s'ouvre de nouveau.
 - Si une page plante au lancement, MyDashboard s'ouvre quand même (et l'erreur est notée dans le journal).
