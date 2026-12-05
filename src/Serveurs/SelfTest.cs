@@ -183,6 +183,17 @@ namespace MyDashboard.ServeursApp
                 check(untouched && File.ReadAllText(Path.Combine(c2.Dir, "game", "csgo", "gameinfo.gi")).Contains("csgo/addons/metamod"), "Après une mise à jour de CS2 : gameinfo.gi recorrigé (seulement si Metamod a été installé)");
                 check(Mods.Def("zomboid") == null && Catalog.Get("satisfactory").ModsNote.Contains("Mod Manager") && Mods.Folder(S("palworld")).EndsWith("~mods"), "Jeux sans chargeur : explication (Zomboid, Ark, Satisfactory), Palworld en .pak");
 
+                // ---------------------------------------------------------- ports déjà pris par d'autres appareils
+                var pp1 = Servers.ParsePorts("2456-2458, 27015;x, 70000, 9-3");
+                check(pp1.Count == 4 && pp1.Contains(2457) && pp1.Contains(27015), "Ports notés « pris » lus (2456-2458, 27015)");
+                Servers.Data.Reserved = "2456-2458";
+                var vh2 = Servers.Create(Catalog.Get("valheim"), "Deuxième Valheim", Path.Combine(root, "valheim2"), "motdepasse", 10, "Monde2", null, null);
+                check(!Servers.UsedPorts(vh2).Overlaps(Servers.ParsePorts("2456-2458")), "Nouveau serveur Valheim : évite les ports pris par l'autre appareil (port " + vh2.Port + ")");
+                var vhOld = S("valheim");
+                check(NetAccess.Conflict(vhOld) != null && NetAccess.Open(vhOld).StartsWith("rien n'a été ouvert") && NetAccess.Conflict(vh2) == null, "Un serveur sur un port pris : MyDashboard refuse de l'ouvrir sur la box (sans rien demander à la box)");
+                Servers.Data.Reserved = "";
+                Servers.Remove(vh2, false);
+
                 // ---------------------------------------------------------- SteamCMD
                 double pct; string step; long done, total;
                 check(Servers.ParseProgress(" Update state (0x61) downloading, progress: 42.17 (4528910336 / 10739871232)", out pct, out step, out done, out total)
@@ -199,7 +210,17 @@ namespace MyDashboard.ServeursApp
                 var rt = Servers.Rt(fe.Id);
                 Servers.Tick();
 
-                string err = Servers.Start(fe);
+                string err;
+                var squat = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, fe.RconPort);
+                try
+                {
+                    squat.Start();
+                    err = Servers.Start(fe);
+                    check(err != null && err.Contains("déjà utilisé"), "Port déjà utilisé par un autre programme de ce PC : démarrage refusé" + (err == null ? " (PAS REFUSÉ)" : ""));
+                    if (err == null) Servers.ForceStop(fe);
+                }
+                finally { squat.Stop(); }
+                err = Servers.Start(fe);
                 check(err == null, "Faux serveur : lancé" + (err == null ? "" : " — " + err));
                 bool online = WaitState(fe, ServerState.Online, 25);
                 check(online, "Faux serveur : « en ligne » repéré dans le journal (" + rt.State + ", " + rt.Pids.Count + " processus)");
@@ -375,6 +396,7 @@ namespace MyDashboard.ServeursApp
                     e = Servers.Create(g, "Test " + g.Name, dir, "test" + Servers.Secret(6).ToLowerInvariant(), g.DefaultPlayers, g.WorldDefault == "" ? null : "Test", null, null);
                     say("Serveur ajouté : " + e.Id + " (port " + e.Port + ", mot de passe " + e.Password + ")");
                 }
+                if (g.Options != null && g.Options.Any(o => o.Key == "public")) { e.Options["public"] = "false"; Servers.Save(); say("Serveur pas affiché dans la liste publique (essai)"); }
                 var r = Servers.Rt(e.Id);
                 Servers.Tick();
                 if (!e.Installed)
@@ -423,9 +445,15 @@ namespace MyDashboard.ServeursApp
                 foreach (var pd in g.Ports) say("Port " + (e.Port + pd.Offset) + " UDP à l'écoute : " + udp.Contains(e.Port + pd.Offset));
                 Thread.Sleep(15000); Servers.Tick();
                 say("Après 15 s : mémoire " + Servers.Gb(r.Ram) + ", processeur " + r.Cpu.ToString("0.0") + " %");
+                if (online)
+                {
+                    var be = Maintenance.Backup(e, "manuelle");
+                    say("Sauvegarde à chaud : " + (be ?? "OK"));
+                }
                 var t2 = DateTime.Now;
                 Servers.Stop(e);
                 say("ARRÊT en " + (int)(DateTime.Now - t2).TotalSeconds + " s : " + r.Message + " (encore vivants : " + Servers.Alive(e).Count + ")");
+                foreach (var b in Maintenance.List(e)) say("Sauvegarde : " + b.When.ToString("HH:mm:ss") + " " + Maintenance.LabelText(b.Label) + " " + Maintenance.Size(b.Size) + " — " + b.Path);
                 say("----- fin du journal du serveur -----");
                 foreach (var l in Servers.Tail(g.LogPath(e), 6000).Split('\n').Select(x => x.TrimEnd()).Where(x => x.Length > 0).Reverse().Take(25).Reverse()) say("  | " + l);
             }

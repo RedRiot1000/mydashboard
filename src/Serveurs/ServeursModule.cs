@@ -631,7 +631,30 @@ namespace MyDashboard.ServeursApp
         UIElement NetSummary()
         {
             var t = Ui.Text("Vérification de ta connexion…", 12.5, FontWeights.Normal, "SubText", new Thickness(0));
-            var card = Ui.Card(t, new Thickness(16, 10, 16, 10)); card.Margin = new Thickness(0, 0, 0, 12);
+            var sp = new StackPanel();
+            sp.Children.Add(t);
+            // ports déjà utilisés par d'autres appareils de la maison (ex. le serveur Valheim d'un autre PC) : MyDashboard ne les prend jamais
+            var row = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
+            row.Children.Add(Ui.Text("Ports déjà pris par d'autres appareils de la maison :", 12.5, FontWeights.SemiBold, "Text", new Thickness(0, 6, 10, 0)));
+            DockPanel.SetDock(row.Children[0], Dock.Left);
+            var resBox = Field(Servers.Data.Reserved ?? "");
+            resBox.ToolTip = "Par exemple « 2456-2458, 27015 ». Les nouveaux serveurs les évitent, et MyDashboard n'ouvre jamais ces ports sur la box.";
+            var resSave = Ui.Button("Ghost", "Enregistrer", () =>
+            {
+                Servers.Data.Reserved = string.Join(", ", Servers.ParsePorts(resBox.Text).OrderBy(x => x));
+                resBox.Text = Servers.Data.Reserved;
+                Servers.Save();
+                Shell.Current.Toast("Ports notés comme pris : " + (Servers.Data.Reserved.Length > 0 ? Servers.Data.Reserved : "aucun"), "");
+                ShowList();
+            });
+            resSave.Margin = new Thickness(8, 0, 0, 0);
+            resBox.IsEnabled = resSave.IsEnabled = !still;
+            DockPanel.SetDock(resSave, Dock.Right); row.Children.Add(resSave);
+            row.Children.Add(resBox);
+            sp.Children.Add(row);
+            sp.Children.Add(Ui.Text("La box ne montre pas toujours les redirections faites à la main : note ici les ports d'un autre serveur de la maison (ex. 2456-2458 pour un Valheim). Les nouveaux serveurs les évitent et MyDashboard ne les ouvre jamais.",
+                11.5, FontWeights.Normal, "FaintText", new Thickness(0, 4, 0, 0)));
+            var card = Ui.Card(sp, new Thickness(16, 10, 16, 12)); card.Margin = new Thickness(0, 0, 0, 12);
             Action<NetInfo> show = n =>
             {
                 if (n == null) return;
@@ -698,7 +721,8 @@ namespace MyDashboard.ServeursApp
                 Action<Button> add = b => { b.Margin = new Thickness(0, 0, 8, 0); b.IsEnabled = b.IsEnabled && !still; btns.Children.Add(b); };
                 if (n != null && n.Box != null)
                 {
-                    if (state == "open") add(Ui.Button("Ghost", Ui.IconLabel("\uE72E", "Fermer les ports"), () => act(false)));
+                    if (state == "conflict") { }
+                    else if (state == "open") add(Ui.Button("Ghost", Ui.IconLabel("\uE72E", "Fermer les ports"), () => act(false)));
                     else add(Ui.Button("Primary", Ui.IconLabel("\uE785", "Ouvrir les ports sur la box"), () => act(true)));
                 }
                 var copy = Ui.Button("Ghost", Ui.IconLabel("\uE8C8", "Copier l'adresse"), () => { try { Clipboard.SetText(publicAdr); Shell.Current.Toast("Adresse copiée : " + publicAdr, "\uE8C8"); } catch { } });
@@ -709,6 +733,7 @@ namespace MyDashboard.ServeursApp
                 if (n == null) { status.Text = "Vérification de ta box…"; }
                 else if (n.Cgnat) { c = Red; status.Text = "Ta box n'a pas d'adresse publique à elle (CGNAT ou deux box à la suite) : tes potes ne pourront pas entrer, même avec les ports ouverts. Demande une IPv4 « full stack » à ton opérateur (souvent gratuit), ou passe par un tunnel."; }
                 else if (n.Box == null) { c = Amber; status.Text = "Ta box ne répond pas à l'UPnP (désactivé ou pas pris en charge) : active l'UPnP dans l'interface de la box, ou ouvre les ports à la main (ci-dessous)."; }
+                else if (state == "conflict") { c = Red; status.Text = "Port déjà pris par un autre appareil de la maison : " + detail + ". MyDashboard n'y touchera pas : change le port de ce serveur dans ses Réglages (par exemple +10)."; }
                 else if (state == "open") { c = Green; status.Text = "Ports ouverts sur la box (" + n.Box.Name + ") : tes potes peuvent entrer quand le serveur tourne."; }
                 else if (state == "partial") { c = Amber; status.Text = "Ports à moitié ouverts" + (detail != null ? " : " + detail : "") + "."; }
                 else if (state == "error") { c = Amber; status.Text = "La box n'a pas répondu comme prévu" + (detail != null ? " (" + detail + ")" : "") + "."; }
@@ -722,7 +747,8 @@ namespace MyDashboard.ServeursApp
                     manual.Children.Add(Ui.Text("Ouvrir les ports à la main", 13, FontWeights.SemiBold, "Text", new Thickness(0)));
                     var ports = string.Join(", ", NetAccess.PortList(e).Select(p => p.Key + " " + p.Value));
                     var m = Ui.Text("Dans l'interface de ta box" + (n.Gateway != null ? " (http://" + n.Gateway + ")" : "") + ", crée une redirection de ports (NAT / PAT) vers ce PC, "
-                        + n.LocalIp + ", pour : " + ports + ".\nDonne aussi une adresse fixe à ce PC dans la box (bail DHCP statique), sinon la redirection casse le jour où son adresse change.",
+                        + n.LocalIp + ", pour : " + ports + ".\nDonne aussi une adresse fixe à ce PC dans la box (bail DHCP statique), sinon la redirection casse le jour où son adresse change."
+                        + "\nSi un autre appareil de la maison héberge déjà ce jeu (un autre serveur Valheim, par exemple), ces ports sont peut-être déjà redirigés vers lui : regarde la liste des redirections de la box avant, et change le port de ce serveur s'il le faut.",
                         12, FontWeights.Normal, "FaintText", new Thickness(0, 4, 0, 0));
                     manual.Children.Add(m);
                 }
@@ -735,7 +761,8 @@ namespace MyDashboard.ServeursApp
                     var n = NetAccess.Info;
                     if (n == null || (DateTime.Now - n.CheckedAt).TotalMinutes > 5) n = NetAccess.Refresh();
                     string detail = null;
-                    string state = n.Box != null && !n.Cgnat ? NetAccess.PortState(e, out detail) : null;
+                    string state = !n.Cgnat ? NetAccess.PortState(e, out detail) : null;
+                    if (state == "nobox") state = null;
                     return new object[] { n, state, detail };
                 }).ContinueWith(x => Dispatcher.BeginInvoke(new Action(() => show((NetInfo)x.Result[0], (string)x.Result[1], (string)x.Result[2]))));
             };
@@ -744,7 +771,8 @@ namespace MyDashboard.ServeursApp
             {
                 var n = NetAccess.Info ?? NetAccess.Refresh();
                 string detail = null;
-                string state = n.Box != null && !n.Cgnat ? NetAccess.PortState(e, out detail) : null;
+                string state = !n.Cgnat ? NetAccess.PortState(e, out detail) : null;
+                if (state == "nobox") state = null;
                 show(n, state, detail);
             }
             else { show(null, null, null); check(); }

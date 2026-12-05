@@ -3,6 +3,13 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.2.4 — 5 décembre 2026
+- Serveurs : MyDashboard ne prend plus jamais un port déjà utilisé par un autre appareil de la maison. Une ligne « Ports déjà pris » en haut de la page Serveurs permet de noter ceux d'un autre serveur (par exemple 2456-2458 pour un Valheim sur un autre PC) ; les nouveaux serveurs les évitent et ils ne sont jamais ouverts sur la box.
+- Avant d'ouvrir des ports sur la box, MyDashboard vérifie qu'aucune redirection ne les envoie déjà vers une autre machine ; si c'est le cas, il n'ouvre rien et le dit.
+- Un serveur refuse de démarrer si son port est déjà utilisé par un autre programme de ce PC (au lieu de planter).
+- Valheim : arrêt propre corrigé (le monde est bien enregistré avant l'arrêt, en quelques secondes, au lieu d'un arrêt forcé), et « en ligne » affiché seulement quand le monde est vraiment prêt.
+- Pare-feu : la règle créée au premier démarrage est vérifiée pour de bon.
+
 ## 0.2.3 — 5 décembre 2026
 - Nouvelle page « Serveurs » : héberge tes serveurs de jeux sur ce PC. Rust, Project Zomboid, Valheim, Palworld, Enshrouded, 7 Days to Die, Satisfactory, Ark: Survival Ascended, Counter-Strike 2, Garry's Mod et V Rising.
 - Installation en un clic avec SteamCMD (l'outil officiel de Valve), avec la progression ; mise à jour du serveur avec le même bouton.

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -33,6 +33,7 @@ namespace MyDashboard.ServeursApp
         public bool Cgnat;
         public DateTime CheckedAt;
         public string BoxError;
+        public List<string[]> Mappings = new List<string[]>();   // redirections UPnP de la box : port, protocole, machine, description
     }
 
     /// <summary>Accès depuis Internet : UPnP (fait maison : SSDP + SOAP), IP publique, CGNAT.</summary>
@@ -61,7 +62,7 @@ namespace MyDashboard.ServeursApp
                 try
                 {
                     n.Box = Discover(n.LocalIp, 2500);
-                    if (n.Box != null) n.WanIp = ExternalIp(n.Box);
+                    if (n.Box != null) { n.WanIp = ExternalIp(n.Box); try { n.Mappings = AllMappings(n.Box); } catch { } }
                 }
                 catch (Exception ex) { n.BoxError = ex.Message; }
                 pub.Join(8000);
@@ -271,6 +272,52 @@ namespace MyDashboard.ServeursApp
         }
 
         /// <summary>À qui la box envoie ce port ; null si aucune redirection.</summary>
+        /// <summary>Toutes les redirections ouvertes par UPnP sur la box (celles faites à la main dans la box n'y sont souvent pas).</summary>
+        public static List<string[]> AllMappings(Igd g)
+        {
+            var l = new List<string[]>();
+            for (int i = 0; i < 256; i++)
+            {
+                Dictionary<string, string> d;
+                try { d = Soap(g, "GetGenericPortMappingEntry", "NewPortMappingIndex", i.ToString()); }
+                catch (UpnpException) { break; }       // 713 : plus rien
+                string port, proto, to, desc;
+                d.TryGetValue("NewExternalPort", out port); d.TryGetValue("NewProtocol", out proto);
+                d.TryGetValue("NewInternalClient", out to); d.TryGetValue("NewPortMappingDescription", out desc);
+                if (port == null) break;
+                l.Add(new[] { port, proto ?? "", to ?? "", desc ?? "" });
+            }
+            return l;
+        }
+
+        /// <summary>Ports à ne pas prendre : redirigés vers une autre machine (UPnP), ou notés « pris » par Scotty.</summary>
+        public static HashSet<int> ForeignPorts()
+        {
+            var h = new HashSet<int>(Servers.ReservedPorts());
+            var n = Info;
+            if (n != null && n.Mappings != null)
+                foreach (var m in n.Mappings) { int p; if (m[2] != n.LocalIp && int.TryParse(m[0], out p)) h.Add(p); }
+            return h;
+        }
+
+        /// <summary>Les ports de ce serveur qui sont déjà pris par un autre appareil de la maison (null si aucun).</summary>
+        public static string Conflict(ServerEntry e)
+        {
+            var reserved = Servers.ReservedPorts();
+            var n = Info;
+            var l = new List<string>();
+            foreach (var p in PortList(e))
+            {
+                if (reserved.Contains(p.Key)) { l.Add(p.Key + " " + p.Value + " (noté comme pris par un autre appareil)"); continue; }
+                if (n != null && n.Mappings != null)
+                {
+                    var m = n.Mappings.FirstOrDefault(x => x[0] == p.Key.ToString() && string.Equals(x[1], p.Value, StringComparison.OrdinalIgnoreCase) && x[2] != n.LocalIp);
+                    if (m != null) l.Add(p.Key + " " + p.Value + " (la box l'envoie déjà vers " + m[2] + (m[3].Length > 0 ? ", « " + m[3] + " »" : "") + ")");
+                }
+            }
+            return l.Count == 0 ? null : string.Join(", ", l.Distinct());
+        }
+
         public static string MappedTo(Igd g, int port, string proto)
         {
             try
@@ -325,6 +372,7 @@ namespace MyDashboard.ServeursApp
         {
             detail = null;
             var n = Info ?? Refresh();
+            if (Conflict(e) != null) { detail = Conflict(e); return "conflict"; }
             if (n.Box == null) return "nobox";
             int ok = 0, total = 0;
             try
@@ -344,9 +392,20 @@ namespace MyDashboard.ServeursApp
         /// <summary>Ouvre les ports du serveur sur la box. Renvoie null si tout va bien, sinon le problème.</summary>
         public static string Open(ServerEntry e)
         {
+            var c0 = Conflict(e);   // ports notés « pris » : on ne demande même rien à la box
+            if (c0 != null) return "rien n'a été ouvert : port déjà pris par un autre appareil — " + c0 + ". Change le port de ce serveur dans ses Réglages";
             var n = Info ?? Refresh();
             if (n.Box == null) n = Refresh();
             if (n.Box == null) return "ta box ne répond pas à l'UPnP (désactivé ou pas pris en charge)";
+            // jamais toucher à un port déjà utilisé par un autre appareil de la maison
+            try { n.Mappings = AllMappings(n.Box); } catch { }
+            var conflict = Conflict(e);
+            if (conflict != null) return "rien n'a été ouvert : port déjà pris par un autre appareil — " + conflict + ". Change le port de ce serveur dans ses Réglages";
+            foreach (var p in PortList(e))
+            {
+                var to = MappedTo(n.Box, p.Key, p.Value);
+                if (to != null && to != n.LocalIp) return "rien n'a été ouvert : le port " + p.Key + " " + p.Value + " va déjà vers " + to + ". Change le port de ce serveur dans ses Réglages";
+            }
             var errs = new List<string>();
             foreach (var p in PortList(e))
             {

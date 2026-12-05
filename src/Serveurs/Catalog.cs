@@ -290,7 +290,7 @@ namespace MyDashboard.ServeursApp
                 HasPassword = true, PasswordRequired = true, PasswordMin = 5,
                 WorldLabel = "Nom du monde", WorldDefault = "Midgard",
                 Exe = "valheim_server.exe", NetExes = new[] { "valheim_server.exe" },
-                ReadyPattern = "Game server connected",
+                ReadyPattern = @"Opened Steam server|Loading: Done\. Total seconds",
                 Note = "Le mot de passe fait au moins 5 caractères et ne doit pas contenir le nom du serveur (règle du jeu).",
                 Env = new Dictionary<string, string> { { "SteamAppId", "892970" } },
                 Options = new[] {

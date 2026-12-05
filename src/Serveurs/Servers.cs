@@ -48,6 +48,7 @@ namespace MyDashboard.ServeursApp
     public class StoreData
     {
         public string Root;
+        public string Reserved = "";     // ports déjà pris par d'autres appareils de la maison (ex. « 2456-2458, 27015 »)
         public List<ServerEntry> Servers = new List<ServerEntry>();
     }
 
@@ -122,6 +123,37 @@ namespace MyDashboard.ServeursApp
             return sb.ToString();
         }
 
+        /// <summary>Lit « 2456-2458, 27015 » en liste de ports.</summary>
+        public static HashSet<int> ParsePorts(string s)
+        {
+            var h = new HashSet<int>();
+            foreach (var part in (s ?? "").Split(new[] { ',', ';', ' ' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var ab = part.Split('-');
+                int a, b;
+                if (ab.Length == 1 && int.TryParse(ab[0], out a) && a > 0 && a < 65536) h.Add(a);
+                else if (ab.Length == 2 && int.TryParse(ab[0], out a) && int.TryParse(ab[1], out b) && a > 0 && b < 65536 && b >= a && b - a < 1000)
+                    for (int p = a; p <= b; p++) h.Add(p);
+            }
+            return h;
+        }
+
+        public static HashSet<int> ReservedPorts() { return ParsePorts(Data.Reserved); }
+
+        /// <summary>Ports écoutés en ce moment sur ce PC (par n'importe quel programme).</summary>
+        public static HashSet<int> LocalListeners()
+        {
+            var h = new HashSet<int>();
+            try
+            {
+                var ip = System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties();
+                foreach (var x in ip.GetActiveUdpListeners()) h.Add(x.Port);
+                foreach (var x in ip.GetActiveTcpListeners()) h.Add(x.Port);
+            }
+            catch { }
+            return h;
+        }
+
         public static HashSet<int> UsedPorts(ServerEntry e)
         {
             var h = new HashSet<int>();
@@ -144,6 +176,8 @@ namespace MyDashboard.ServeursApp
             {
                 var taken = new HashSet<int>();
                 foreach (var o in Data.Servers) taken.UnionWith(UsedPorts(o));
+                taken.UnionWith(NetAccess.ForeignPorts());   // box (UPnP vers une autre machine) + ports notés « pris »
+                taken.UnionWith(LocalListeners());
                 int port = g.DefaultPort;
                 for (int i = 0; i < 50; i++)
                 {
@@ -410,6 +444,11 @@ namespace MyDashboard.ServeursApp
             if (r.State == ServerState.Installing) return "Installation en cours.";
             if (r.Pids.Count > 0) return null;
             if (!File.Exists(g.InstalledExe(e))) return "Le serveur n'est pas installé.";
+            if (Alive(e).Count == 0)
+            {
+                var busy = UsedPorts(e).Where(p => LocalListeners().Contains(p)).ToList();
+                if (busy.Count > 0) return "Le port " + string.Join(", ", busy) + " est déjà utilisé par un autre programme de ce PC : change le port de ce serveur dans ses Réglages.";
+            }
             string exe, args;
             try
             {
@@ -494,7 +533,7 @@ namespace MyDashboard.ServeursApp
                 try { RemoteConsole.Send(g.Rcon, e.RconPort, e.RconPassword, g.StopCommands); sent = true; how = "commande d'arrêt"; }
                 catch (Exception ex) { how = "console injoignable (" + ex.Message + "), Ctrl+C envoyé"; }
             }
-            if (!sent && g.Stop != StopKind.Kill) { SendCtrlC(pids[0]); if (how == null) how = "Ctrl+C"; }
+            if (!sent && g.Stop != StopKind.Kill) { SendCtrlC(MainPid(e, g, pids)); if (how == null) how = "Ctrl+C"; }
             var until = DateTime.Now.AddSeconds(g.StopWaitSeconds);
             while (DateTime.Now < until && Alive(e).Count > 0) Thread.Sleep(500);
             if (Alive(e).Count > 0) { KillAll(e); r.Message = "Le serveur ne s'arrêtait pas (" + how + ") : arrêt forcé."; r.MessageBad = true; }
@@ -512,6 +551,21 @@ namespace MyDashboard.ServeursApp
             ClosePortsLater(e);
             Tick();
             return null;
+        }
+
+        /// <summary>Le processus du jeu lui-même (pas UnityCrashHandler et compagnie), pour lui envoyer le Ctrl+C.</summary>
+        static int MainPid(ServerEntry e, GameDef g, List<int> pids)
+        {
+            var names = new List<string> { Path.GetFileName(g.Exe) };
+            if (g.NetExes != null) names.AddRange(g.NetExes.Select(Path.GetFileName));
+            if (g.StdoutLog) names.Insert(0, "cmd.exe");
+            foreach (var n in names)
+                foreach (var pid in pids)
+                {
+                    var path = ImagePath(pid);
+                    if (path != null && string.Equals(Path.GetFileName(path), n, StringComparison.OrdinalIgnoreCase)) return pid;
+                }
+            return pids[0];
         }
 
         public static void ForceStop(ServerEntry e)
@@ -715,7 +769,9 @@ namespace MyDashboard.ServeursApp
                 string prog = Path.Combine(e.Dir, rel);
                 string name = "MyDashboard serveur - " + Catalog.Clean(e.Name) + " - " + Path.GetFileName(rel);
                 Netsh("advfirewall firewall delete rule name=\"" + name + "\"");
-                if (Netsh("advfirewall firewall add rule name=\"" + name + "\" dir=in action=allow program=\"" + prog + "\" enable=yes profile=any") != 0) bad++;
+                Netsh("advfirewall firewall add rule name=\"" + name + "\" dir=in action=allow program=\"" + prog + "\" enable=yes profile=any");
+                // le code de retour de netsh n'est pas fiable : on vérifie que la règle existe
+                if (Netsh("advfirewall firewall show rule name=\"" + name + "\"") != 0) bad++;
             }
             return bad == 0 ? 0 : 1;
         }
