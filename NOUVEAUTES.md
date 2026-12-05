@@ -3,6 +3,12 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.2.1 — 5 décembre 2026
+- Mon PC : nouvel onglet « Suivi en jeu ». Il enregistre les températures (processeur, carte graphique, boîtier, RAM, SSD), les ventilateurs et la consommation pendant que tu joues, une mesure toutes les 2 secondes, même MyDashboard rangé.
+- Courbes à survoler pour chaque partie, chiffres clés et conseils : processeur trop chaud, ventilateur qui ne force pas, ventirad dépassé, boîtier mal aéré, pâte thermique de la carte graphique…
+- Option pour démarrer tout seul quand un jeu plein écran tourne, et s'arrêter 3 minutes après l'avoir quitté.
+- Capteurs : les seuils d'alerte des SSD ne sont plus affichés comme des températures.
+
 ## 0.2.0 — 5 décembre 2026
 - Nouvelle page « Mon PC » : la fiche complète du PC, façon Speccy. Processeur, carte mère et BIOS, mémoire (barrettes, vitesse, canaux), carte graphique, écrans, disques et partitions, Windows, réseau, son et périphériques.
 - En direct : charge de chaque thread et fréquence réelle du processeur, RAM utilisée, charge, température, mémoire et ventilateurs de la carte graphique.

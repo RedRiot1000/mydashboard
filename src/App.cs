@@ -30,6 +30,10 @@ namespace MyDashboard
             if (args.Contains(MonPcApp.Sensors.HelperFlag)) { Environment.Exit(MonPcApp.Sensors.RunHelper()); return; }
             if (args.Contains(MonPcApp.Sensors.ActivateFlag)) { Environment.Exit(MonPcApp.Sensors.RunActivate()); return; }
             if (args.Contains(MonPcApp.Sensors.DeactivateFlag)) { Environment.Exit(MonPcApp.Sensors.RunDeactivate()); return; }
+            int sut = Array.IndexOf(args, "--suivi-test");
+            if (sut >= 0 && sut + 1 < args.Length) { MonPcApp.TempRecorder.SelfTest(args[sut + 1]); return; }
+            int sur = Array.IndexOf(args, "--suivi-record");
+            if (sur >= 0 && sur + 2 < args.Length) { MonPcApp.TempRecorder.RecordFor(int.Parse(args[sur + 1]), "Test", args[sur + 2]); return; }
             int cpt = Array.IndexOf(args, "--capteurs-test");
             if (cpt >= 0 && cpt + 1 < args.Length) { MonPcApp.Sensors.SelfTest(args[cpt + 1]); return; }
             // --pcajour-do … : processus administrateur qui installe les mises à jour de PC à Jour (pas d'instance unique)
@@ -130,7 +134,9 @@ namespace MyDashboard
                     var tm = shell.AllModules.FirstOrDefault(m => m.Id == page);
                     if (tm != null && tm.Built) tm.SelectTab(tab);
                 }
-                shell.RenderTo(args[render + 1], 1240, 820);
+                // --hauteur n : rendu plus haut, pour voir le bas d'une page longue
+                int rh = Array.IndexOf(args, "--hauteur");
+                shell.RenderTo(args[render + 1], 1240, rh >= 0 && rh + 1 < args.Length ? int.Parse(args[rh + 1]) : 820);
                 return;
             }
 

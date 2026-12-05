@@ -28,8 +28,18 @@ namespace MyDashboard.MonPcApp
         public override void OnHidden() { if (page != null) page.Hidden(); }
         /// <summary>Rendus de vérification : 0 = résumé, 1… = sections dans l'ordre.</summary>
         public override void SelectTab(int i) { var v = View; page.Shown(); page.Select(i); }
+        public MonPcModule()
+        {
+            // enregistrement automatique des températures : surveille le jeu au premier plan dès le lancement de MyDashboard
+            if (TempRecorder.AutoRecord && Application.Current != null)
+                Application.Current.Dispatcher.BeginInvoke(new Action(() => { if (Shell.Current != null && !Shell.Current.Still) TempRecorder.EnsureWatch(); }), DispatcherPriority.ApplicationIdle);
+        }
+        public override bool Busy { get { return TempRecorder.Recording; } }
+        public override string BusyText { get { return "Les températures sont en cours d'enregistrement (Mon PC)."; } }
+        public override void Cancel() { TempRecorder.Stop(); }
         public override HomeStatus GetHomeStatus()
         {
+            if (TempRecorder.Recording) return new HomeStatus("Enregistrement des températures en cours", HomeStatus.Tone.Neutral);
             var p = page;
             if (p != null && p.Report != null)
             {
@@ -60,7 +70,7 @@ namespace MyDashboard.MonPcApp
         // éléments mis à jour en direct
         readonly List<Action> liveUpdaters = new List<Action>();
 
-        static readonly string[] Order = { "summary", "cpu", "board", "ram", "gpu", "screens", "disks", "windows", "network", "devices", "sensors" };
+        static readonly string[] Order = { "summary", "cpu", "board", "ram", "gpu", "screens", "disks", "windows", "network", "devices", "sensors", "track" };
 
         public MonPcPage(bool still)
         {
@@ -168,7 +178,8 @@ namespace MyDashboard.MonPcApp
             {
                 int idx = i;
                 string glyph, title;
-                if (Order[i] == "sensors") { glyph = "\uE9D9"; title = "Capteurs"; }
+                if (Order[i] == "track") { glyph = "\uE9D2"; title = "Suivi en jeu"; }
+                else if (Order[i] == "sensors") { glyph = "\uE9D9"; title = "Capteurs"; }
                 else if (i == 0) { glyph = ""; title = "Résumé"; }
                 else { var s = Report[Order[i]]; if (s == null) continue; glyph = s.Glyph; title = s.Title; }
                 int issues = i == 0 ? 0 : Report.Advice.Count(a => a.Section == Order[i] && (a.Tone == SpecTone.Fix || a.Tone == SpecTone.Check));
@@ -195,7 +206,7 @@ namespace MyDashboard.MonPcApp
             foreach (RadioButton rb in nav.Children) if ((int)rb.Tag == current && rb.IsChecked != true) rb.IsChecked = true;
             liveUpdaters.Clear();
             content.Children.Clear();
-            if (current == 0) Summary(); else if (Order[current] == "sensors") SensorsView(); else Section(Report[Order[current]]);
+            if (current == 0) Summary(); else if (Order[current] == "sensors") SensorsView(); else if (Order[current] == "track") { var tv = new TrackView(still, sensorsActive, l => AdviceCard(l, false), ActivateCard); content.Children.Add(tv); liveUpdaters.Add(tv.Tick); } else Section(Report[Order[current]]);
             scroll.ScrollToTop();
             UpdateLive();
         }

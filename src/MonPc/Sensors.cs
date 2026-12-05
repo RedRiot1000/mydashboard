@@ -339,7 +339,8 @@ namespace MyDashboard.MonPcApp
                 float v = sn.Value.Value;
                 if (float.IsNaN(v) || float.IsInfinity(v)) continue;
                 // pas des mesures : seuils et résolution des sondes de la RAM
-                if (sn.Name.IndexOf("Limit", StringComparison.OrdinalIgnoreCase) >= 0 || sn.Name.IndexOf("Resolution", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                if (sn.Name.IndexOf("Limit", StringComparison.OrdinalIgnoreCase) >= 0 || sn.Name.IndexOf("Resolution", StringComparison.OrdinalIgnoreCase) >= 0
+                    || sn.Name.StartsWith("Warning ", StringComparison.OrdinalIgnoreCase) || sn.Name.StartsWith("Critical ", StringComparison.OrdinalIgnoreCase)) continue;   // + seuils d'alerte des SSD NVMe
                 // ventilateur pas branché, sonde absente : toujours à zéro
                 var st = sn.SensorType.ToString();
                 if ((st == "Fan" || st == "Temperature") && v == 0 && (!sn.Max.HasValue || sn.Max.Value == 0)) continue;
