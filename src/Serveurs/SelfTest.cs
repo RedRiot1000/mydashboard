@@ -194,6 +194,24 @@ namespace MyDashboard.ServeursApp
                 Servers.Data.Reserved = "";
                 Servers.Remove(vh2, false);
 
+                // ---------------------------------------------------------- Freebox et serveurs déjà allumés
+                string fm;
+                check(FreeboxApi.ApiBase("{\"box_model_name\":\"Freebox v9 (r1)\",\"api_base_url\":\"/api/\",\"api_version\":\"16.1\",\"device_name\":\"Freebox Server\"}", out fm) == "/api/v16/" && fm == "Freebox v9 (r1)", "Freebox : version de l'API lue (/api/v16/)");
+                check(FreeboxApi.Hmac("key", "The quick brown fox jumps over the lazy dog") == "de7c9b85b8b78aa6bc8a7a36f70a90701c9db4d9", "Freebox : mot de passe de session (HMAC-SHA1)");
+                var fbr = FreeboxApi.ParseRedirects("{\"success\":true,\"result\":[{\"id\":1,\"enabled\":true,\"ip_proto\":\"udp\",\"wan_port_start\":2456,\"wan_port_end\":2457,\"lan_ip\":\"192.168.1.42\",\"lan_port\":2456,\"hostname\":\"PC-Papa\",\"comment\":\"Valheim\"},{\"id\":2,\"enabled\":false,\"ip_proto\":\"tcp\",\"wan_port_start\":8080,\"wan_port_end\":8080,\"lan_ip\":\"192.168.1.42\",\"lan_port\":80}]}");
+                check(fbr.Count == 2 && fbr[0].WanEnd == 2457 && fbr[0].Proto == "UDP" && fbr[0].Host == "PC-Papa" && !fbr[1].Enabled && FreeboxApi.ParseRedirects("{\"success\":true}").Count == 0, "Freebox : redirections lues (plage, protocole, appareil, désactivées)");
+                var fbVal = S("valheim");
+                FreeboxApi.Redirects = fbr;
+                var fbConf = NetAccess.Conflict(fbVal);
+                bool fbAvoid = NetAccess.ForeignPorts().Contains(2457) && !NetAccess.ForeignPorts().Contains(8080);
+                var vh3 = Servers.Create(Catalog.Get("valheim"), "Troisième Valheim", Path.Combine(root, "valheim3"), "motdepasse", 10, "Monde3", null, null);
+                check(fbConf != null && fbConf.Contains("PC-Papa") && fbAvoid && !Servers.UsedPorts(vh3).Overlaps(new[] { 2456, 2457 }) && NetAccess.Open(fbVal).StartsWith("rien n'a été ouvert"),
+                    "Redirection faite à la main sur la Freebox (PC-Papa) : port évité et jamais ouvert" + (fbConf == null ? "" : " — " + fbConf));
+                FreeboxApi.Redirects = null;
+                Servers.Remove(vh3, false);
+                var a2s = new List<byte> { 0xFF, 0xFF, 0xFF, 0xFF, 0x49, 0x11 }; a2s.AddRange(Encoding.UTF8.GetBytes("Serveur de Papa")); a2s.Add(0); a2s.AddRange(Encoding.UTF8.GetBytes("Midgard")); a2s.Add(0);
+                check(NetAccess.ParseA2S(a2s.ToArray()) == "Serveur de Papa" && NetAccess.ParseA2S(new byte[] { 1, 2, 3 }) == null, "Réponse d'un serveur de jeu déjà allumé comprise (nom du serveur)");
+
                 // ---------------------------------------------------------- SteamCMD
                 double pct; string step; long done, total;
                 check(Servers.ParseProgress(" Update state (0x61) downloading, progress: 42.17 (4528910336 / 10739871232)", out pct, out step, out done, out total)
@@ -461,6 +479,35 @@ namespace MyDashboard.ServeursApp
             finally { say("FIN"); }
         }
 
+        /// <summary>--freebox-autoriser &lt;fichier&gt; : demande l'autorisation à la Freebox (flèche sur son écran), puis lit ses redirections. Écrit au fil de l'eau.</summary>
+        public static void FreeboxAuth(string outFile)
+        {
+            Action<string> say = m => { try { File.AppendAllText(outFile, DateTime.Now.ToString("HH:mm:ss") + "  " + m + Environment.NewLine, Encoding.UTF8); } catch { } };
+            try
+            {
+                if (FreeboxApi.HasToken) say("Déjà autorisé : lecture directe.");
+                else
+                {
+                    say("Demande envoyée à la Freebox…");
+                    var err = FreeboxApi.Authorize(say);
+                    if (err != null) { say("ÉCHEC : " + err); return; }
+                    say("Autorisation accordée, jeton enregistré.");
+                }
+                FreeboxApi.Refresh();
+                say("État : " + FreeboxApi.State + (FreeboxApi.Error != null ? " — " + FreeboxApi.Error : ""));
+                if (FreeboxApi.Redirects != null)
+                {
+                    say(FreeboxApi.Redirects.Count + " redirection(s) :");
+                    foreach (var r in FreeboxApi.Redirects)
+                        say("  " + (r.WanStart == r.WanEnd ? r.WanStart.ToString() : r.WanStart + "-" + r.WanEnd) + " " + r.Proto + " → " + r.LanIp + ":" + r.LanPort + "  " + r.Host + "  « " + r.Comment + " »" + (r.Enabled ? "" : " (désactivée)"));
+                    NetAccess.Refresh();
+                    say("Ports évités désormais : " + string.Join(", ", NetAccess.ForeignPorts().OrderBy(p => p).Take(60)));
+                }
+            }
+            catch (Exception ex) { say("ERREUR : " + ex.Message); }
+            finally { say("FIN"); }
+        }
+
         /// <summary>--box-test &lt;fichier&gt; : interroge la box et Internet SANS rien modifier (lecture seule).</summary>
         public static void BoxTest(string outFile)
         {
@@ -474,6 +521,13 @@ namespace MyDashboard.ServeursApp
                 sb.AppendLine("IP publique (ipify) : " + (n.PublicIp ?? "inconnue"));
                 sb.AppendLine("Box UPnP : " + (n.Box == null ? "aucune réponse" + (n.BoxError != null ? " (" + n.BoxError + ")" : "") : n.Box.Name + "  ·  " + n.Box.ServiceType + "  ·  " + n.Box.ControlUrl));
                 sb.AppendLine("IP de la box côté Internet : " + (n.WanIp ?? "—") + "  ·  CGNAT / double box : " + n.Cgnat);
+                FreeboxApi.Refresh();
+                sb.AppendLine("Freebox : " + FreeboxApi.State + (FreeboxApi.Model != null ? " (" + FreeboxApi.Model + ")" : "") + (FreeboxApi.Error != null ? " — " + FreeboxApi.Error : "")
+                    + (FreeboxApi.Redirects != null ? ", " + FreeboxApi.Redirects.Count + " redirection(s) : " + string.Join(" ; ", FreeboxApi.Redirects.Select(r => r.WanStart + "-" + r.WanEnd + " " + r.Proto + " → " + r.LanIp + " " + r.Host + " " + r.Comment)) : ""));
+                sb.AppendLine("Redirections UPnP : " + (n.Mappings.Count == 0 ? "aucune" : string.Join(" ; ", n.Mappings.Select(m => m[0] + " " + m[1] + " → " + m[2] + " " + m[3]))));
+                var t1 = DateTime.Now;
+                var probe = NetAccess.ProbeSteam(new[] { 2456, 2457, 2458, 26900, 27015, 27016, 28015, 28017 }, true);
+                sb.AppendLine("Serveurs de jeu qui répondent déjà (" + (int)(DateTime.Now - t1).TotalMilliseconds + " ms) : " + (probe.Count == 0 ? "aucun" : string.Join(" ; ", probe.Select(p => p.Key + " : " + p.Value))));
                 if (n.Box != null)
                     foreach (var port in new[] { 2456, 28015, 39999 })
                         sb.AppendLine("Redirection existante pour " + port + " UDP : " + (NetAccess.MappedTo(n.Box, port, "UDP") ?? "aucune"));

@@ -290,11 +290,15 @@ namespace MyDashboard.ServeursApp
             return l;
         }
 
-        /// <summary>Ports à ne pas prendre : redirigés vers une autre machine (UPnP), ou notés « pris » par Scotty.</summary>
+        /// <summary>Ports à ne pas prendre : redirigés vers une autre machine (UPnP, Freebox), vus en service ailleurs, ou notés « pris » par Scotty.</summary>
         public static HashSet<int> ForeignPorts()
         {
             var h = new HashSet<int>(Servers.ReservedPorts());
             var n = Info;
+            string local = n != null ? n.LocalIp : Servers.LocalIp();
+            var fb = FreeboxApi.Redirects;
+            if (fb != null) foreach (var r in fb) if (r.Enabled && r.LanIp != local && r.WanEnd - r.WanStart < 2000) for (int p = r.WanStart; p <= r.WanEnd; p++) h.Add(p);
+            lock (seen) foreach (var s in seen) if ((DateTime.Now - s.Value.Value).TotalMinutes < 15) h.Add(s.Key);
             if (n != null && n.Mappings != null)
                 foreach (var m in n.Mappings) { int p; if (m[2] != n.LocalIp && int.TryParse(m[0], out p)) h.Add(p); }
             return h;
@@ -309,6 +313,15 @@ namespace MyDashboard.ServeursApp
             foreach (var p in PortList(e))
             {
                 if (reserved.Contains(p.Key)) { l.Add(p.Key + " " + p.Value + " (noté comme pris par un autre appareil)"); continue; }
+                var fb = FreeboxApi.Redirects;
+                string local = n != null ? n.LocalIp : Servers.LocalIp();
+                var fr = fb == null ? null : fb.FirstOrDefault(r => r.Enabled && r.LanIp != local && p.Key >= r.WanStart && p.Key <= r.WanEnd && string.Equals(r.Proto, p.Value, StringComparison.OrdinalIgnoreCase));
+                if (fr != null) { l.Add(p.Key + " " + p.Value + " (la Freebox l'envoie déjà vers " + fr.LanIp + (fr.Host.Length > 0 ? " — " + fr.Host : "") + (fr.Comment.Length > 0 ? ", « " + fr.Comment + " »" : "") + ")"); continue; }
+                if (p.Value == "UDP")
+                {
+                    var sn = SeenOn(p.Key);
+                    if (sn != null && !(Servers.Alive(e).Count > 0 && sn.Contains("depuis Internet"))) { l.Add(p.Key + " UDP (un serveur " + sn + ")"); continue; }
+                }
                 if (n != null && n.Mappings != null)
                 {
                     var m = n.Mappings.FirstOrDefault(x => x[0] == p.Key.ToString() && string.Equals(x[1], p.Value, StringComparison.OrdinalIgnoreCase) && x[2] != n.LocalIp);
@@ -316,6 +329,114 @@ namespace MyDashboard.ServeursApp
                 }
             }
             return l.Count == 0 ? null : string.Join(", ", l.Distinct());
+        }
+
+
+        // ================================================================== serveurs qui répondent déjà (toutes les box)
+
+        static readonly Dictionary<int, KeyValuePair<string, DateTime>> seen = new Dictionary<int, KeyValuePair<string, DateTime>>();
+
+        /// <summary>Ce qu'on a vu répondre sur ce port lors des 15 dernières minutes (null si rien).</summary>
+        public static string SeenOn(int port)
+        {
+            lock (seen)
+            {
+                KeyValuePair<string, DateTime> v;
+                return seen.TryGetValue(port, out v) && (DateTime.Now - v.Value).TotalMinutes < 15 ? v.Key : null;
+            }
+        }
+
+        static byte[] A2S(byte[] challenge)
+        {
+            var b = new List<byte> { 0xFF, 0xFF, 0xFF, 0xFF, 0x54 };
+            b.AddRange(Encoding.ASCII.GetBytes("Source Engine Query")); b.Add(0);
+            if (challenge != null) b.AddRange(challenge);
+            return b.ToArray();
+        }
+
+        /// <summary>Nom du serveur dans une réponse A2S_INFO (null si ce n'en est pas une).</summary>
+        public static string ParseA2S(byte[] r)
+        {
+            if (r == null || r.Length < 7 || r[0] != 0xFF || r[1] != 0xFF || r[2] != 0xFF || r[3] != 0xFF || r[4] != 0x49) return null;
+            int i = 6, j = i; while (j < r.Length && r[j] != 0) j++;
+            var name = Encoding.UTF8.GetString(r, i, j - i).Trim();
+            return name.Length == 0 ? "sans nom" : name;
+        }
+
+        /// <summary>
+        /// Envoie la question standard des serveurs Steam (A2S_INFO, celle des listes de serveurs) à chaque appareil du réseau local
+        /// et à l'IP publique, sur ces ports UDP. Repère un autre serveur de jeu déjà là (celui d'un autre PC de la maison, par exemple).
+        /// Ne marche que si ce serveur est allumé. Bloquant ~2 s. Les réponses venant de ce PC sont ignorées.
+        /// </summary>
+        public static Dictionary<int, string> ProbeSteam(IEnumerable<int> ports, bool includePublic)
+        {
+            var found = new Dictionary<int, string>();
+            var n = Info;
+            string local = n != null ? n.LocalIp : Servers.LocalIp();
+            var parts = local.Split('.');
+            if (parts.Length != 4) return found;
+            var targets = new List<IPAddress>();
+            for (int h = 1; h < 255; h++) { var ip = parts[0] + "." + parts[1] + "." + parts[2] + "." + h; if (ip != local) targets.Add(IPAddress.Parse(ip)); }
+            IPAddress pub;
+            if (includePublic && n != null && n.PublicIp != null && IPAddress.TryParse(n.PublicIp, out pub)) targets.Add(pub);
+            var portList = ports.Distinct().Where(p => p > 0 && p < 65536).ToList();
+            using (var u = new UdpClient(0))
+            {
+                u.Client.ReceiveTimeout = 300;
+                foreach (var p in portList)
+                    foreach (var t in targets)
+                        try { u.Send(A2S(null), 25, new IPEndPoint(t, p)); } catch { }
+                var until = DateTime.Now.AddMilliseconds(1800);
+                while (DateTime.Now < until)
+                {
+                    try
+                    {
+                        var from = new IPEndPoint(IPAddress.Any, 0);
+                        var r = u.Receive(ref from);
+                        if (from.Address.ToString() == local) continue;
+                        if (r.Length >= 9 && r[4] == 0x41)   // le serveur demande de répéter avec son code
+                        {
+                            try { var q = A2S(r.Skip(5).Take(4).ToArray()); u.Send(q, q.Length, from); } catch { }
+                            continue;
+                        }
+                        var name = ParseA2S(r);
+                        if (name == null) continue;
+                        bool isPublic = n != null && from.Address.ToString() == n.PublicIp;
+                        found[from.Port] = "« " + name + " » " + (isPublic ? "répond depuis Internet sur ton adresse" : "tourne sur " + from.Address);
+                    }
+                    catch (SocketException) { }
+                }
+            }
+            lock (seen) foreach (var f in found) seen[f.Key] = new KeyValuePair<string, DateTime>(f.Value, DateTime.Now);
+            return found;
+        }
+
+        /// <summary>Vérifie les ports d'un serveur : Freebox (si autorisée) + appareils qui répondent déjà. Bloquant ~2 s.</summary>
+        public static void CheckAround(ServerEntry e)
+        {
+            try { if (FreeboxApi.HasToken && (FreeboxApi.Redirects == null || (DateTime.Now - FreeboxApi.ReadAt).TotalMinutes > 2)) FreeboxApi.Refresh(); } catch { }
+            try
+            {
+                var udp = PortList(e).Where(p => p.Value == "UDP").Select(p => p.Key).ToList();
+                bool mineRunning = Servers.Alive(e).Count > 0;
+                // notre propre serveur répondrait depuis Internet : on ne regarde l'IP publique que s'il est arrêté
+                var got = ProbeSteam(udp, !mineRunning);
+                lock (seen) foreach (var p in udp) if (!got.ContainsKey(p)) seen.Remove(p);
+            }
+            catch { }
+        }
+
+        /// <summary>Où trouver les redirections faites à la main, selon la box (pour Scotty et ses potes).</summary>
+        public static string BoxHelp(NetInfo n)
+        {
+            string name = n != null && n.Box != null ? n.Box.Name ?? "" : "";
+            string gw = n != null && n.Gateway != null ? "http://" + n.Gateway : "l'adresse de ta box";
+            if (name.IndexOf("Freebox", StringComparison.OrdinalIgnoreCase) >= 0) return "Freebox : Freebox OS (http://mafreebox.freebox.fr) → Paramètres de la Freebox → Gestion des ports.";
+            if (name.IndexOf("Livebox", StringComparison.OrdinalIgnoreCase) >= 0) return "Livebox (Orange) : " + gw + " → Paramètres avancés → Réseau → NAT/PAT.";
+            if (name.IndexOf("Bbox", StringComparison.OrdinalIgnoreCase) >= 0) return "Bbox (Bouygues) : https://mabbox.bytel.fr → Services de la box → Redirection de ports.";
+            if (name.IndexOf("SFR", StringComparison.OrdinalIgnoreCase) >= 0 || name.IndexOf("NB6", StringComparison.OrdinalIgnoreCase) >= 0 || name.IndexOf("NB7", StringComparison.OrdinalIgnoreCase) >= 0)
+                return "Box SFR / RED : " + gw + " → Réseau v4 → NAT.";
+            return "Dans l'interface de ta box (" + gw + "), cherche « redirection de ports », « NAT » ou « PAT ».";
         }
 
         public static string MappedTo(Igd g, int port, string proto)

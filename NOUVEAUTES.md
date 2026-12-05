@@ -3,6 +3,14 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.2.5 — 5 décembre 2026
+- Serveurs : les ports déjà pris par un autre appareil de la maison sont repérés tout seuls, plus besoin de les chercher et de les noter.
+- Freebox : un bouton « Autoriser sur la Freebox » (une seule fois, à valider avec la flèche sur l'écran du Freebox Server) permet à MyDashboard de lire toutes les redirections de ports de la box, même celles faites à la main. Il ne modifie rien dans la box.
+- Toutes les box (Orange, Bouygues, SFR…) : MyDashboard demande aux appareils du réseau, et à ton adresse Internet, si un serveur de jeu répond déjà sur ces ports. Un serveur déjà allumé ailleurs est repéré et ses ports évités.
+- Les nouveaux serveurs prennent automatiquement des ports libres ; un port pris n'est jamais ouvert sur la box, et la page dit pourquoi et vers quel appareil il part.
+- Pour ouvrir les ports à la main, la page indique où aller selon la box (Freebox, Livebox, Bbox, box SFR ou autre).
+- La ligne « Ports déjà pris » reste là pour noter un serveur éteint que rien ne peut voir.
+
 ## 0.2.4 — 5 décembre 2026
 - Serveurs : MyDashboard ne prend plus jamais un port déjà utilisé par un autre appareil de la maison. Une ligne « Ports déjà pris » en haut de la page Serveurs permet de noter ceux d'un autre serveur (par exemple 2456-2458 pour un Valheim sur un autre PC) ; les nouveaux serveurs les évitent et ils ne sont jamais ouverts sur la box.
 - Avant d'ouvrir des ports sur la box, MyDashboard vérifie qu'aucune redirection ne les envoie déjà vers une autre machine ; si c'est le cas, il n'ouvre rien et le dit.

@@ -289,6 +289,18 @@ namespace MyDashboard.ServeursApp
 
         void ShowForm(GameDef g)
         {
+            // pendant que Scotty remplit le formulaire : on regarde si ces ports sont déjà pris ailleurs (pour que Create les évite)
+            if (!still)
+                Task.Run(() =>
+                {
+                    try
+                    {
+                        if (NetAccess.Info == null) NetAccess.Refresh();
+                        if (FreeboxApi.HasToken) FreeboxApi.Refresh();
+                        NetAccess.ProbeSteam(g.Ports.Where(p => p.Udp).Select(p => g.DefaultPort + p.Offset), true);
+                    }
+                    catch { }
+                });
             Reset();
             Back("Choisir un autre jeu", ShowPick);
             var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 14) };
@@ -633,6 +645,64 @@ namespace MyDashboard.ServeursApp
             var t = Ui.Text("Vérification de ta connexion…", 12.5, FontWeights.Normal, "SubText", new Thickness(0));
             var sp = new StackPanel();
             sp.Children.Add(t);
+            // redirections de la box : Freebox lue par son API (après autorisation), sinon où regarder selon la box
+            var fbp = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
+            sp.Children.Add(fbp);
+            Action<NetInfo> renderBox = null;
+            renderBox = n =>
+            {
+                fbp.Children.Clear();
+                bool isFree = FreeboxApi.State != "pas-freebox" && FreeboxApi.State != "inconnu" || (n != null && n.Box != null && (n.Box.Name ?? "").IndexOf("Freebox", StringComparison.OrdinalIgnoreCase) >= 0);
+                if (!isFree)
+                {
+                    if (n != null) fbp.Children.Add(Ui.Text("Les redirections faites à la main dans la box ne se voient pas d'ici. Où les regarder — " + NetAccess.BoxHelp(n)
+                        + " MyDashboard repère aussi tout seul un serveur de jeu déjà allumé sur ton réseau.", 11.5, FontWeights.Normal, "FaintText", new Thickness(0)));
+                    return;
+                }
+                var line = new DockPanel();
+                string msg; Color col = Grey; Button act = null;
+                switch (FreeboxApi.State)
+                {
+                    case "autorise":
+                        var others = (FreeboxApi.Redirects ?? new List<BoxRedirect>()).Where(r => r.Enabled && r.LanIp != (n != null ? n.LocalIp : Servers.LocalIp())).ToList();
+                        msg = "Freebox : MyDashboard lit ses redirections (" + (FreeboxApi.Redirects ?? new List<BoxRedirect>()).Count + ")"
+                            + (others.Count > 0 ? ". Déjà prises par d'autres appareils, donc évitées : " + string.Join(", ", others.Select(r => (r.WanStart == r.WanEnd ? r.WanStart.ToString() : r.WanStart + "-" + r.WanEnd) + " " + r.Proto + " → " + (r.Host.Length > 0 ? r.Host : r.LanIp)).Take(8)) + "." : ", aucune vers un autre appareil.");
+                        col = Green;
+                        break;
+                    case "en-attente": msg = "Regarde l'écran du Freebox Server : appuie sur la flèche droite pour autoriser MyDashboard."; col = Amber; break;
+                    case "droits": msg = "Freebox : MyDashboard est autorisé mais n'a pas le droit de lire les redirections. Dans Freebox OS → Paramètres de la Freebox → Gestion des accès → Applications → MyDashboard, coche « Modification des réglages de la Freebox »."; col = Amber;
+                        act = Ui.Button("Ghost", "Réessayer", null); break;
+                    case "refuse": msg = "Freebox : autorisation refusée sur l'écran de la box."; col = Amber; act = Ui.Button("Ghost", "Redemander", null); break;
+                    case "erreur": msg = "Freebox : lecture impossible (" + FreeboxApi.Error + ")."; col = Amber; act = Ui.Button("Ghost", "Réessayer", null); break;
+                    default:
+                        msg = "Freebox : autorise MyDashboard à lire ses redirections de ports (une seule fois, avec la flèche droite sur l'écran du Freebox Server). Il verra alors aussi celles faites à la main, comme un autre serveur de la maison. Il ne modifie rien.";
+                        act = Ui.Button("Primary", "Autoriser sur la Freebox", null); break;
+                }
+                if (act != null)
+                {
+                    act.Margin = new Thickness(10, 0, 0, 0); act.VerticalAlignment = VerticalAlignment.Top; act.IsEnabled = !still;
+                    act.Click += (s, ev) =>
+                    {
+                        bool needAuth = FreeboxApi.State != "droits" && FreeboxApi.State != "erreur" || !FreeboxApi.HasToken;
+                        FreeboxApi.State = needAuth ? "en-attente" : FreeboxApi.State;
+                        renderBox(n);
+                        Task.Run(() =>
+                        {
+                            string err = needAuth ? FreeboxApi.Authorize(m => { }) : null;
+                            if (err == null) FreeboxApi.Refresh();
+                            return err;
+                        }).ContinueWith(x => Dispatcher.BeginInvoke(new Action(() =>
+                        {
+                            if (x.Result != null) Shell.Current.Toast("Freebox : " + x.Result, "\uE783");
+                            renderBox(n);
+                        })));
+                    };
+                    DockPanel.SetDock(act, Dock.Right); line.Children.Add(act);
+                }
+                var mt = Ui.Text(msg, 12, FontWeights.Normal, null, new Thickness(0)); mt.Foreground = new SolidColorBrush(col);
+                line.Children.Add(mt);
+                fbp.Children.Add(line);
+            };
             // ports déjà utilisés par d'autres appareils de la maison (ex. le serveur Valheim d'un autre PC) : MyDashboard ne les prend jamais
             var row = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
             row.Children.Add(Ui.Text("Ports déjà pris par d'autres appareils de la maison :", 12.5, FontWeights.SemiBold, "Text", new Thickness(0, 6, 10, 0)));
@@ -663,11 +733,16 @@ namespace MyDashboard.ServeursApp
                 t.Text = "Ta connexion : IP publique " + (n.PublicIp ?? "inconnue") + "  ·  " + box + "."
                     + (n.Cgnat ? "\nAttention : ta box n'a pas d'adresse publique à elle (CGNAT ou deux box à la suite). Tes potes ne pourront pas entrer, même ports ouverts : demande une IPv4 « full stack » à ton opérateur (souvent gratuit)." : "");
                 t.Foreground = n.Cgnat ? new SolidColorBrush(Amber) : Ui.Res("SubText");
+                renderBox(n);
             };
             var cur = NetAccess.Info;
-            if (still) show(cur ?? NetAccess.Refresh());
-            else if (cur != null && (DateTime.Now - cur.CheckedAt).TotalMinutes < 5) show(cur);
-            else Task.Run(() => NetAccess.Refresh()).ContinueWith(x => Dispatcher.BeginInvoke(new Action(() => show(x.Result))));
+            if (still) { FreeboxApi.Refresh(); show(cur ?? NetAccess.Refresh()); }
+            else Task.Run(() =>
+            {
+                var n = cur != null && (DateTime.Now - cur.CheckedAt).TotalMinutes < 5 ? cur : NetAccess.Refresh();
+                FreeboxApi.Refresh();
+                return n;
+            }).ContinueWith(x => Dispatcher.BeginInvoke(new Action(() => show(x.Result))));
             return card;
         }
 
@@ -746,7 +821,7 @@ namespace MyDashboard.ServeursApp
                 {
                     manual.Children.Add(Ui.Text("Ouvrir les ports à la main", 13, FontWeights.SemiBold, "Text", new Thickness(0)));
                     var ports = string.Join(", ", NetAccess.PortList(e).Select(p => p.Key + " " + p.Value));
-                    var m = Ui.Text("Dans l'interface de ta box" + (n.Gateway != null ? " (http://" + n.Gateway + ")" : "") + ", crée une redirection de ports (NAT / PAT) vers ce PC, "
+                    var m = Ui.Text(NetAccess.BoxHelp(n) + "\nCrée une redirection de ports (NAT / PAT) vers ce PC, "
                         + n.LocalIp + ", pour : " + ports + ".\nDonne aussi une adresse fixe à ce PC dans la box (bail DHCP statique), sinon la redirection casse le jour où son adresse change."
                         + "\nSi un autre appareil de la maison héberge déjà ce jeu (un autre serveur Valheim, par exemple), ces ports sont peut-être déjà redirigés vers lui : regarde la liste des redirections de la box avant, et change le port de ce serveur s'il le faut.",
                         12, FontWeights.Normal, "FaintText", new Thickness(0, 4, 0, 0));
@@ -760,6 +835,7 @@ namespace MyDashboard.ServeursApp
                 {
                     var n = NetAccess.Info;
                     if (n == null || (DateTime.Now - n.CheckedAt).TotalMinutes > 5) n = NetAccess.Refresh();
+                    NetAccess.CheckAround(e);   // Freebox + serveurs déjà allumés ailleurs sur ces ports
                     string detail = null;
                     string state = !n.Cgnat ? NetAccess.PortState(e, out detail) : null;
                     if (state == "nobox") state = null;

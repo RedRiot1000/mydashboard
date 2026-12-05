@@ -44,6 +44,8 @@ namespace MyDashboard
             if (mde >= 0 && mde + 1 < args.Length) { ServeursApp.SelfTest.ModsTry(args[mde + 1], mde + 2 < args.Length ? args[mde + 2] : null); return; }
             int bxe = Array.IndexOf(args, "--box-essai");
             if (bxe >= 0 && bxe + 1 < args.Length) { ServeursApp.SelfTest.BoxTry(args[bxe + 1]); return; }
+            int fba = Array.IndexOf(args, "--freebox-autoriser");
+            if (fba >= 0 && fba + 1 < args.Length) { ServeursApp.SelfTest.FreeboxAuth(args[fba + 1]); return; }
             int bxt = Array.IndexOf(args, "--box-test");
             if (bxt >= 0 && bxt + 1 < args.Length) { ServeursApp.SelfTest.BoxTest(args[bxt + 1]); return; }
             int svt = Array.IndexOf(args, "--serveurs-test");
