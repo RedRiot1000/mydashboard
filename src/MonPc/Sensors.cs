@@ -60,10 +60,41 @@ namespace MyDashboard.MonPcApp
             catch { return false; }
         }
 
-        public static bool TaskExists()
+        public static bool TaskExists() { return TaskExists(TaskName); }
+
+        public static bool TaskExists(string name)
         {
-            int code; Run("schtasks.exe", "/query /tn \"" + TaskName + "\"", 8000, out code);
+            int code; Run("schtasks.exe", "/query /tn \"" + name + "\"", 8000, out code);
             return code == 0;
+        }
+
+        public static void RunTask(string name)
+        {
+            int code; Run("schtasks.exe", "/run /tn \"" + name + "\"", 8000, out code);
+        }
+
+        public static void DeleteTask(string name)
+        {
+            int code; Run("schtasks.exe", "/delete /tn \"" + name + "\" /f", 15000, out code);
+        }
+
+        /// <summary>(administrateur) Tâche planifiée sans déclencheur qui lance MyDashboard.exe avec flag, en administrateur, à la demande de l'utilisateur sans redemander l'accord.</summary>
+        public static bool CreateTask(string name, string flag, string description)
+        {
+            string sid = WindowsIdentity.GetCurrent().User.Value;
+            string xml = "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\r\n" +
+                "<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\r\n" +
+                "  <RegistrationInfo><Description>" + System.Security.SecurityElement.Escape(description) + "</Description></RegistrationInfo>\r\n" +
+                "  <Principals><Principal id=\"Author\"><UserId>" + sid + "</UserId><LogonType>InteractiveToken</LogonType><RunLevel>HighestAvailable</RunLevel></Principal></Principals>\r\n" +
+                "  <Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>" +
+                "<ExecutionTimeLimit>PT0S</ExecutionTimeLimit><AllowStartOnDemand>true</AllowStartOnDemand><Enabled>true</Enabled><Priority>7</Priority></Settings>\r\n" +
+                "  <Actions Context=\"Author\"><Exec><Command>" + System.Security.SecurityElement.Escape(Updater.ExePath) + "</Command><Arguments>" + flag + "</Arguments></Exec></Actions>\r\n" +
+                "</Task>\r\n";
+            string xf = Path.Combine(Path.GetTempPath(), "MyDashboard-tache-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".xml");
+            File.WriteAllText(xf, xml, Encoding.Unicode);
+            int c2; Run("schtasks.exe", "/create /tn \"" + name + "\" /xml \"" + xf + "\" /f", 15000, out c2);
+            try { File.Delete(xf); } catch { }
+            return c2 == 0;
         }
 
         /// <summary>Activé = pilote installé et tâche présente (lu une fois au chargement de la page : coûte ~100 ms).</summary>
@@ -120,20 +151,8 @@ namespace MyDashboard.MonPcApp
                     try { File.Delete(setup); Directory.Delete(tmp); } catch { }
                     if (!PawnIoInstalled()) return 2;
                 }
-                string sid = WindowsIdentity.GetCurrent().User.Value;
-                string xml = "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\r\n" +
-                    "<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\r\n" +
-                    "  <RegistrationInfo><Description>MyDashboard : lit les capteurs du PC (températures, ventilateurs) pour la page Mon PC, seulement quand elle est ouverte.</Description></RegistrationInfo>\r\n" +
-                    "  <Principals><Principal id=\"Author\"><UserId>" + sid + "</UserId><LogonType>InteractiveToken</LogonType><RunLevel>HighestAvailable</RunLevel></Principal></Principals>\r\n" +
-                    "  <Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>" +
-                    "<ExecutionTimeLimit>PT0S</ExecutionTimeLimit><AllowStartOnDemand>true</AllowStartOnDemand><Enabled>true</Enabled><Priority>7</Priority></Settings>\r\n" +
-                    "  <Actions Context=\"Author\"><Exec><Command>" + System.Security.SecurityElement.Escape(Updater.ExePath) + "</Command><Arguments>" + HelperFlag + "</Arguments></Exec></Actions>\r\n" +
-                    "</Task>\r\n";
-                string xf = Path.Combine(Path.GetTempPath(), "MyDashboard-capteurs-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".xml");
-                File.WriteAllText(xf, xml, Encoding.Unicode);
-                int c2; Run("schtasks.exe", "/create /tn \"" + TaskName + "\" /xml \"" + xf + "\" /f", 15000, out c2);
-                try { File.Delete(xf); } catch { }
-                return c2 == 0 ? 0 : 3;
+                bool ok = CreateTask(TaskName, HelperFlag, "MyDashboard : lit les capteurs du PC (températures, ventilateurs) pour la page Mon PC, seulement quand elle est ouverte.");
+                return ok ? 0 : 3;
             }
             catch (Exception ex) { Program.LogError("Mon PC : activation des capteurs", ex); return 1; }
         }

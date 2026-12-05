@@ -68,6 +68,10 @@ namespace MyDashboard
             tiles = new WrapPanel();
             root.Children.Add(tiles);
 
+            // applis maison à part (pas dans MyDashboard), à télécharger
+            root.Children.Add(Ui.Text("AUTRES APPLIS MAISON", 11.5, FontWeights.SemiBold, "FaintText", new Thickness(2, 14, 0, 12)));
+            root.Children.Add(ExtraApps.PasseMainCard(Shell.Current != null && Shell.Current.Still, ContentWidth));
+
             live.Tick += (s, e) => RefreshStats();
             return new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         }

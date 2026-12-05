@@ -47,7 +47,9 @@ namespace MyDashboard.MonPcApp
             lo = double.IsNaN(MinY) ? (all.Count > 0 ? Math.Floor(all.Min() / Step) * Step : 0) : MinY;
             hi = double.IsNaN(MaxY) ? (all.Count > 0 ? Math.Ceiling(all.Max() / Step) * Step : 100) : Math.Max(MaxY, all.Count > 0 ? Math.Ceiling(all.Max() / Step) * Step : MaxY);
             if (!double.IsNaN(MinY) && all.Count > 0) lo = Math.Min(lo, Math.Floor(all.Min() / Step) * Step);
+            if (all.Count == 0) hi = double.IsNaN(MaxY) ? lo + 4 * Step : Math.Max(MaxY, lo + Step);   // pas de mesures : 4 lignes, pas 100
             if (hi <= lo) hi = lo + Step;
+            while ((hi - lo) / Step > 10) Step *= 2;   // jamais plus de 10 lignes
         }
 
         static Brush B(string key) { return (Brush)Application.Current.FindResource(key); }
@@ -75,7 +77,7 @@ namespace MyDashboard.MonPcApp
             {
                 double y = Math.Round(py(v)) + 0.5;
                 dc.DrawLine(grid, new Point(Left, y), new Point(w - Right, y));
-                var t = Txt(v.ToString("0", Fr) + (Unit == "°C" ? "°" : ""), 10.5, faint);
+                var t = Txt(v.ToString(Step < 1 ? "0.0" : "0", Fr) + (Unit == "°C" ? "°" : ""), 10.5, faint);
                 dc.DrawText(t, new Point(Left - 8 - t.Width, y - t.Height / 2));
             }
             // repères de temps
@@ -132,7 +134,7 @@ namespace MyDashboard.MonPcApp
                     var v = s.Values[k];
                     if (double.IsNaN(v)) continue;
                     dc.DrawEllipse(new SolidColorBrush(s.Color), null, new Point(x, py(v)), 3, 3);
-                    lines.Add(new KeyValuePair<FormattedText, Color>(Txt(s.Name + " : " + v.ToString(Unit == "°C" ? "0" : "0", Fr) + " " + Unit, 11.5, B("Text")), s.Color));
+                    lines.Add(new KeyValuePair<FormattedText, Color>(Txt(s.Name + " : " + v.ToString(Step < 1 ? "0.00" : "0", Fr) + " " + Unit, 11.5, B("Text")), s.Color));
                 }
                 double bw = lines.Max(l => l.Key.Width) + 30, bh = lines.Sum(l => l.Key.Height + 2) + 12;
                 double bx = x + 12 + bw > w - Right ? x - 12 - bw : x + 12, by = Top + 4;

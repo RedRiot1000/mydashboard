@@ -198,9 +198,11 @@ namespace MyDashboard.MonPcApp
             "potplayermini64", "wmplayer", "video.ui", "applicationframehost", "discord", "obs64", "powerpnt", "searchhost", "startmenuexperiencehost", "lockapp", "shellexperiencehost", "textinputhost" };
 
         /// <summary>Vrai si la fenêtre au premier plan couvre tout son écran (jeu plein écran ou sans bordure) et n'est pas un navigateur, un lecteur vidéo…</summary>
-        public static bool FullscreenApp(out string label)
+        public static bool FullscreenApp(out string label) { int pid; return FullscreenApp(out label, out pid); }
+
+        public static bool FullscreenApp(out string label, out int gamePid)
         {
-            label = null;
+            label = null; gamePid = 0;
             var h = GetForegroundWindow();
             if (h == IntPtr.Zero || h == GetShellWindow() || h == GetDesktopWindow()) return false;
             RECT r; if (!GetWindowRect(h, out r)) return false;
@@ -208,6 +210,7 @@ namespace MyDashboard.MonPcApp
             if (!GetMonitorInfo(MonitorFromWindow(h, 2), ref mi)) return false;
             if (r.L > mi.rcMonitor.L || r.T > mi.rcMonitor.T || r.R < mi.rcMonitor.R || r.B < mi.rcMonitor.B) return false;
             uint pid; GetWindowThreadProcessId(h, out pid);
+            gamePid = (int)pid;
             try
             {
                 using (var p = Process.GetProcessById((int)pid))

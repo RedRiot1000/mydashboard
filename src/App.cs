@@ -30,6 +30,12 @@ namespace MyDashboard
             if (args.Contains(MonPcApp.Sensors.HelperFlag)) { Environment.Exit(MonPcApp.Sensors.RunHelper()); return; }
             if (args.Contains(MonPcApp.Sensors.ActivateFlag)) { Environment.Exit(MonPcApp.Sensors.RunActivate()); return; }
             if (args.Contains(MonPcApp.Sensors.DeactivateFlag)) { Environment.Exit(MonPcApp.Sensors.RunDeactivate()); return; }
+            // Trafic réseau : lecteur administrateur (tâche planifiée), autorisation, test
+            if (args.Contains(TraficApp.Traffic.HelperFlag)) { Environment.Exit(TraficApp.Traffic.RunHelper()); return; }
+            if (args.Contains(TraficApp.Traffic.ActivateFlag)) { Environment.Exit(TraficApp.Traffic.RunActivate()); return; }
+            if (args.Contains(TraficApp.Traffic.DeactivateFlag)) { Environment.Exit(TraficApp.Traffic.RunDeactivate()); return; }
+            int trt = Array.IndexOf(args, "--trafic-test");
+            if (trt >= 0 && trt + 1 < args.Length) { TraficApp.Traffic.SelfTest(args[trt + 1]); return; }
             int sut = Array.IndexOf(args, "--suivi-test");
             if (sut >= 0 && sut + 1 < args.Length) { MonPcApp.TempRecorder.SelfTest(args[sut + 1]); return; }
             int sur = Array.IndexOf(args, "--suivi-record");

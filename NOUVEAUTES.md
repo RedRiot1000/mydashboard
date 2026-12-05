@@ -3,6 +3,12 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.2.2 — 5 décembre 2026
+- Nouvelle page « Trafic réseau » : qui utilise ta connexion, en direct. Débit reçu et envoyé de chaque programme, total depuis le début, serveur principal contacté, courbe des 2 dernières minutes.
+- Tu choisis quand elle tourne : un interrupteur pour l'allumer ou l'éteindre, et une pause automatique pendant les jeux plein écran (allumée par défaut, par prudence avec les anti-triche). MyDashboard lit seulement les compteurs de Windows, comme le Gestionnaire des tâches : aucun pilote, rien n'est bloqué.
+- « Pendant tes parties » : si tu enlèves la pause, MyDashboard note ce que les autres programmes ont téléchargé ou envoyé pendant que tu jouais (mises à jour Steam, OneDrive…).
+- Accueil : nouvelle rubrique « Autres applis maison » avec PasseMain. Un bouton le télécharge, l'installe (avec un raccourci sur le bureau) et le lance ; ensuite le même bouton l'ouvre.
+
 ## 0.2.1 — 5 décembre 2026
 - Mon PC : nouvel onglet « Suivi en jeu ». Il enregistre les températures (processeur, carte graphique, boîtier, RAM, SSD), les ventilateurs et la consommation pendant que tu joues, une mesure toutes les 2 secondes, même MyDashboard rangé.
 - Courbes à survoler pour chaque partie, chiffres clés et conseils : processeur trop chaud, ventilateur qui ne force pas, ventirad dépassé, boîtier mal aéré, pâte thermique de la carte graphique…

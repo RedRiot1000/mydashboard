@@ -17,7 +17,8 @@ Les outils
   Ne supprime rien. Plus complet en mode administrateur (bouton dans la page).
 - PC à Jour : vérifie Windows, pilotes, BIOS, réglages de perf, disques et applis, choisit ce qui se lance avec Windows désinstalle proprement (restes compris) et teste la connexion.
   Rien n'est installé sans ton clic ; l'installation demande l'accord administrateur.
-- Mon PC : la fiche complète du PC (comme Speccy) avec les mesures en direct et des conseils.
+- Mon PC : la fiche complète du PC (comme Speccy) avec les mesures en direct, des conseils et le suivi des températures en jeu.
+- Trafic réseau : quels programmes utilisent ta connexion, en direct (à allumer quand tu veux).
 - Garage : bibliothèque de mods GTA V, presets, partie temporaire, jeu propre pour le online, et copie tes parties du mode histoire.
   Ne pas ouvrir l'ancien Garage.exe en même temps.
 - Régie : volume par appli, vocal Discord et streams rangés. Bouton « Mettre sur l'écran 2 »
