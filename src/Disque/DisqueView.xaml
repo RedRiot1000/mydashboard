@@ -1,4 +1,4 @@
-<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+﻿<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
       Background="Transparent" TextElement.FontFamily="{StaticResource Ui}" TextOptions.TextFormattingMode="Display">
     <Grid.Resources>
@@ -116,6 +116,12 @@
                             <TextBlock Text="Nettoyer"/>
                         </StackPanel>
                     </RadioButton>
+                    <RadioButton x:Name="ModeDupes" Style="{StaticResource Seg}" GroupName="mode">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE8C8;" FontFamily="{StaticResource Glyph}" FontSize="12" Margin="0,1,7,0"/>
+                            <TextBlock Text="Doublons"/>
+                        </StackPanel>
+                    </RadioButton>
                 </StackPanel>
             </StackPanel>
             <StackPanel x:Name="AnaButtons" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
@@ -137,6 +143,7 @@
         <!-- ===================== Disques ===================== -->
         <!-- ===================== Nettoyeur (construit en code, à la place des lignes d'analyse) ===================== -->
         <Border x:Name="CleanHost" Grid.Row="1" Grid.RowSpan="4" Visibility="Collapsed"/>
+        <Border x:Name="DupesHost" Grid.Row="1" Grid.RowSpan="4" Visibility="Collapsed"/>
 
         <DockPanel x:Name="AnaDrives" Grid.Row="1" Margin="0,0,0,12">
             <Button x:Name="BtnFolder" DockPanel.Dock="Right" Style="{StaticResource Ghost}" VerticalAlignment="Top" Padding="14,9"

@@ -28,11 +28,11 @@
                         <TextBlock Text="&#xE7B8;" FontFamily="{StaticResource Glyph}" FontSize="20" Foreground="White"
                                    HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
-                    <StackPanel Margin="13,0,0,0" VerticalAlignment="Center" Width="290">
+                    <StackPanel Margin="13,0,0,0" VerticalAlignment="Center" Width="250">
                         <TextBlock Text="Colis" FontSize="22" FontWeight="Bold" Foreground="{StaticResource Text}"/>
-                        <TextBlock x:Name="SubTitle" Text="Compresse et partage en un glisser-déposer" FontSize="12" Foreground="{StaticResource FaintText}" Margin="0,-2,0,0"/>
+                        <TextBlock x:Name="SubTitle" Text="Compresse et partage en un glisser-déposer" TextTrimming="CharacterEllipsis" FontSize="12" Foreground="{StaticResource FaintText}" Margin="0,-2,0,0"/>
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="26,0,0,0">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
                         <RadioButton x:Name="ModeSend" Style="{StaticResource Seg}" GroupName="cmode" IsChecked="True">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="&#xE724;" FontFamily="{StaticResource Glyph}" FontSize="12" Margin="0,1,7,0"/>
@@ -45,13 +45,19 @@
                                 <TextBlock Text="Vidéo"/>
                             </StackPanel>
                         </RadioButton>
+                        <RadioButton x:Name="ModeCapture" Style="{StaticResource Seg}" GroupName="cmode">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE722;" FontFamily="{StaticResource Glyph}" FontSize="12" Margin="0,1,7,0"/>
+                                <TextBlock Text="Capture"/>
+                            </StackPanel>
+                        </RadioButton>
                     </StackPanel>
                 </StackPanel>
                 <Button x:Name="BtnSendTo" Style="{StaticResource Link}" HorizontalAlignment="Right" VerticalAlignment="Center"
                         ToolTip="Ajoute Colis au menu clic droit › Envoyer vers de l'explorateur">
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock x:Name="SendToGlyph" Text="&#xE8A7;" FontFamily="{StaticResource Glyph}" FontSize="12" Margin="0,1,7,0"/>
-                        <TextBlock x:Name="SendToText" Text="Ajouter au clic droit"/>
+                        <TextBlock x:Name="SendToGlyph" Text="&#xE8A7;" FontFamily="{StaticResource Glyph}" FontSize="14" Margin="0,1,0,0"/>
+                        <TextBlock x:Name="SendToText" Text="Ajouter au clic droit" Visibility="Collapsed"/>
                     </StackPanel>
                 </Button>
             </DockPanel>
@@ -59,6 +65,7 @@
             <!-- Zone de dépôt -->
             <!-- Mode vidéo (construit en code) -->
             <Border x:Name="VideoHost" Grid.Row="1" Grid.RowSpan="3" Visibility="Collapsed"/>
+            <Border x:Name="CaptureHost" Grid.Row="1" Grid.RowSpan="3" Visibility="Collapsed"/>
 
             <Grid x:Name="SendDrop" Grid.Row="1">
                 <Border x:Name="DropZone" CornerRadius="18" Background="#08FFFFFF" AllowDrop="True">

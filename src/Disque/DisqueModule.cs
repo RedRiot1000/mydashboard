@@ -24,17 +24,18 @@ namespace MyDashboard.DisqueApp
         public override string Blurb { get { return "Trouve ce qui remplit tes disques et nettoie ce qui ne sert à rien, sans risque."; } }
         public override string Glyph { get { return "\uEDA2"; } }
         public override Color[] Colors { get { return new[] { Modules.C("#F59E0B"), Modules.C("#F97316"), Modules.C("#EF4444") }; } }
-        public override bool Busy { get { return page != null && (page.Scanning || page.Cleaning); } }
+        public override bool Busy { get { return page != null && (page.Scanning || page.Cleaning || page.Deduping); } }
         public override HomeStatus GetHomeStatus()
         {
             if (page != null && page.Scanning) return new HomeStatus("Analyse en cours…", HomeStatus.Tone.Live);
             if (page != null && page.Cleaning) return new HomeStatus("Nettoyage en cours…", HomeStatus.Tone.Live);
+            if (page != null && page.Deduping) return new HomeStatus("Recherche de doublons…", HomeStatus.Tone.Live);
             var d = new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory));
             if (!d.IsReady) return null;
             double free = (double)d.AvailableFreeSpace / d.TotalSize;
             return new HomeStatus(d.Name.TrimEnd('\\') + " " + Fmt.Size(d.AvailableFreeSpace) + " libres", free < 0.1 ? HomeStatus.Tone.Warn : HomeStatus.Tone.Good);
         }
-        public override string BusyText { get { return page != null && page.Cleaning ? "Un nettoyage est en cours." : "Une analyse de disque est en cours."; } }
+        public override string BusyText { get { return page != null && page.Cleaning ? "Un nettoyage est en cours." : page != null && page.Deduping ? "Une recherche de doublons est en cours." : "Une analyse de disque est en cours."; } }
         public override void OnShown() { if (page != null) page.Shown(); }
         public override void Cancel() { if (page != null) page.Stop(); }
         public override void SelectTab(int i) { if (page != null) page.SelectTab(i); }
@@ -107,6 +108,10 @@ namespace MyDashboard.DisqueApp
         public FrameworkElement Root { get { return root; } }
         public bool Scanning { get { return scanning; } }
         public bool Cleaning { get { return clean != null && clean.Busy; } }
+        public bool Deduping { get { return dupes != null && dupes.Busy; } }
+        DupesView dupes;
+        int mode;
+        static readonly string[] ModeRadios = { "ModeAnalyse", "ModeClean", "ModeDupes" };
 
         /// <summary>Relancé en administrateur depuis le Nettoyeur : on y revient directement.</summary>
         public const string CleanFlag = "--nettoyer";
@@ -114,22 +119,34 @@ namespace MyDashboard.DisqueApp
         bool cleanMode;
 
         /// <summary>Analyser (false) ou Nettoyer (true).</summary>
-        public void SetMode(bool toClean)
+        public void SetMode(bool toClean) { SetMode(toClean ? 1 : 0); }
+
+        /// <summary>0 = Analyser, 1 = Nettoyer, 2 = Doublons.</summary>
+        public void SetMode(int m)
         {
-            cleanMode = toClean;
-            if (toClean && clean == null)
+            mode = m;
+            cleanMode = m == 1;
+            if (m == 1 && clean == null)
             {
                 clean = new CleanView(demo, isAdmin, () => RelaunchAsAdmin(true));
                 F<Border>("CleanHost").Child = clean;
             }
-            var ana = toClean ? Visibility.Collapsed : Visibility.Visible;
+            if (m == 2 && dupes == null)
+            {
+                dupes = new DupesView(demo);
+                F<Border>("DupesHost").Child = dupes;
+            }
+            var ana = m == 0 ? Visibility.Visible : Visibility.Collapsed;
             foreach (var n in new[] { "AnaDrives", "AdminBar", "AnaSummary", "AnaTabs", "AnaButtons" }) F<FrameworkElement>(n).Visibility = ana;
-            F<Border>("CleanHost").Visibility = toClean ? Visibility.Visible : Visibility.Collapsed;
-            F<TextBlock>("SubTitle").Text = toClean ? "Vide les caches et les fichiers temporaires inutiles, sans toucher à tes fichiers."
-                                                    : "Où est passé ton espace ? L'analyse ne supprime rien, elle explique.";
-            var rb = F<RadioButton>(toClean ? "ModeClean" : "ModeAnalyse");
+            if (m == 0) ShowAdminState();
+            F<Border>("CleanHost").Visibility = m == 1 ? Visibility.Visible : Visibility.Collapsed;
+            F<Border>("DupesHost").Visibility = m == 2 ? Visibility.Visible : Visibility.Collapsed;
+            F<TextBlock>("SubTitle").Text = m == 1 ? "Vide les caches et les fichiers temporaires inutiles, sans toucher à tes fichiers."
+                                          : m == 2 ? "Retrouve les fichiers en double et garde un seul exemplaire."
+                                          : "Où est passé ton espace ? L'analyse ne supprime rien, elle explique.";
+            var rb = F<RadioButton>(ModeRadios[m]);
             if (rb.IsChecked != true) rb.IsChecked = true;
-            if (toClean) clean.Shown();
+            if (m == 1) clean.Shown();
         }
 
         public void Shown() { if (cleanMode && clean != null) clean.Shown(); }
@@ -171,8 +188,7 @@ namespace MyDashboard.DisqueApp
             BuildHelp();
             Wire();
             ShowTab();
-            F<RadioButton>("ModeAnalyse").Checked += (s, e) => { if (cleanMode) SetMode(false); };
-            F<RadioButton>("ModeClean").Checked += (s, e) => { if (!cleanMode) SetMode(true); };
+            for (int i = 0; i < ModeRadios.Length; i++) { int m = i; F<RadioButton>(ModeRadios[i]).Checked += (s, e) => { if (mode != m) SetMode(m); }; }
             if (!demo && Environment.GetCommandLineArgs().Contains(CleanFlag)) SetMode(true);
 
             var bar = F<Grid>("Bar");
@@ -365,6 +381,7 @@ namespace MyDashboard.DisqueApp
         {
             if (scanner != null) scanner.Cancel = true;
             if (clean != null) clean.Cancel();
+            if (dupes != null) dupes.Cancel();
         }
 
         void SetScanButton(bool running)
@@ -542,6 +559,7 @@ namespace MyDashboard.DisqueApp
         public void SelectTab(int i)
         {
             if (i == 10) { SetMode(true); return; }   // rendus de vérification : le Nettoyeur
+            if (i >= 20) { SetMode(2); if (i > 20) dupes.DemoState(i - 20); return; }   // les doublons (21 = en cours, 22 = vide)
             string[] tabs = { "TabCulprits", "TabDirs", "TabFiles", "TabTypes", "TabHelp" };
             if (i >= 0 && i < tabs.Length) F<RadioButton>(tabs[i]).IsChecked = true;
             ShowTab();

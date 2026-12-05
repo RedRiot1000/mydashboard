@@ -57,7 +57,32 @@ namespace MyDashboard.ColisApp
             page = new ColisPage(Shell.Current.Still);
             return page.Root;
         }
-        public override void OnShown() { page.RefreshHistory(); }
+        public override void OnShown() { page.RefreshHistory(); page.PageShown(); }
+        public override void OnDisabled() { Capture.RemoveHotkey(); }
+        public override void OnEnabled() { Capture.ApplyHotkey(); }
+
+        static ColisModule Instance { get { return Shell.Current == null ? null : Shell.Current.AllModules.OfType<ColisModule>().FirstOrDefault(); } }
+
+        /// <summary>Ajoute un envoi à l'historique (même si la page n'a jamais été ouverte).</summary>
+        public static void AddSent(Sent entry)
+        {
+            var m = Instance;
+            if (m != null && m.page != null) { m.page.AddSent(entry); return; }
+            var h = Store.LoadHistory();
+            h.Insert(0, entry);
+            Store.Save(h);
+        }
+
+        /// <summary>Ouvre MyDashboard sur Colis, mode Capture (clic sur la vignette).</summary>
+        public static void OpenCapture()
+        {
+            var m = Instance;
+            if (m == null) return;
+            Shell.Current.BringToFront();
+            Shell.Current.Navigate("colis");
+            var v = m.View;
+            m.page.SetMode(2);
+        }
     }
 
     public class ColisPage
@@ -66,44 +91,78 @@ namespace MyDashboard.ColisApp
         public FrameworkElement Root { get { return root; } }
         public bool Working { get { return working; } }
 
-        // ---------- mode « Vidéo pour Discord » ----------
+        // ---------- modes : 0 = envoyer, 1 = vidéo pour Discord, 2 = capture d'écran ----------
         VideoView video;
-        bool videoMode;
+        CaptureView capture;
+        int mode;
+        bool videoMode { get { return mode == 1; } }
         public bool VideoBusy { get { return video != null && video.Busy; } }
         public void CancelVideo() { if (video != null) video.Cancel(); }
+        static readonly string[] ModeRadios = { "ModeSend", "ModeVideo", "ModeCapture" };
+        static readonly string[] ModeSubtitles = { "Compresse et partage en un glisser-déposer", "Réduis une vidéo pour Discord", "Zone, fenêtre ou écran entier" };
 
-        public void SetVideoMode(bool on)
+        public void SetVideoMode(bool on) { SetMode(on ? 1 : 0); }
+
+        public void SetMode(int m)
         {
-            if (on && working) { Toast("Attends la fin du colis en cours", ""); F<RadioButton>("ModeSend").IsChecked = true; return; }
-            if (!on && VideoBusy) { Toast("Attends la fin de la compression", ""); F<RadioButton>("ModeVideo").IsChecked = true; return; }
-            videoMode = on;
-            if (on && video == null)
+            if (m == mode && (m != 0 || F<FrameworkElement>("SendDrop").Visibility == Visibility.Visible)) { Check(m); return; }
+            if (m != 0 && working) { Toast("Attends la fin du colis en cours", "\uE7BA"); Check(mode); return; }
+            if (mode == 1 && VideoBusy) { Toast("Attends la fin de la compression", "\uE7BA"); Check(mode); return; }
+            mode = m;
+            if (m == 1 && video == null)
             {
-                video = new VideoView(demo, path => { SetVideoMode(false); AddPaths(new[] { path }); });
+                video = new VideoView(demo, path => { SetMode(0); AddPaths(new[] { path }); });
                 F<Border>("VideoHost").Child = video;
             }
-            var send = on ? Visibility.Collapsed : Visibility.Visible;
+            if (m == 2 && capture == null)
+            {
+                capture = new CaptureView(demo, path => { SetMode(0); AddPaths(new[] { path }); });
+                F<Border>("CaptureHost").Child = capture;
+            }
+            var send = m == 0 ? Visibility.Visible : Visibility.Collapsed;
             foreach (var n in new[] { "SendDrop", "SendOptions", "SendActions" }) F<FrameworkElement>(n).Visibility = send;
-            F<Border>("VideoHost").Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+            F<Border>("VideoHost").Visibility = m == 1 ? Visibility.Visible : Visibility.Collapsed;
+            F<Border>("CaptureHost").Visibility = m == 2 ? Visibility.Visible : Visibility.Collapsed;
             F<Button>("BtnSendTo").Visibility = send;
-            F<TextBlock>("SubTitle").Text = on ? "Réduis une vidéo pour qu'elle passe sur Discord" : "Compresse et partage en un glisser-déposer";
-            var rb = F<RadioButton>(on ? "ModeVideo" : "ModeSend");
+            F<TextBlock>("SubTitle").Text = ModeSubtitles[m];
+            Check(m);
+            if (m == 1) video.Shown();
+            if (m == 2) capture.Shown();
+        }
+
+        void Check(int m)
+        {
+            var rb = F<RadioButton>(ModeRadios[m]);
             if (rb.IsChecked != true) rb.IsChecked = true;
-            if (on) video.Shown();
+        }
+
+        public void PageShown()
+        {
+            if (mode == 1 && video != null) video.Shown();
+            if (mode == 2 && capture != null) capture.Shown();
         }
 
         /// <summary>Fichiers reçus : en mode vidéo, une vidéo est chargée ; sinon ils vont dans le colis.</summary>
         public void Receive(IList<string> paths)
         {
             if (videoMode && video != null && video.TryLoad(paths)) return;
-            if (videoMode && !VideoBusy) SetVideoMode(false);
+            if (mode != 0 && !VideoBusy) SetMode(0);
             AddPaths(paths);
+        }
+
+        public void AddSent(Sent entry)
+        {
+            hist.Insert(0, entry);
+            if (hist.Count > 300) hist.RemoveRange(300, hist.Count - 300);
+            if (!demo) Store.Save(hist);
+            RefreshHistory();
         }
 
         public void DemoTab(int i)
         {
+            if (i >= 20) { SetMode(2); if (i > 20) capture.DemoState(i - 20); return; }
             if (i < 10) return;
-            SetVideoMode(true);
+            SetMode(1);
             if (i > 10) video.DemoState(i - 10);
         }
         Dispatcher Dispatcher { get { return root.Dispatcher; } }
@@ -140,6 +199,7 @@ namespace MyDashboard.ColisApp
             hist = Store.LoadHistory();
 
             Wire();
+            for (int i = 0; i < ModeRadios.Length; i++) { int m = i; F<RadioButton>(ModeRadios[i]).Checked += (s, e) => SetMode(m); }
             ApplySettings();
             loading = false;
             RefreshItems();
@@ -323,6 +383,7 @@ namespace MyDashboard.ColisApp
             e.Handled = true;
             if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
             var dropped = (string[])e.Data.GetData(DataFormats.FileDrop);
+            if (mode == 2) { if (working) return; SetMode(0); AddPaths(dropped); return; }
             if (videoMode) { if (video != null && !video.Busy && !video.TryLoad(dropped)) Toast("Glisse un fichier vidéo (mp4, mkv, mov…)", ""); return; }
             if (working) return;
             AddPaths(dropped);

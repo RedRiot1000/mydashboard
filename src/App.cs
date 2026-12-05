@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Pipes;
@@ -35,6 +35,14 @@ namespace MyDashboard
             // mesure du Nettoyeur sans fenêtre (lecture seule, rien n'est supprimé)
             int nt = Array.IndexOf(args, "--nettoyeur-test");
             if (nt >= 0 && nt + 1 < args.Length) { DisqueApp.Cleaner.SelfTest(args[nt + 1]); return; }
+            int ct = Array.IndexOf(args, "--capture-test");
+            if (ct >= 0 && ct + 1 < args.Length) { ColisApp.Capture.SelfTest(args[ct + 1]); return; }
+            int co = Array.IndexOf(args, "--capture-overlay-render");
+            if (co >= 0 && co + 2 < args.Length) { ColisApp.CaptureOverlay.RenderDemo(args[co + 1], args[co + 2] == "fenetre"); return; }
+            int dt = Array.IndexOf(args, "--doublons-test");
+            if (dt >= 0 && dt + 2 < args.Length) { DisqueApp.Dupes.SelfTest(args[dt + 1], args[dt + 2]); return; }
+            int dm = Array.IndexOf(args, "--doublons-mesure");
+            if (dm >= 0 && dm + 2 < args.Length) { DisqueApp.Dupes.Measure(args[dm + 1], args.Skip(dm + 2).ToList(), 1L << 20); return; }
             int vt = Array.IndexOf(args, "--video-test");
             if (vt >= 0 && vt + 3 < args.Length) { ColisApp.Video.SelfTest(args, vt); return; }
             int nb = Array.IndexOf(args, "--nettoyeur-bac");
@@ -111,6 +119,7 @@ namespace MyDashboard
             {
                 RegieApp.RegieModule.AtStartup(shell, regieFlag);
                 RustDiagApp.RustDiagModule.AtStartup(shell);
+                ColisApp.Capture.AtStartup(shell);
                 if (argList.Count > 0) shell.HandleArgs(argList);
                 shell.StartUpdateCheck();
             };
