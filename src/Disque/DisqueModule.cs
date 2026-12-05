@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -15,33 +15,36 @@ using System.Windows.Threading;
 
 namespace MyDashboard.DisqueApp
 {
-    /// <summary>Le module Analyse Disque dans MyDashboard (enveloppe la page).</summary>
+    /// <summary>Le module Espace disque (ex-Analyse Disque) : analyse + nettoyeur.</summary>
     public class DisqueModule : Module
     {
         DisquePage page;
         public override string Id { get { return "disque"; } }
-        public override string Title { get { return "Analyse Disque"; } }
-        public override string Blurb { get { return "Trouve ce qui remplit tes disques et ce que tu peux libérer sans risque."; } }
+        public override string Title { get { return "Espace disque"; } }
+        public override string Blurb { get { return "Trouve ce qui remplit tes disques et nettoie ce qui ne sert à rien, sans risque."; } }
         public override string Glyph { get { return "\uEDA2"; } }
         public override Color[] Colors { get { return new[] { Modules.C("#F59E0B"), Modules.C("#F97316"), Modules.C("#EF4444") }; } }
-        public override bool Busy { get { return page != null && page.Scanning; } }
+        public override bool Busy { get { return page != null && (page.Scanning || page.Cleaning); } }
         public override HomeStatus GetHomeStatus()
         {
             if (page != null && page.Scanning) return new HomeStatus("Analyse en cours…", HomeStatus.Tone.Live);
+            if (page != null && page.Cleaning) return new HomeStatus("Nettoyage en cours…", HomeStatus.Tone.Live);
             var d = new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory));
             if (!d.IsReady) return null;
             double free = (double)d.AvailableFreeSpace / d.TotalSize;
             return new HomeStatus(d.Name.TrimEnd('\\') + " " + Fmt.Size(d.AvailableFreeSpace) + " libres", free < 0.1 ? HomeStatus.Tone.Warn : HomeStatus.Tone.Good);
         }
-        public override string BusyText { get { return "Une analyse de disque est en cours."; } }
+        public override string BusyText { get { return page != null && page.Cleaning ? "Un nettoyage est en cours." : "Une analyse de disque est en cours."; } }
+        public override void OnShown() { if (page != null) page.Shown(); }
         public override void Cancel() { if (page != null) page.Stop(); }
         public override void SelectTab(int i) { if (page != null) page.SelectTab(i); }
         public override bool AcceptsFiles { get { return true; } }
         public override void ReceiveFiles(IList<string> paths)
         {
             var dir = paths.FirstOrDefault(p => Directory.Exists(p));
-            if (dir == null) { Shell.Current.Toast("Analyse Disque attend un dossier ou un disque", "\uEDA2"); return; }
+            if (dir == null) { Shell.Current.Toast("Espace disque attend un dossier ou un disque", "\uEDA2"); return; }
             var v = View; // construit la page si besoin
+            page.SetMode(false);
             page.ScanFolder(dir);
         }
         protected override FrameworkElement Build()
@@ -103,6 +106,33 @@ namespace MyDashboard.DisqueApp
     {
         public FrameworkElement Root { get { return root; } }
         public bool Scanning { get { return scanning; } }
+        public bool Cleaning { get { return clean != null && clean.Busy; } }
+
+        /// <summary>Relancé en administrateur depuis le Nettoyeur : on y revient directement.</summary>
+        public const string CleanFlag = "--nettoyer";
+        CleanView clean;
+        bool cleanMode;
+
+        /// <summary>Analyser (false) ou Nettoyer (true).</summary>
+        public void SetMode(bool toClean)
+        {
+            cleanMode = toClean;
+            if (toClean && clean == null)
+            {
+                clean = new CleanView(demo, isAdmin, () => RelaunchAsAdmin(true));
+                F<Border>("CleanHost").Child = clean;
+            }
+            var ana = toClean ? Visibility.Collapsed : Visibility.Visible;
+            foreach (var n in new[] { "AnaDrives", "AdminBar", "AnaSummary", "AnaTabs", "AnaButtons" }) F<FrameworkElement>(n).Visibility = ana;
+            F<Border>("CleanHost").Visibility = toClean ? Visibility.Visible : Visibility.Collapsed;
+            F<TextBlock>("SubTitle").Text = toClean ? "Vide les caches et les fichiers temporaires inutiles, sans toucher à tes fichiers."
+                                                    : "Où est passé ton espace ? L'analyse ne supprime rien, elle explique.";
+            var rb = F<RadioButton>(toClean ? "ModeClean" : "ModeAnalyse");
+            if (rb.IsChecked != true) rb.IsChecked = true;
+            if (toClean) clean.Shown();
+        }
+
+        public void Shown() { if (cleanMode && clean != null) clean.Shown(); }
 
         static readonly Color CScanned = Modules.C("#3B82F6");
         static readonly Color CShadow = Modules.C("#F59E0B");
@@ -141,6 +171,9 @@ namespace MyDashboard.DisqueApp
             BuildHelp();
             Wire();
             ShowTab();
+            F<RadioButton>("ModeAnalyse").Checked += (s, e) => { if (cleanMode) SetMode(false); };
+            F<RadioButton>("ModeClean").Checked += (s, e) => { if (!cleanMode) SetMode(true); };
+            if (!demo && Environment.GetCommandLineArgs().Contains(CleanFlag)) SetMode(true);
 
             var bar = F<Grid>("Bar");
             bar.SizeChanged += (s, e) => { bar.Clip = new RectangleGeometry(new Rect(0, 0, bar.ActualWidth, bar.ActualHeight), 7, 7); };
@@ -331,6 +364,7 @@ namespace MyDashboard.DisqueApp
         public void Stop()
         {
             if (scanner != null) scanner.Cancel = true;
+            if (clean != null) clean.Cancel();
         }
 
         void SetScanButton(bool running)
@@ -507,6 +541,7 @@ namespace MyDashboard.DisqueApp
         /// <summary>Pour les rendus de vérification : choisit l'onglet affiché.</summary>
         public void SelectTab(int i)
         {
+            if (i == 10) { SetMode(true); return; }   // rendus de vérification : le Nettoyeur
             string[] tabs = { "TabCulprits", "TabDirs", "TabFiles", "TabTypes", "TabHelp" };
             if (i >= 0 && i < tabs.Length) F<RadioButton>(tabs[i]).IsChecked = true;
             ShowTab();
@@ -834,7 +869,9 @@ namespace MyDashboard.DisqueApp
             catch (Exception ex) { Shell.Current.Toast("Impossible de lancer « " + exe + " » : " + ex.Message, "\uE783"); }
         }
 
-        void RelaunchAsAdmin()
+        void RelaunchAsAdmin() { RelaunchAsAdmin(false); }
+
+        void RelaunchAsAdmin(bool toClean)
         {
             var shell = Shell.Current;
             var busy = shell.AllModules.Where(m => m.Built && m.Busy && m.Id != "disque").ToList();
@@ -846,7 +883,7 @@ namespace MyDashboard.DisqueApp
             }
             try
             {
-                Process.Start(new ProcessStartInfo(Updater.ExePath) { UseShellExecute = true, Verb = "runas", Arguments = "--elevated --open disque" });
+                Process.Start(new ProcessStartInfo(Updater.ExePath) { UseShellExecute = true, Verb = "runas", Arguments = "--elevated --open disque" + (toClean ? " " + CleanFlag : "") });
             }
             catch (System.ComponentModel.Win32Exception)
             {

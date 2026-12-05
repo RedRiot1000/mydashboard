@@ -36,7 +36,7 @@ namespace MyDashboard.ColisApp
         public override string Blurb { get { return "Compresse tes fichiers et envoie-les en ligne : le lien est copié tout seul."; } }
         public override string Glyph { get { return ""; } }
         public override Color[] Colors { get { return new[] { Modules.C("#10B981"), Modules.C("#06B6D4"), Modules.C("#3B82F6") }; } }
-        public override bool Busy { get { return page != null && page.Working; } }
+        public override bool Busy { get { return page != null && (page.Working || page.VideoBusy); } }
         public override HomeStatus GetHomeStatus()
         {
             if (page != null && page.Working) return new HomeStatus("Envoi en cours…", HomeStatus.Tone.Live);
@@ -45,10 +45,12 @@ namespace MyDashboard.ColisApp
             if (alive > 0) return new HomeStatus(alive + " lien" + (alive > 1 ? "s" : "") + " en ligne", HomeStatus.Tone.Good);
             return new HomeStatus(hist.Count == 0 ? "Aucun envoi pour l'instant" : "Aucun lien actif", HomeStatus.Tone.Neutral);
         }
-        public override string BusyText { get { return "Un colis est en cours de compression ou d'envoi."; } }
-        public override void Cancel() { if (page != null) page.CancelWork(); }
+        public override string BusyText { get { return page != null && page.VideoBusy ? "Une vidéo est en cours de compression." : "Un colis est en cours de compression ou d'envoi."; } }
+        public override void Cancel() { if (page != null) { page.CancelWork(); page.CancelVideo(); } }
         public override bool AcceptsFiles { get { return true; } }
-        public override void ReceiveFiles(IList<string> paths) { var v = View; page.AddPaths(paths); }
+        public override void ReceiveFiles(IList<string> paths) { var v = View; page.Receive(paths); }
+        /// <summary>Rendus de vérification : 10 = mode vidéo, 11 = en cours, 12 = terminé, 13 = ffmpeg à télécharger.</summary>
+        public override void SelectTab(int i) { var v = View; page.DemoTab(i); }
         protected override FrameworkElement Build()
         {
             if (!Shell.Current.Still) ColisInfo.MigrateFromStandalone();
@@ -63,6 +65,47 @@ namespace MyDashboard.ColisApp
         readonly FrameworkElement root;
         public FrameworkElement Root { get { return root; } }
         public bool Working { get { return working; } }
+
+        // ---------- mode « Vidéo pour Discord » ----------
+        VideoView video;
+        bool videoMode;
+        public bool VideoBusy { get { return video != null && video.Busy; } }
+        public void CancelVideo() { if (video != null) video.Cancel(); }
+
+        public void SetVideoMode(bool on)
+        {
+            if (on && working) { Toast("Attends la fin du colis en cours", ""); F<RadioButton>("ModeSend").IsChecked = true; return; }
+            if (!on && VideoBusy) { Toast("Attends la fin de la compression", ""); F<RadioButton>("ModeVideo").IsChecked = true; return; }
+            videoMode = on;
+            if (on && video == null)
+            {
+                video = new VideoView(demo, path => { SetVideoMode(false); AddPaths(new[] { path }); });
+                F<Border>("VideoHost").Child = video;
+            }
+            var send = on ? Visibility.Collapsed : Visibility.Visible;
+            foreach (var n in new[] { "SendDrop", "SendOptions", "SendActions" }) F<FrameworkElement>(n).Visibility = send;
+            F<Border>("VideoHost").Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+            F<Button>("BtnSendTo").Visibility = send;
+            F<TextBlock>("SubTitle").Text = on ? "Réduis une vidéo pour qu'elle passe sur Discord" : "Compresse et partage en un glisser-déposer";
+            var rb = F<RadioButton>(on ? "ModeVideo" : "ModeSend");
+            if (rb.IsChecked != true) rb.IsChecked = true;
+            if (on) video.Shown();
+        }
+
+        /// <summary>Fichiers reçus : en mode vidéo, une vidéo est chargée ; sinon ils vont dans le colis.</summary>
+        public void Receive(IList<string> paths)
+        {
+            if (videoMode && video != null && video.TryLoad(paths)) return;
+            if (videoMode && !VideoBusy) SetVideoMode(false);
+            AddPaths(paths);
+        }
+
+        public void DemoTab(int i)
+        {
+            if (i < 10) return;
+            SetVideoMode(true);
+            if (i > 10) video.DemoState(i - 10);
+        }
         Dispatcher Dispatcher { get { return root.Dispatcher; } }
         TaskbarItemInfo TaskbarItemInfo { get { return Shell.Current.TaskbarItemInfo ?? (Shell.Current.TaskbarItemInfo = new TaskbarItemInfo()); } }
         object FindResource(object key) { return root.FindResource(key); }
@@ -278,8 +321,11 @@ namespace MyDashboard.ColisApp
         {
             F<Border>("DropOverlay").Visibility = Visibility.Collapsed;
             e.Handled = true;
-            if (working || !e.Data.GetDataPresent(DataFormats.FileDrop)) return;
-            AddPaths((string[])e.Data.GetData(DataFormats.FileDrop));
+            if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
+            var dropped = (string[])e.Data.GetData(DataFormats.FileDrop);
+            if (videoMode) { if (video != null && !video.Busy && !video.TryLoad(dropped)) Toast("Glisse un fichier vidéo (mp4, mkv, mov…)", ""); return; }
+            if (working) return;
+            AddPaths(dropped);
         }
 
         void BrowseFiles()
@@ -959,7 +1005,9 @@ namespace MyDashboard.ColisApp
         void RefreshSendTo()
         {
             bool has = OursInSendTo();
-            F<TextBlock>("SendToText").Text = has ? "Dans le clic droit › Envoyer vers  ·  retirer" : "Ajouter au clic droit › Envoyer vers";
+            F<TextBlock>("SendToText").Text = has ? "Clic droit · retirer" : "Clic droit";
+            F<Button>("BtnSendTo").ToolTip = has ? "Colis est dans le menu clic droit › Envoyer vers de l'explorateur. Clique pour l'en retirer."
+                                                 : "Ajoute Colis au menu clic droit › Envoyer vers de l'explorateur.";
             F<TextBlock>("SendToGlyph").Text = has ? "" : "";
         }
 

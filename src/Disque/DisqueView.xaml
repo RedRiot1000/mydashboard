@@ -100,11 +100,25 @@
                                HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
                 <StackPanel Margin="13,0,0,0" VerticalAlignment="Center">
-                    <TextBlock Text="Analyse Disque" FontSize="22" FontWeight="Bold" Foreground="{StaticResource Text}"/>
-                    <TextBlock Text="Où est passé mon espace ? Cet outil ne supprime rien, il explique." FontSize="12" Foreground="{StaticResource FaintText}" Margin="0,-2,0,0"/>
+                    <TextBlock Text="Espace disque" FontSize="22" FontWeight="Bold" Foreground="{StaticResource Text}"/>
+                    <TextBlock x:Name="SubTitle" Text="Où est passé ton espace ? L'analyse ne supprime rien, elle explique." FontSize="12" Foreground="{StaticResource FaintText}" Margin="0,-2,0,0"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="26,0,0,0">
+                    <RadioButton x:Name="ModeAnalyse" Style="{StaticResource Seg}" GroupName="mode" IsChecked="True">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE721;" FontFamily="{StaticResource Glyph}" FontSize="12" Margin="0,1,7,0"/>
+                            <TextBlock Text="Analyser"/>
+                        </StackPanel>
+                    </RadioButton>
+                    <RadioButton x:Name="ModeClean" Style="{StaticResource Seg}" GroupName="mode">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE74D;" FontFamily="{StaticResource Glyph}" FontSize="12" Margin="0,1,7,0"/>
+                            <TextBlock Text="Nettoyer"/>
+                        </StackPanel>
+                    </RadioButton>
                 </StackPanel>
             </StackPanel>
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+            <StackPanel x:Name="AnaButtons" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                 <Button x:Name="BtnReport" Style="{StaticResource Ghost}" Margin="0,0,10,0" IsEnabled="False" ToolTip="Crée un fichier texte sur le Bureau, à envoyer à la personne qui t'aide">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="&#xE8A5;" FontFamily="{StaticResource Glyph}" FontSize="13" Margin="0,1,9,0"/>
@@ -121,7 +135,10 @@
         </DockPanel>
 
         <!-- ===================== Disques ===================== -->
-        <DockPanel Grid.Row="1" Margin="0,0,0,12">
+        <!-- ===================== Nettoyeur (construit en code, à la place des lignes d'analyse) ===================== -->
+        <Border x:Name="CleanHost" Grid.Row="1" Grid.RowSpan="4" Visibility="Collapsed"/>
+
+        <DockPanel x:Name="AnaDrives" Grid.Row="1" Margin="0,0,0,12">
             <Button x:Name="BtnFolder" DockPanel.Dock="Right" Style="{StaticResource Ghost}" VerticalAlignment="Top" Padding="14,9"
                     ToolTip="Analyser un seul dossier au lieu d'un disque entier">
                 <StackPanel Orientation="Horizontal">
@@ -143,7 +160,7 @@
         </Border>
 
         <!-- ===================== Résumé / progression ===================== -->
-        <Border Grid.Row="3" Style="{StaticResource CardBox}" Margin="0,0,0,14" Padding="18,14">
+        <Border x:Name="AnaSummary" Grid.Row="3" Style="{StaticResource CardBox}" Margin="0,0,0,14" Padding="18,14">
             <StackPanel>
                 <DockPanel>
                     <TextBlock x:Name="StatusRight" DockPanel.Dock="Right" FontSize="12" Foreground="{StaticResource FaintText}" VerticalAlignment="Center"/>
@@ -163,7 +180,7 @@
         </Border>
 
         <!-- ===================== Onglets + contenu ===================== -->
-        <Grid Grid.Row="4">
+        <Grid x:Name="AnaTabs" Grid.Row="4">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>

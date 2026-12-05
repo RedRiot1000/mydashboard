@@ -3,6 +3,14 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.1.5 — 5 décembre 2026
+- Analyse Disque devient « Espace disque », avec un nouveau mode « Nettoyer » : temporaires, caches des navigateurs, de Discord, Steam et Spotify, miniatures, rapports de plantage, mises à jour Windows déjà installées, restes de pilotes.
+- Chaque catégorie montre ce qu'elle libère ; tu coches, tu cliques, c'est fait. Les caches de shaders et la Corbeille sont décochés par défaut.
+- Jamais de documents, photos, jeux ou sauvegardes : seulement des caches connus. Ce qui est en cours d'utilisation reste en place.
+- Colis a un nouveau mode « Vidéo » : tu glisses un clip, tu choisis la taille (10 Mo pour Discord sans Nitro, 50 Mo, 500 Mo ou autre), tu peux couper le début et la fin, et Colis calcule la meilleure qualité qui rentre.
+- Une fois prête : « Copier pour Discord » (tu colles directement dans la conversation), ou envoi avec Colis si elle reste trop grosse. L'originale n'est jamais modifiée.
+- Le mode vidéo utilise ffmpeg, téléchargé une seule fois à la première utilisation (environ 150 Mo).
+
 ## 0.1.4 — 5 décembre 2026
 - Accueil refait : l'état du PC en direct (processeur, mémoire, disque système, allumé depuis).
 - Chaque outil montre son état sur sa tuile : liens Colis en ligne, identités, place libre, points à traiter, mods actifs…

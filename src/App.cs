@@ -32,6 +32,14 @@ namespace MyDashboard
             int rt = Array.IndexOf(args, "--rustdiag-selftest");
             if (rt >= 0 && rt + 1 < args.Length) { RustDiagApp.RustDiagModule.SelfTest(args[rt + 1]); return; }
 
+            // mesure du Nettoyeur sans fenêtre (lecture seule, rien n'est supprimé)
+            int nt = Array.IndexOf(args, "--nettoyeur-test");
+            if (nt >= 0 && nt + 1 < args.Length) { DisqueApp.Cleaner.SelfTest(args[nt + 1]); return; }
+            int vt = Array.IndexOf(args, "--video-test");
+            if (vt >= 0 && vt + 3 < args.Length) { ColisApp.Video.SelfTest(args, vt); return; }
+            int nb = Array.IndexOf(args, "--nettoyeur-bac");
+            if (nb >= 0 && nb + 2 < args.Length) { DisqueApp.Cleaner.SandboxTest(args[nb + 1], args[nb + 2]); return; }
+
             // --render image.png [module] : rendu hors écran, aucune fenêtre ne s'ouvre
             int render = Array.IndexOf(args, "--render");
             bool renderMode = render >= 0 && render + 1 < args.Length;
