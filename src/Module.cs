@@ -117,6 +117,7 @@ namespace MyDashboard
                 new PcAJourApp.PcAJourModule(),
                 new MonPcApp.MonPcModule(),
                 new TraficApp.TraficModule(),
+                new ServeursApp.ServeursModule(),
                 new GarageApp.GarageModule(),
                 new RegieApp.RegieModule(),
                 new RustDiagApp.RustDiagModule(),

@@ -3,6 +3,29 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.2.3 — 5 décembre 2026
+- Nouvelle page « Serveurs » : héberge tes serveurs de jeux sur ce PC. Rust, Project Zomboid, Valheim, Palworld, Enshrouded, 7 Days to Die, Satisfactory, Ark: Survival Ascended, Counter-Strike 2, Garry's Mod et V Rising.
+- Installation en un clic avec SteamCMD (l'outil officiel de Valve), avec la progression ; mise à jour du serveur avec le même bouton.
+- Le serveur tourne sans fenêtre : sa console s'affiche dans la page, avec un champ pour taper des commandes quand le jeu le permet.
+- Arrêt propre (le monde est sauvegardé avant), relance automatique s'il plante, et il continue de tourner si tu fermes MyDashboard.
+- Au premier démarrage, Windows demande l'accord pour ouvrir son pare-feu au serveur, pour éviter que sa fenêtre surgisse en pleine partie.
+- Page « Réglages » de chaque serveur : nom, mot de passe, joueurs, carte ou monde, port, et les options principales de chaque jeu (difficulté, PvE, multiplicateurs, mode de jeu CS2, horde de 7 Days…).
+- Mods : ceux que le serveur télécharge lui-même se règlent dans la page (Workshop pour Zomboid, CurseForge pour Ark, collection Workshop pour Garry's Mod), et un bouton ouvre le dossier des mods pour 7 Days, Rust, Valheim, Garry's Mod et V Rising.
+- Pour tout le reste : la liste des fichiers de config du jeu, à ouvrir en un clic, et la ligne de lancement du serveur (mots de passe masqués).
+- Accès depuis Internet : l'adresse à donner aux potes (avec la façon de rejoindre selon le jeu) et un bouton pour la copier.
+- Ouverture des ports sur la box en un clic (UPnP), ou automatiquement au démarrage du serveur avec fermeture à l'arrêt. Si la box refuse, la page explique quels ports ouvrir à la main et vers quelle adresse.
+- Alerte si ta connexion n'a pas d'adresse publique à elle (CGNAT ou deux box à la suite), où les potes ne pourraient pas entrer même ports ouverts.
+- Sauvegardes du monde : un bouton « Sauvegarder maintenant », une sauvegarde automatique toutes les 1 à 24 heures et une à chaque arrêt. Si le jeu le permet, le serveur enregistre d'abord la partie en cours.
+- Restauration d'une sauvegarde en un clic (serveur arrêté) ; le monde actuel est gardé de côté avant, pour pouvoir revenir en arrière. Les plus anciennes sont effacées toutes seules (tu choisis combien en garder).
+- Redémarrage quotidien à l'heure choisie, avec mise à jour du serveur au passage ; les joueurs sont prévenus 5 minutes puis 1 minute avant quand le jeu le permet.
+- Joueurs : la liste des connectés (avec ping et temps de jeu) se met à jour toute seule pour Rust, Project Zomboid, Palworld, 7 Days to Die, Ark, Counter-Strike 2 et Garry's Mod.
+- Expulser ou bannir un joueur en un clic, et le débannir plus tard depuis la liste des bannis. Message à tous les joueurs depuis la page.
+- Pour les jeux qui ne donnent pas la liste (Valheim, Enshrouded, Satisfactory, V Rising), la page explique comment gérer les joueurs.
+- Page « Mods » pour chaque serveur : installation en un clic du chargeur de mods (Oxide pour Rust, BepInEx pour Valheim et V Rising, Metamod + CounterStrikeSharp pour CS2), remis tout seul après chaque mise à jour du jeu quand il le faut.
+- Recherche et installation des plugins Rust depuis uMod, et des mods Valheim / V Rising depuis Thunderstore (en collant le lien du mod, dépendances comprises).
+- Ajout d'un mod depuis un fichier (zip ou fichier du mod) pour Rust, Valheim, V Rising, CS2, 7 Days to Die, Garry's Mod et Palworld, rangé au bon endroit.
+- Liste des mods installés avec leur version : les mettre de côté sans les effacer, les réactiver, ou les retirer (corbeille).
+
 ## 0.2.2 — 5 décembre 2026
 - Nouvelle page « Trafic réseau » : qui utilise ta connexion, en direct. Débit reçu et envoyé de chaque programme, total depuis le début, serveur principal contacté, courbe des 2 dernières minutes.
 - Tu choisis quand elle tourne : un interrupteur pour l'allumer ou l'éteindre, et une pause automatique pendant les jeux plein écran (allumée par défaut, par prudence avec les anti-triche). MyDashboard lit seulement les compteurs de Windows, comme le Gestionnaire des tâches : aucun pilote, rien n'est bloqué.

@@ -34,6 +34,20 @@ namespace MyDashboard
             if (args.Contains(TraficApp.Traffic.HelperFlag)) { Environment.Exit(TraficApp.Traffic.RunHelper()); return; }
             if (args.Contains(TraficApp.Traffic.ActivateFlag)) { Environment.Exit(TraficApp.Traffic.RunActivate()); return; }
             if (args.Contains(TraficApp.Traffic.DeactivateFlag)) { Environment.Exit(TraficApp.Traffic.RunDeactivate()); return; }
+            // Serveurs : Ctrl+C dans la console d'un serveur, pare-feu (administrateur), faux serveur et tests
+            if (args.Contains(ServeursApp.Servers.CtrlCFlag)) { Environment.Exit(ServeursApp.Servers.RunCtrlC(args)); return; }
+            if (args.Contains(ServeursApp.Servers.FirewallFlag)) { Environment.Exit(ServeursApp.Servers.RunFirewall(args)); return; }
+            if (args.Contains(ServeursApp.Servers.FakeFlag)) { Environment.Exit(ServeursApp.Servers.RunFake(args)); return; }
+            int svr = Array.IndexOf(args, "--serveurs-vrai");
+            if (svr >= 0 && svr + 3 < args.Length) { ServeursApp.SelfTest.RealRun(args[svr + 1], args[svr + 2], args[svr + 3]); return; }
+            int mde = Array.IndexOf(args, "--mods-essai");
+            if (mde >= 0 && mde + 1 < args.Length) { ServeursApp.SelfTest.ModsTry(args[mde + 1], mde + 2 < args.Length ? args[mde + 2] : null); return; }
+            int bxe = Array.IndexOf(args, "--box-essai");
+            if (bxe >= 0 && bxe + 1 < args.Length) { ServeursApp.SelfTest.BoxTry(args[bxe + 1]); return; }
+            int bxt = Array.IndexOf(args, "--box-test");
+            if (bxt >= 0 && bxt + 1 < args.Length) { ServeursApp.SelfTest.BoxTest(args[bxt + 1]); return; }
+            int svt = Array.IndexOf(args, "--serveurs-test");
+            if (svt >= 0 && svt + 1 < args.Length) { ServeursApp.SelfTest.Run(args[svt + 1]); return; }
             int trt = Array.IndexOf(args, "--trafic-test");
             if (trt >= 0 && trt + 1 < args.Length) { TraficApp.Traffic.SelfTest(args[trt + 1]); return; }
             int sut = Array.IndexOf(args, "--suivi-test");
