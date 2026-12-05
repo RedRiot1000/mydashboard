@@ -24,6 +24,14 @@ namespace MyDashboard
             try { ServicePointManager.SecurityProtocol = (SecurityProtocolType)(3072 | 12288); }
             catch { ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072; }
 
+            // les DLL de LibreHardwareMonitor (capteurs de Mon PC) sont rangées dans l'exe
+            MonPcApp.EmbeddedLibs.Install();
+            // Mon PC : lecteur de capteurs (lancé en administrateur par la tâche planifiée), activation / désactivation, test
+            if (args.Contains(MonPcApp.Sensors.HelperFlag)) { Environment.Exit(MonPcApp.Sensors.RunHelper()); return; }
+            if (args.Contains(MonPcApp.Sensors.ActivateFlag)) { Environment.Exit(MonPcApp.Sensors.RunActivate()); return; }
+            if (args.Contains(MonPcApp.Sensors.DeactivateFlag)) { Environment.Exit(MonPcApp.Sensors.RunDeactivate()); return; }
+            int cpt = Array.IndexOf(args, "--capteurs-test");
+            if (cpt >= 0 && cpt + 1 < args.Length) { MonPcApp.Sensors.SelfTest(args[cpt + 1]); return; }
             // --pcajour-do … : processus administrateur qui installe les mises à jour de PC à Jour (pas d'instance unique)
             if (args.Contains(PcAJourApp.AdminRun.Flag)) { PcAJourApp.AdminRun.Run(args.ToList()); return; }
             // tests de Garage sans fenêtre
@@ -49,6 +57,10 @@ namespace MyDashboard
             if (st >= 0 && st + 1 < args.Length) { PcAJourApp.Startup.SelfTest(args[st + 1]); return; }
             int ut = Array.IndexOf(args, "--desinstall-test");
             if (ut >= 0 && ut + 1 < args.Length) { PcAJourApp.Programs.SelfTest(args[ut + 1]); return; }
+            // Mon PC : processus administrateur qui lit la santé des disques, et test sans fenêtre
+            if (args.Contains(MonPcApp.Specs.AdminFlag)) { Environment.Exit(MonPcApp.Specs.RunAdmin()); return; }
+            int mpt = Array.IndexOf(args, "--monpc-test");
+            if (mpt >= 0 && mpt + 1 < args.Length) { MonPcApp.Specs.SelfTest(args[mpt + 1]); return; }
             int netTest = Array.IndexOf(args, "--reseau-test");
             if (netTest >= 0 && netTest + 1 < args.Length) { PcAJourApp.NetCheck.SelfTest(args[netTest + 1], Array.IndexOf(args, "--debit") >= 0); return; }
             int vt = Array.IndexOf(args, "--video-test");

@@ -1,4 +1,4 @@
-# Compile MyDashboard.exe (WPF) avec le compilateur C# fourni avec Windows (.NET Framework 4.x)
+﻿# Compile MyDashboard.exe (WPF) avec le compilateur C# fourni avec Windows (.NET Framework 4.x)
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $fw = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
@@ -18,13 +18,16 @@ $src = Get-ChildItem (Join-Path $here 'src') -Filter *.cs -Recurse | ForEach-Obj
 $res = Get-ChildItem (Join-Path $here 'src') -Filter *.xaml -Recurse | ForEach-Object { "/resource:$($_.FullName),MyDashboard.$($_.Name)" }
 # L'historique des mises à jour est affiché dans le logiciel
 $res += "/resource:$(Join-Path $here 'NOUVEAUTES.md'),MyDashboard.NOUVEAUTES.md"
+# LibreHardwareMonitor (capteurs de Mon PC) et l'installeur du pilote PawnIO, rangés dans l'exe
+$lib = Join-Path $here 'lib'
+$res += Get-ChildItem $lib -File | Where-Object { $_.Extension -in '.dll', '.exe' } | ForEach-Object { "/resource:$($_.FullName),MyDashboard.lib.$($_.Name)" }
 
 $cscArgs = @('/nologo', '/target:winexe', '/platform:anycpu', '/optimize+', '/codepage:65001',
     "/out:$exe", "/win32manifest:$here\src\app.manifest", "/win32icon:$here\src\app.ico") + $res + @(
     '/r:System.dll', '/r:System.Core.dll', '/r:System.Xml.dll', '/r:System.Xaml.dll', '/r:System.Web.Extensions.dll',
     '/r:Microsoft.CSharp.dll', '/r:System.Drawing.dll', '/r:System.Net.dll', '/r:System.IO.Compression.dll', '/r:System.IO.Compression.FileSystem.dll', '/r:Microsoft.VisualBasic.dll', '/r:System.Management.dll', '/r:System.Security.dll', '/r:System.Windows.Forms.dll',
     "/r:$fw\WPF\UIAutomationClient.dll", "/r:$fw\WPF\UIAutomationTypes.dll",
-    "/r:$fw\WPF\WindowsBase.dll", "/r:$fw\WPF\PresentationCore.dll", "/r:$fw\WPF\PresentationFramework.dll")
+    "/r:$fw\WPF\WindowsBase.dll", "/r:$fw\WPF\PresentationCore.dll", "/r:$fw\WPF\PresentationFramework.dll", "/r:$lib\LibreHardwareMonitorLib.dll")
 
 & "$fw\csc.exe" @cscArgs @src
 if ($LASTEXITCODE -ne 0) { throw "Compilation impossible" }

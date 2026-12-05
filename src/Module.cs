@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
@@ -115,6 +115,7 @@ namespace MyDashboard
                 new MasqueApp.MasqueModule(),
                 new DisqueApp.DisqueModule(),
                 new PcAJourApp.PcAJourModule(),
+                new MonPcApp.MonPcModule(),
                 new GarageApp.GarageModule(),
                 new RegieApp.RegieModule(),
                 new RustDiagApp.RustDiagModule(),

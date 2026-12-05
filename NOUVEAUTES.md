@@ -3,6 +3,14 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.2.0 — 5 décembre 2026
+- Nouvelle page « Mon PC » : la fiche complète du PC, façon Speccy. Processeur, carte mère et BIOS, mémoire (barrettes, vitesse, canaux), carte graphique, écrans, disques et partitions, Windows, réseau, son et périphériques.
+- En direct : charge de chaque thread et fréquence réelle du processeur, RAM utilisée, charge, température, mémoire et ventilateurs de la carte graphique.
+- Conseils quand quelque chose cloche : RAM pas à sa vitesse (EXPO/XMP), écran pas à sa fréquence ou branché sur la mauvaise sortie, BIOS ancien, disque fatigué…
+- « Santé des disques » lit la température, l'usure et les heures de marche des disques (demande les droits administrateur).
+- La fiche se copie ou s'enregistre en texte, pour la donner à quelqu'un qui t'aide.
+- Capteurs (facultatif) : température du processeur, ventilateurs, tensions et consommation, grâce à LibreHardwareMonitor rangé dans MyDashboard. « Activer les capteurs » installe une seule fois le pilote PawnIO (avec ton accord), ensuite ça marche tout seul quand la page est ouverte. Se désactive au même endroit.
+
 ## 0.1.9 — 5 décembre 2026
 - Garage (mods GTA V) est maintenant masqué par défaut sur une nouvelle installation, comme Régie et Surveille Rust : il s'active dans Réglages. Rien ne change si tu l'avais déjà.
 
