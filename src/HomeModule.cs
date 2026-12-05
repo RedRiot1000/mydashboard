@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -376,8 +376,9 @@ namespace MyDashboard
                 apply(st);
                 return;
             }
+            var ui = text.Dispatcher;
             Task.Run(() => { try { return m.GetHomeStatus(); } catch { return null; } })
-                .ContinueWith(t => apply(t.Result), TaskScheduler.FromCurrentSynchronizationContext());
+                .ContinueWith(t => ui.BeginInvoke(new Action(() => apply(t.Result))));
         }
 
         static void Zoom(UIElement e, double to)

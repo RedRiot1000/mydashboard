@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -115,7 +115,13 @@ namespace MyDashboard
             var start = AllModules.FirstOrDefault(m => m.Id == Settings.LastModule && IsShown(m));
             // juste après une mise à jour : on ouvre l'accueil, qui montre les nouveautés
             if (Changelog.Unseen(Settings).Count > 0) start = null;
-            Navigate(start != null ? start.Id : "home");
+            // une page qui plante au lancement ne doit jamais empêcher MyDashboard de s'ouvrir (ni de se mettre à jour)
+            try { Navigate(start != null ? start.Id : "home"); }
+            catch (Exception ex)
+            {
+                Program.LogError("page de départ", ex);
+                if (start != null) { try { Navigate("home"); } catch (Exception ex2) { Program.LogError("accueil", ex2); } }
+            }
             UpdateTray();
         }
 

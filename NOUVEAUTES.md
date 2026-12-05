@@ -3,6 +3,10 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.1.8 — 5 décembre 2026
+- Correctif : la 0.1.7 ne s'ouvrait plus après la mise à jour (plantage au lancement, sur l'accueil des nouveautés). MyDashboard s'ouvre de nouveau.
+- Si une page plante au lancement, MyDashboard s'ouvre quand même (et l'erreur est notée dans le journal).
+
 ## 0.1.7 — 5 décembre 2026
 - PC à Jour a un mode « Démarrage » : tout ce qui se lance avec Windows (registre, dossier Démarrage, applis du Store), avec un conseil pour chacun : à garder, peut attendre, ou à voir.
 - Un interrupteur par programme, ou « Couper ceux qui peuvent attendre » en un clic (lanceurs de jeux, messageries, navigateurs qui se pré-lancent, télémétrie…).

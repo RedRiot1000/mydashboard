@@ -82,6 +82,10 @@ namespace MyDashboard
 
             var app = new Application();
             app.ShutdownMode = ShutdownMode.OnMainWindowClose;
+            // la fenêtre est construite (et une page affichée) avant app.Run : sans ce contexte, une page qui attend
+            // une tâche « sur le fil de l'interface » plante au lancement (bogue de la 0.1.7 juste après la mise à jour)
+            if (System.Threading.SynchronizationContext.Current == null)
+                System.Threading.SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext(System.Windows.Threading.Dispatcher.CurrentDispatcher));
             AppDomain.CurrentDomain.UnhandledException += (s, e) => LogError("fil de fond (fatal)", e.ExceptionObject as Exception);
             System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (s, e) => { LogError("tâche", e.Exception); e.SetObserved(); };
             app.DispatcherUnhandledException += (s, e) =>
