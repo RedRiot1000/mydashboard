@@ -3,6 +3,9 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.4.5 — 6 décembre 2026
+- Après une mise à jour, Windows est prévenu que l'icône de MyDashboard a changé : la barre des tâches et les raccourcis prennent le nouveau logo sans garder l'ancien.
+
 ## 0.4.4 — 6 décembre 2026
 - **Coffre-fort** (nouveau module) : CoffreFort entre dans MyDashboard, en plus simple. Il ouvre **ton coffre actuel tel quel** (même fichier, même mot de passe maître, même clé de secours) : rien à convertir, et l'ancien CoffreFort comme l'appli du téléphone continuent de marcher avec.
   - Une seule liste : **cherche**, puis un clic pour **copier l'identifiant**, **copier le mot de passe** ou **ouvrir le site**. Le mot de passe copié est effacé du presse-papiers au bout de 30 s et n'entre pas dans l'historique Win+V.

@@ -244,9 +244,31 @@ namespace MyDashboard
                 SuggestionsApp.SuggestionsModule.AtStartup(shell);
                 CoffreApp.CoffreModule.AtStartup(shell);
                 if (argList.Count > 0) shell.HandleArgs(argList);
+                RefreshShellIcon(shell.Settings);
                 shell.StartUpdateCheck();
             };
             app.Run(shell);
+        }
+
+        [System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        static extern void SHChangeNotify(int eventId, uint flags, string item1, IntPtr item2);
+
+        /// <summary>
+        /// Une mise à jour remplace l'exe au même endroit : Windows garde alors l'ancienne icône en cache
+        /// (barre des tâches, raccourcis). Une fois par version, on lui signale que le fichier a changé.
+        /// </summary>
+        static void RefreshShellIcon(Settings s)
+        {
+            try
+            {
+                if (s.IconVersion == AppInfo.Version) return;
+                var exe = Assembly.GetExecutingAssembly().Location;
+                SHChangeNotify(0x00002000, 0x0005, exe, IntPtr.Zero);       // SHCNE_UPDATEITEM, SHCNF_PATHW
+                SHChangeNotify(0x08000000, 0x1000, null, IntPtr.Zero);      // SHCNE_ASSOCCHANGED, SHCNF_FLUSH
+                s.IconVersion = AppInfo.Version;
+                s.Save();
+            }
+            catch { }
         }
 
         /// <summary>MyDashboard est déjà ouvert : on lui passe nos arguments et on s'arrête.</summary>
