@@ -27,6 +27,8 @@ namespace MyDashboard.MonPcApp
         public string Title, Sub;
         public double Bar = -1;               // 0..1 : barre de remplissage (disque, RAM)
         public List<SpecItem> Items = new List<SpecItem>();
+        public List<SpecLink> Links = new List<SpecLink>();   // « Fiche ASUS », « Pilotes NVIDIA »…
+        public SpecGroup Link(string text, string url) { if (!string.IsNullOrEmpty(url)) Links.Add(new SpecLink(text, url)); return this; }
         public SpecGroup Add(string k, string v, SpecTone t = SpecTone.None, string tip = null)
         {
             if (!string.IsNullOrWhiteSpace(v)) Items.Add(new SpecItem(k, v.Trim(), t, tip));
@@ -55,6 +57,7 @@ namespace MyDashboard.MonPcApp
         public List<SpecAdvice> Advice = new List<SpecAdvice>();
         public double BaseMhz;
         public bool HasNvidia;
+        public bool PeripheralsDetailed;
         public SpecSection this[string id] { get { return Sections.FirstOrDefault(s => s.Id == id); } }
     }
 
@@ -180,6 +183,8 @@ namespace MyDashboard.MonPcApp
             var virt = S(c, "VirtualizationFirmwareEnabled");
             if (virt != null) g.Add("Virtualisation (SVM / VT-x)", virt == "True" ? "Activée" : "Désactivée", SpecTone.None, "Utile pour les machines virtuelles, WSL ou certains anti-triche. Se règle dans le BIOS.");
             if (cpus.Count > 1) g.Add("Processeurs", cpus.Count.ToString());
+            Makers.Fiche(g, maker, name);
+            Makers.Pilotes(g, maker);
         }
 
         // =============================================================== carte mère, BIOS, sécurité
@@ -198,6 +203,7 @@ namespace MyDashboard.MonPcApp
             s.Headline = (shortMaker + " " + (model ?? "")).Trim();
             var g = s.Group("Carte mère");
             g.Add("Fabricant", maker).Add("Modèle", model);
+            if (!Placeholder(model)) Makers.Fiche(g, maker, model);
             if (b != null && !Placeholder(S(b, "Version"))) g.Add("Révision", S(b, "Version"));
             if (cs != null)
             {
@@ -215,6 +221,7 @@ namespace MyDashboard.MonPcApp
                 if (date.HasValue)
                 {
                     var age = (DateTime.Now - date.Value).TotalDays / 365.25;
+                    if (!Placeholder(model)) gb.Link("BIOS plus récent ?", Makers.Find(maker) != null ? Makers.Search(Makers.Find(maker).Domain, model + " BIOS") : Makers.Web(maker + " " + model + " BIOS"));
                     gb.Add("Date", Date(date.Value) + (age >= 1 ? " (il y a " + (age >= 2 ? (int)age + " ans" : "plus d'un an") + ")" : ""), age >= 1.5 ? SpecTone.Check : SpecTone.None);
                     s.Sub = "BIOS " + ver + " du " + date.Value.ToString("dd/MM/yyyy");
                     if (age >= 1.5) r.Advice.Add(new SpecAdvice(SpecTone.Check, "board", "BIOS ancien (" + date.Value.ToString("MMMM yyyy", Fr) + ")",
@@ -233,6 +240,16 @@ namespace MyDashboard.MonPcApp
                                   || n.IndexOf("plateforme sécurisée", StringComparison.OrdinalIgnoreCase) >= 0 || n.IndexOf("TPM", StringComparison.Ordinal) >= 0; })
                 .Select(x => S(x, "Name") ?? "TPM").FirstOrDefault();
             gb.Add("TPM", tpm != null ? (Regex.Match(tpm, @"\d\.\d").Success ? "Présent (version " + Regex.Match(tpm, @"\d\.\d").Value + ")" : "Présent") : "Pas trouvé", tpm == null ? SpecTone.Check : SpecTone.None);
+            // comme Windows 11 le vérifie : TPM 2.0, démarrage UEFI et Secure Boot
+            var tpmVer = tpm == null ? null : Regex.Match(tpm, @"\d\.\d").Value;
+            bool tpmOk = tpm != null && (tpmVer == "" || tpmVer.StartsWith("2"));
+            bool sbOn = sb != null && Convert.ToInt32(sb) == 1;
+            var missing = new List<string>();
+            if (!tpmOk) missing.Add(tpm == null ? "TPM 2.0 (cherche « fTPM », « PTT » ou « Security Device » dans le BIOS)" : "TPM 2.0 (celui-ci est en " + tpmVer + ")");
+            if (ft != 2) missing.Add("démarrage en UEFI");
+            if (!sbOn) missing.Add("Secure Boot (menu Boot ou Security du BIOS)");
+            gb.Add("Prérequis Windows 11", missing.Count == 0 ? "Remplis (TPM 2.0, UEFI et Secure Boot)" : "Manque : " + string.Join(", ", missing), missing.Count == 0 ? SpecTone.Good : SpecTone.Check,
+                "Ce que Windows 11 exige, et que certains anti-triche (Valorant, Battlefield 6…) demandent aussi.");
         }
 
         // =============================================================== mémoire
@@ -300,6 +317,7 @@ namespace MyDashboard.MonPcApp
                 var mv = L(x, "ConfiguredVoltage");
                 if (mv > 0) gs.Add("Tension", (mv / 1000.0).ToString("0.00", Fr) + " V");
                 gs.Add("Emplacement", S(x, "BankLabel"));
+                if (!string.IsNullOrEmpty(part)) Makers.Fiche(gs, RamMaker(S(x, "Manufacturer"), part), part);
             }
         }
 
@@ -392,6 +410,8 @@ namespace MyDashboard.MonPcApp
                 g.Add("Pilote", drv + (dd.HasValue ? " du " + dd.Value.ToString("dd/MM/yyyy") : ""), dd.HasValue && (DateTime.Now - dd.Value).TotalDays > 240 ? SpecTone.Check : SpecTone.None);
                 var ven = Regex.Match(S(x, "PNPDeviceID") ?? "", @"VEN_([0-9A-F]{4})&DEV_([0-9A-F]{4})");
                 if (ven.Success) g.Add("Identifiant", ven.Groups[1].Value + ":" + ven.Groups[2].Value);
+                Makers.Fiche(g, S(x, "AdapterCompatibility") + " " + name, name);
+                Makers.Pilotes(g, S(x, "AdapterCompatibility") + " " + name);
                 if (dd.HasValue && (DateTime.Now - dd.Value).TotalDays > 240 && kind == "Carte graphique")
                     r.Advice.Add(new SpecAdvice(SpecTone.Check, "gpu", "Pilote graphique de plus de 8 mois", "Les nouveaux pilotes apportent souvent des gains dans les jeux récents. PC à Jour sait les installer."));
                 if (first) { s.Headline = name; s.Sub = (mem > 0 ? Gib(mem) + " · " : "") + kind; first = false; }
@@ -484,6 +504,9 @@ namespace MyDashboard.MonPcApp
                 if (hw != null && sizes.TryGetValue(hw, out inch)) g.Add("Taille", Math.Round(inch).ToString("0") + " pouces");
                 g.Add("Branché sur", Clean(adapterString));
                 g.Add("Couleurs", cur.dmBitsPerPel + " bits");
+                string mkName;
+                if (mk != null && Makers.MonitorMakers.TryGetValue(mk, out mkName)) { g.Add("Fabricant", mkName); Makers.Fiche(g, mkName, nm.StartsWith(mkName, StringComparison.OrdinalIgnoreCase) ? nm : mkName + " " + nm); }
+                else if (!string.IsNullOrEmpty(nm) && !Regex.IsMatch(nm, "^(Generic|Écran|Moniteur)", RegexOptions.IgnoreCase)) Makers.Fiche(g, nm, nm);
                 adapters.Add(adapterString);
                 if (lowHz)
                     r.Advice.Add(new SpecAdvice(SpecTone.Fix, "screens", nm + " est réglé à " + cur.dmDisplayFrequency + " Hz au lieu de " + maxHzHere,
@@ -531,6 +554,7 @@ namespace MyDashboard.MonPcApp
                 g.Add("Type", type).Add("Capacité", Size(size));
                 g.Add("Santé (Windows)", hs == 0 ? "Bonne" : hs == 1 ? "Avertissement" : hs == 2 ? "Mauvaise" : "Inconnue", hs == 0 ? SpecTone.Good : hs == 1 ? SpecTone.Check : hs == 2 ? SpecTone.Fix : SpecTone.None);
                 g.Add("Micrologiciel", S(d, "FirmwareVersion"));
+                if (bus != 7) Makers.Fiche(g, name, name);
                 DiskHealth h;
                 if (health != null && health.TryGetValue(id ?? "", out h))
                 {
@@ -693,6 +717,8 @@ namespace MyDashboard.MonPcApp
                     if (ip != null && up) g.Add("Adresse IP", ip.Address.ToString());
                 }
                 catch { }
+                Makers.Fiche(g, n.Description, n.Description);
+                Makers.Pilotes(g, n.Description);
                 var mac = n.GetPhysicalAddress().ToString();
                 if (mac.Length == 12) g.Add("Adresse MAC", string.Join(":", Enumerable.Range(0, 6).Select(i => mac.Substring(i * 2, 2))));
                 if (main != null && main.Description == n.Description && main.Wifi)
@@ -718,6 +744,7 @@ namespace MyDashboard.MonPcApp
             for (int i = 0; i < outs.Count; i++) g.Add(i == 0 ? "Sorties" : "", outs[i]);
             for (int i = 0; i < ins.Count; i++) g.Add(i == 0 ? "Entrées (micros)" : "", ins[i]);
             for (int i = 0; i < cards.Count; i++) g.Add(i == 0 ? "Puces son" : "", cards[i]);
+            foreach (var c in cards) Makers.Pilotes(g, c);
             var p = s.Group("Périphériques");
             Action<string, List<string>> list = (k, l) => { for (int i = 0; i < l.Count; i++) p.Add(i == 0 ? k : "", l[i]); };
             list("Claviers", names("Keyboard"));
@@ -725,6 +752,7 @@ namespace MyDashboard.MonPcApp
             list("Caméras", names("Camera").Concat(names("Image")).Distinct().ToList());
             var bt = names("Bluetooth").Where(n => !Regex.IsMatch(n, "Enumerator|Énumérateur|RFCOMM|LE Generic|Service|Device \\(", RegexOptions.IgnoreCase)).ToList();
             list("Bluetooth", bt);
+            p.Sub = "liste détaillée en lecture…";
             var bat = Q("SELECT * FROM Win32_Battery").FirstOrDefault();
             if (bat != null) s.Group("Batterie").Add("Charge", L(bat, "EstimatedChargeRemaining") + " %").Add("Nom", S(bat, "Name"));
             s.Headline = outs.Count + " sortie" + (outs.Count > 1 ? "s" : "") + " son · " + ins.Count + " micro" + (ins.Count > 1 ? "s" : "");
@@ -794,6 +822,7 @@ namespace MyDashboard.MonPcApp
                 {
                     sb.AppendLine("  " + g.Title.Trim() + (string.IsNullOrEmpty(g.Sub) ? "" : " — " + g.Sub));
                     foreach (var i in g.Items) sb.AppendLine("    " + (i.Key == "" ? "".PadRight(30) : (i.Key + " : ").PadRight(30)) + i.Value);
+                    foreach (var l in g.Links) sb.AppendLine("    → " + l.Text + " : " + l.Url);
                 }
                 sb.AppendLine();
             }
@@ -833,6 +862,19 @@ namespace MyDashboard.MonPcApp
                 check(RamMaker("Unknown", "CMK32GX5M2E6000Z36") == "Corsair" && RamMaker("Unknown", "F5-6000J3038F16G") == "G.Skill", "fabricant de RAM déduit de la référence");
                 check(Integrated("AMD Radeon(TM) Graphics") != "Carte graphique" && Integrated("NVIDIA GeForce RTX 4060") == "Carte graphique", "puce graphique intégrée reconnue");
                 check(HwId(@"DISPLAY\MSI3CB4\5&2a0c8f3e&0&UID4352_0") == "MSI3CB4" && HwId(@"MONITOR\MSI3CB4\{4d36e96e-e325-11ce-bfc1-08002be10318}\0003") == "MSI3CB4", "écran retrouvé par son identifiant");
+                sw.Restart();
+                var per = Makers.ReadPeripherals();
+                sb.AppendLine("Périphériques détaillés en " + sw.ElapsedMilliseconds + " ms : " + (per == null ? "échec" : per.Count + " — " + string.Join(" | ", per.Select(g => g.Title + " [" + g.Sub + "]"))));
+                check(per != null, "périphériques USB / Bluetooth lus");
+                Makers.Merge(r, per);
+                var demo = Makers.Peripherals(Makers.ParseRows("[{\"Id\":\"USB/VID_046D&PID_C33A/166531543433\",\"Src\":\"USB\",\"Name\":\"G413\",\"Desc\":\"G413 Carbon Mechanical Gaming Keyboard\",\"Kinds\":\"HIDClass;Keyboard\"},"
+                    + "{\"Id\":\"USB/VID_174C&PID_2074/8\",\"Src\":\"USB\",\"Name\":\"Concentrateur USB générique\",\"Desc\":\"ASM107x\",\"Kinds\":\"USB\"},"
+                    + "{\"Id\":\"USB/VID_9999&PID_0001/X\",\"Src\":\"USB\",\"Name\":\"Périphérique USB composite\",\"Desc\":\"\",\"Kinds\":\"HIDClass;Mouse\"}]"));
+                check(demo.Count == 2 && demo[1].Title == "Logitech G413 Carbon Mechanical Gaming Keyboard" && demo[1].Links.Any(l => l.Text == "Fiche Logitech") && demo[0].Sub.StartsWith("Souris") && demo[0].Links.Any(l => l.Text == "Identifier le fabricant"), "périphériques : fabricant par VID, hub ignoré, liens");
+                check(demo.All(g => g.Items.All(i => i.Value.IndexOf("166531543433") < 0)), "périphériques : pas de numéro de série");
+                check(Makers.Find("Micro-Star International Co., Ltd.").Name == "MSI" && Makers.Find("NVIDIA GeForce RTX 4070").Name == "NVIDIA" && Makers.Find("Samsung SSD 990 PRO 2TB").Name == "Samsung", "fabricants reconnus");
+                check(r["board"].Groups.Any(g => g.Items.Any(i => i.Key == "Prérequis Windows 11")), "prérequis Windows 11");
+                check(r.Sections.Count(x => x.Groups.Any(g => g.Links.Count > 0)) >= 4, "liens Fiche / Pilotes sur les pièces");
                 sb.AppendLine();
                 sb.AppendLine(Text(r));
             }

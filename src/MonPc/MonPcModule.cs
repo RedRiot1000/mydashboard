@@ -137,6 +137,7 @@ namespace MyDashboard.MonPcApp
             if (still)
             {
                 Report = Specs.Read();
+                Makers.Merge(Report, Makers.ReadPeripherals());
                 sensorsActive = Sensors.IsActive();
                 if (sensorsActive)
                 {
@@ -159,6 +160,20 @@ namespace MyDashboard.MonPcApp
                 Report = t.Result;
                 Loaded2();
                 if (shown) { timer.Start(); Sample(); }
+                LoadPeripherals(t.Result);
+            })));
+        }
+
+        /// <summary>La liste détaillée des périphériques (USB, Bluetooth) prend 15 à 30 s : elle arrive après le reste.</summary>
+        void LoadPeripherals(SpecReport r)
+        {
+            Task.Run(() => Makers.ReadPeripherals()).ContinueWith(t => Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (Report != r) return;
+                var l = t.IsFaulted ? null : t.Result;
+                if (l != null && l.Count > 0) Makers.Merge(r, l);
+                else { var s = r["devices"]; var g = s == null ? null : s.Groups.FirstOrDefault(x => x.Title == "Périphériques"); if (g != null) g.Sub = null; }
+                if (Order[current] == "devices") { var y = scroll.VerticalOffset; Select(current); scroll.ScrollToVerticalOffset(y); }
             })));
         }
 
@@ -428,6 +443,18 @@ namespace MyDashboard.MonPcApp
                 Grid.SetRow(vp, i); Grid.SetColumn(vp, 1); grid.Children.Add(vp);
             }
             if (g.Items.Count > 0) p.Children.Add(grid);
+            if (g.Links.Count > 0)
+            {
+                var lw = new WrapPanel { Margin = new Thickness(-2, 6, 0, 0) };
+                foreach (var l in g.Links)
+                {
+                    var url = l.Url;
+                    var lb = Ui.Button("Link", Ui.IconLabel("", l.Text), () => { if (still) return; try { Process.Start(url); } catch { } });
+                    lb.Margin = new Thickness(0, 0, 14, 0); lb.ToolTip = url;
+                    lw.Children.Add(lb);
+                }
+                p.Children.Add(lw);
+            }
             var card = Ui.Card(p, new Thickness(18, 14, 18, 12));
             card.Margin = new Thickness(volume ? 24 : 0, volume ? 6 : 12, 0, 0);
             return card;

@@ -176,6 +176,18 @@ namespace MyDashboard.PcAJourApp
             int c1 = Quiet("powershell", "-NoProfile -Command \"$a = Get-NetAdapter -IncludeHidden | Where-Object { $_.PnPDeviceID -eq '" + pnp + "' }; if (-not $a) { exit 3 }; Disable-NetAdapterPowerManagement -Name $a.Name -NoRestart -ErrorAction Stop\"");
             log(c1 == 0 ? "  Mise en veille de la carte coupée." : c1 == 3 ? "  Carte introuvable pour la mise en veille (elle est peut-être désactivée) : on continue." : "  Mise en veille : réglage refusé par le pilote, on continue.");
 
+            // 2a. Les réseaux Wi-Fi enregistrés sont rattachés à la carte : sans ça, la carte redétectée ne les reconnaît plus
+            //     (« Impossible de se connecter à ce réseau »). Copie à part, remise juste après, puis effacée.
+            string wlan = Path.Combine(Path.GetTempPath(), "md-wifi-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            bool saved = false;
+            try
+            {
+                Directory.CreateDirectory(wlan);
+                Quiet("netsh", "wlan export profile key=clear folder=\"" + wlan + "\"");
+                saved = Directory.GetFiles(wlan, "*.xml").Length > 0;
+            }
+            catch { }
+
             // 2. Pilote réinstallé : la carte est retirée puis Windows la redétecte avec son pilote (rien n'est téléchargé ni supprimé du PC)
             int c2 = Quiet("pnputil", "/remove-device \"" + pnp + "\"");
             System.Threading.Thread.Sleep(1500);
@@ -183,10 +195,23 @@ namespace MyDashboard.PcAJourApp
             System.Threading.Thread.Sleep(4000);
             log(c2 == 0 && c3 == 0 ? "  Pilote réinstallé : Windows a redétecté la carte." : "  Réinstallation du pilote : " + (c2 != 0 ? "retrait refusé (code " + c2 + ")" : "redétection en erreur (code " + c3 + ")") + ". Un redémarrage la fera redétecter.");
 
+            if (saved)
+            {
+                System.Threading.Thread.Sleep(3000);
+                int back = 0;
+                foreach (var f in Directory.GetFiles(wlan, "*.xml"))
+                    if (Quiet("netsh", "wlan add profile filename=\"" + f + "\" user=all") == 0) back++;
+                log("  " + back + " réseau(x) Wi-Fi enregistré(s) remis sur la carte.");
+            }
+            for (int i = 0; i < 5; i++) { try { if (Directory.Exists(wlan)) Directory.Delete(wlan, true); break; } catch { System.Threading.Thread.Sleep(500); } }
+
             // 3. Cache réseau
             Quiet("ipconfig", "/flushdns");
             int c4 = Quiet("netsh", "winsock reset");
             log("  Cache réseau vidé" + (c4 == 0 ? " et réglages Internet de Windows remis à neuf." : "."));
+            log("  IMPORTANT : redémarre le PC maintenant, Internet ne remarche correctement qu'après.");
+            log("  Si le Wi-Fi dit encore « Impossible de se connecter » après le redémarrage : Paramètres › Wi-Fi › Gérer les réseaux connus ›");
+            log("  « Oublier » ta box, puis reconnecte-toi avec le mot de passe.");
             RebootNeeded = true;
         }
 

@@ -3,6 +3,26 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.3.2 — 6 décembre 2026
+Nouveautés reprises du PC à Jour d'un ami.
+- PC à Jour › **Optimisation** (nouvel onglet) :
+  - « Mode Turbo » applique d'un coup les réglages sûrs qui ne demandent pas l'administrateur : transparences, animations, Mode Jeu de Windows, enregistrement Xbox en fond coupé, publicités du menu Démarrer, plan d'alimentation hautes performances.
+  - Chaque réglage s'active ou se coupe un par un. D'autres demandent l'accord de Windows : télémétrie au minimum, Widgets neutralisés, algorithme de Nagle (latence réseau), planification GPU matérielle (HAGS).
+  - L'état d'origine est sauvegardé avant chaque changement. « Tout rétablir » remet tout comme avant.
+  - Applications préinstallées (Candy Crush, Clipchamp, Actualités…) : coche puis « Désinstaller la sélection ». Jamais Xbox, Store, Photos ni Calculatrice.
+  - Profils par jeu : ajoute le .exe d'un jeu. Quand il se lance, MyDashboard lui donne la priorité, ralentit les applis de fond (navigateurs, Spotify, lanceurs…) et peut le garder sur les cœurs performants. Tout est remis comme avant à sa fermeture. Rien n'est jamais fermé : Discord et les appels restent actifs.
+- PC à Jour › **Activation** (nouvel onglet) : état des licences Windows et Office, clé d'origine gravée dans le BIOS (avec « Copier »), et saisie d'une clé que tu possèdes.
+- PC à Jour › Démarrage : bouton « BIOS », qui redémarre le PC directement dans l'écran du BIOS / UEFI.
+- Espace disque › Nettoyer : nouvelle section « Registre et périphériques ».
+  - Elle retrouve les entrées du registre laissées par des programmes déjà désinstallés, et les périphériques fantômes (manettes, casques, clés USB, écrans débranchés dont Windows garde la trace).
+  - Coche, puis « Corriger la sélection » : point de restauration, et chaque clé sauvegardée en .reg avant d'être retirée (bouton « Sauvegardes du registre »).
+  - Nouveau bouton « Simuler » : montre ce que le nettoyage ferait, sans rien toucher.
+- Mon PC :
+  - chaque pièce (processeur, carte mère, RAM, carte graphique, écrans, disques, réseau, son) a un lien « Fiche » vers le site du fabricant, et « Pilotes » pour Intel, NVIDIA, AMD et Realtek ;
+  - périphériques en détail : souris, claviers, manettes, casques, webcams, imprimantes, en USB et Bluetooth, avec leur fabricant ;
+  - ligne « Prérequis Windows 11 » : TPM 2.0, UEFI et Secure Boot en place ou non, et quoi régler dans le BIOS.
+- PC à Jour, réparation Wi-Fi : les réseaux Wi-Fi enregistrés sont gardés quand la carte est réinstallée. Sans ça, Windows pouvait dire « Impossible de se connecter à ce réseau » après la réparation. La marche à suivre le rappelle aussi : redémarrer, puis « Oublier » le réseau si besoin.
+
 ## 0.3.1 — 6 décembre 2026
 - Fichiers › Convertir prend aussi les documents :
   - Word (DOC, DOCX), texte (TXT, RTF) et LibreOffice Writer (ODT) → PDF, Word, LibreOffice, ancien Word, RTF ou texte ;

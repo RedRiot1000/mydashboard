@@ -558,6 +558,7 @@ namespace MyDashboard.DisqueApp
         /// <summary>Pour les rendus de vérification : choisit l'onglet affiché.</summary>
         public void SelectTab(int i)
         {
+            if (i == 11) { SetMode(true); clean.DemoSimulation(); return; }   // le Nettoyeur : registre et périphériques, après une simulation
             if (i == 10) { SetMode(true); return; }   // rendus de vérification : le Nettoyeur
             if (i >= 20) { SetMode(2); if (i > 20) dupes.DemoState(i - 20); return; }   // les doublons (21 = en cours, 22 = vide)
             string[] tabs = { "TabCulprits", "TabDirs", "TabFiles", "TabTypes", "TabHelp" };

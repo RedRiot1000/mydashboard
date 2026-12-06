@@ -31,7 +31,13 @@ namespace MyDashboard.PcAJourApp
         }
         /// <summary>Première visite : lance l'analyse (pas au démarrage de MyDashboard).</summary>
         public override void OnShown() { page.FirstShow(); }
-        public override bool Busy { get { return page != null && (page.StartupBusy || page.UninstallBusy); } }
+        public PcAJourModule()
+        {
+            // les profils par jeu surveillent même si la page n'a pas été ouverte
+            if (Application.Current == null) return;
+            Application.Current.Dispatcher.BeginInvoke(new Action(() => { if (Shell.Current != null && !Shell.Current.Still) GameWatch.Start(); }), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        }
+        public override bool Busy { get { return page != null && (page.StartupBusy || page.UninstallBusy || page.OptimBusy); } }
         public override string BusyText { get { return page != null && page.UninstallBusy ? "Une désinstallation est en cours." : "Un réglage du démarrage est en cours."; } }
         /// <summary>Rendus de vérification : 10 = Démarrage, 20 / 21 / 22 = Désinstaller (liste, en cours, restes), 30 / 31 = Réseau (avant / après test).</summary>
         public override void SelectTab(int i)
@@ -41,6 +47,8 @@ namespace MyDashboard.PcAJourApp
             if (i >= 20 && i <= 22) { page.SetMode(2); page.UninstallDemo(i - 20); }
             if (i >= 30 && i <= 31) { page.SetMode(3); page.NetworkDemo(i - 30); }
             if (i == 40) page.WifiDemo();
+            if (i == 50) page.SetMode(4);
+            if (i == 60) page.SetMode(5);
         }
         public override HomeStatus GetHomeStatus()
         {
@@ -65,17 +73,20 @@ namespace MyDashboard.PcAJourApp
         readonly Border sumCardRef;
         readonly ScrollViewer listScroll;
         readonly Grid mainGrid;
-        readonly RadioButton modeCheck, modeStart, modeUninst, modeNet;
+        readonly RadioButton modeCheck, modeStart, modeUninst, modeNet, modeOptim, modeAct;
         StartupView startup;
         UninstallView uninst;
         NetworkView net;
+        OptimView optim;
+        ActivationView act;
+        public bool OptimBusy { get { return optim != null && optim.Busy; } }
         int mode;
         public bool StartupBusy { get { return startup != null && startup.Busy; } }
         public bool UninstallBusy { get { return uninst != null && uninst.Busy; } }
         public void UninstallDemo(int s) { if (uninst != null) uninst.DemoState(s); }
         public void NetworkDemo(int s) { if (net != null) net.DemoState(s); }
 
-        /// <summary>0 = vérifier le PC, 1 = démarrage, 2 = désinstaller, 3 = réseau.</summary>
+        /// <summary>0 = vérifier le PC, 1 = démarrage, 2 = désinstaller, 3 = réseau, 4 = optimisation, 5 = activation.</summary>
         public void SetMode(int m)
         {
             mode = m;
@@ -97,17 +108,33 @@ namespace MyDashboard.PcAJourApp
                 Grid.SetRow(net, 1); Grid.SetRowSpan(net, 2);
                 mainGrid.Children.Add(net);
             }
+            if (m == 4 && optim == null)
+            {
+                optim = new OptimView(demo);
+                Grid.SetRow(optim, 1); Grid.SetRowSpan(optim, 2);
+                mainGrid.Children.Add(optim);
+            }
+            if (m == 5 && act == null)
+            {
+                act = new ActivationView(demo);
+                Grid.SetRow(act, 1); Grid.SetRowSpan(act, 2);
+                mainGrid.Children.Add(act);
+            }
             if (net != null && m != 3) net.Hidden();
             var chk = m == 0 ? Visibility.Visible : Visibility.Collapsed;
             headRight.Visibility = chk; sumCardRef.Visibility = chk; listScroll.Visibility = chk;
             if (startup != null) startup.Visibility = m == 1 ? Visibility.Visible : Visibility.Collapsed;
             if (uninst != null) uninst.Visibility = m == 2 ? Visibility.Visible : Visibility.Collapsed;
             if (net != null) net.Visibility = m == 3 ? Visibility.Visible : Visibility.Collapsed;
-            var rb = m == 1 ? modeStart : m == 2 ? modeUninst : m == 3 ? modeNet : modeCheck;
+            if (optim != null) optim.Visibility = m == 4 ? Visibility.Visible : Visibility.Collapsed;
+            if (act != null) act.Visibility = m == 5 ? Visibility.Visible : Visibility.Collapsed;
+            var rb = m == 1 ? modeStart : m == 2 ? modeUninst : m == 3 ? modeNet : m == 4 ? modeOptim : m == 5 ? modeAct : modeCheck;
             if (rb.IsChecked != true) rb.IsChecked = true;
             if (m == 1) startup.Shown();
             if (m == 2) uninst.Shown();
             if (m == 3) net.Shown();
+            if (m == 4) optim.Shown();
+            if (m == 5) act.Shown();
         }
 
         static RadioButton ModeRadio(string glyph, string text, bool on)
@@ -154,7 +181,11 @@ namespace MyDashboard.PcAJourApp
             modeStart = ModeRadio("\uE7E8", "Démarrage", false);
             modeUninst = ModeRadio("\uE74D", "Désinstaller", false);
             modeNet = ModeRadio("\uE968", "Réseau", false);
-            modes.Children.Add(modeCheck); modes.Children.Add(modeStart); modes.Children.Add(modeUninst); modes.Children.Add(modeNet);
+            modeOptim = ModeRadio("", "Optimisation", false);
+            modeAct = ModeRadio("", "Activation", false);
+            modes.Children.Add(modeCheck); modes.Children.Add(modeStart); modes.Children.Add(modeUninst); modes.Children.Add(modeNet); modes.Children.Add(modeOptim); modes.Children.Add(modeAct);
+            modeOptim.Checked += (s, e) => { if (mode != 4) SetMode(4); };
+            modeAct.Checked += (s, e) => { if (mode != 5) SetMode(5); };
             modeCheck.Checked += (s, e) => { if (mode != 0) SetMode(0); };
             modeStart.Checked += (s, e) => { if (mode != 1) SetMode(1); };
             modeUninst.Checked += (s, e) => { if (mode != 2) SetMode(2); };
@@ -611,6 +642,8 @@ namespace MyDashboard.PcAJourApp
             int log = a.IndexOf("--log");
             if (log >= 0 && log + 1 < a.Count) LogFile = a[log + 1];
             int run = a.IndexOf(Flag);
+            // réglages d'Optimisation et clé d'Activation : sans fenêtre, le code de sortie donne le nombre d'échecs
+            if (a.Contains(SilentAdmin.Flag)) { Environment.Exit(SilentAdmin.Run(a.Skip(run + 1).Where(j => j.StartsWith("tweak=") || j.StartsWith("key=")).ToList())); return; }
             var jobs = a.Skip(run + 1).Where(j => Array.IndexOf(new[] { "wu", "winget", "nv", "fix" }, j.Split('=')[0]) >= 0).ToList();
             app.Run(new RunWindow(jobs, dry, LogFile != null));
         }

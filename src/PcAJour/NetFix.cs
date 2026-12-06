@@ -110,7 +110,9 @@ namespace MyDashboard.PcAJourApp
                 "1. Coche cette ligne, puis clique sur « Réparer » en haut. Windows demande l'autorisation.\n"
                 + "   MyDashboard empêche Windows de mettre " + card + " en veille (la cause la plus fréquente des coupures),\n"
                 + "   réinstalle son pilote proprement et vide le cache réseau. Internet coupe quelques secondes.\n\n"
-                + "2. Redémarre le PC.\n\n"
+                + "2. Redémarre le PC (obligatoire : Internet ne remarche bien qu'après).\n"
+                + "   Si le Wi-Fi dit « Impossible de se connecter à ce réseau » : Paramètres › Réseau et Internet › Wi-Fi ›\n"
+                + "   Gérer les réseaux connus › « Oublier » ta box, puis reconnecte-toi avec le mot de passe.\n\n"
                 + "3. Si le problème revient, installe un pilote plus récent :\n"
                 + (intel
                     ? "   « Pilote Intel » ouvre l'assistant d'Intel, qui trouve et installe le bon pilote tout seul.\n"

@@ -83,6 +83,10 @@ namespace MyDashboard
             int cpt = Array.IndexOf(args, "--capteurs-test");
             if (cpt >= 0 && cpt + 1 < args.Length) { MonPcApp.Sensors.SelfTest(args[cpt + 1]); return; }
             // --pcajour-do … : processus administrateur qui installe les mises à jour de PC à Jour (pas d'instance unique)
+            // --disque-admin travail.json : retire le registre orphelin et les périphériques fantômes choisis dans le Nettoyeur (administrateur)
+            if (args.Contains(DisqueApp.RegClean.AdminFlag)) { DisqueApp.RegClean.RunAdmin(args); return; }
+            int rgt = Array.IndexOf(args, "--registre-test");
+            if (rgt >= 0 && rgt + 1 < args.Length) { DisqueApp.RegClean.SelfTest(args[rgt + 1]); return; }
             if (args.Contains(PcAJourApp.AdminRun.Flag)) { PcAJourApp.AdminRun.Run(args.ToList()); return; }
             // tests de Garage sans fenêtre
             if (args.Contains("--garage-selftest") || args.Contains("--garage-scan") || args.Contains("--garage-saves-test")) { GarageApp.GarageModule.TestMain(args); return; }

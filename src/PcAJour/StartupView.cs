@@ -40,6 +40,10 @@ namespace MyDashboard.PcAJourApp
             refreshBtn = Ui.Button("Ghost", Ui.IconLabel("\uE72C", "Actualiser"), () => Load());
             refreshBtn.Margin = new Thickness(0, 0, 10, 0);
             btns.Children.Add(refreshBtn);
+            var biosBtn = Ui.Button("Ghost", Ui.IconLabel("", "BIOS"), RebootToFirmware);
+            biosBtn.Margin = new Thickness(0, 0, 10, 0);
+            biosBtn.ToolTip = "Redémarre le PC directement dans l'écran du BIOS / UEFI (TPM, Secure Boot, XMP, ordre de démarrage…)";
+            btns.Children.Add(biosBtn);
             bulkText = new TextBlock { Text = "Couper ceux qui peuvent attendre" };
             var bl = new StackPanel { Orientation = Orientation.Horizontal };
             var bg = Ui.Icon("\uE7E8", 13); bg.Foreground = Brushes.White; bg.Margin = new Thickness(0, 1, 9, 0);
@@ -250,6 +254,34 @@ namespace MyDashboard.PcAJourApp
             if (done > 0) Shell.Current.Toast(on ? (done == 1 ? what[0].Name + " se relancera avec Windows" : done + " programmes remis au démarrage")
                                                  : (done == 1 ? what[0].Name + " ne se lancera plus avec Windows" : done + " programmes coupés au démarrage"), on ? "\uE768" : "\uE7E8");
             if (errors.Count > 0) MessageBox.Show(Window.GetWindow(this), string.Join("\n", errors), "PC à Jour", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+
+        // =============================================================== BIOS
+
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool GetFirmwareType(ref int type);
+
+        static bool IsUefi() { try { int t = 0; return GetFirmwareType(ref t) && t == 2; } catch { return false; } }
+
+        /// <summary>Redémarre le PC directement dans l'écran du BIOS / UEFI, après confirmation (repris du PC à Jour 1.1 de l'ami).</summary>
+        void RebootToFirmware()
+        {
+            var owner = Window.GetWindow(this);
+            if (!IsUefi())
+            {
+                MessageBox.Show(owner, "Ce PC démarre en mode BIOS hérité (Legacy) : Windows ne peut pas l'envoyer directement dans le BIOS.\n\nRedémarre et appuie sur la touche du BIOS au démarrage (souvent Suppr ou F2).", "PC à Jour", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            if (MessageBox.Show(owner, "Le PC va redémarrer dans 10 secondes et ouvrir le BIOS.\n\nEnregistre ton travail et ferme tes applications avant de valider. Windows va demander ton accord.",
+                    "PC à Jour : redémarrer vers le BIOS", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
+            if (demo) return;
+            try
+            {
+                // /fw demande l'administrateur
+                Process.Start(new ProcessStartInfo("shutdown.exe", "/r /fw /t 10") { UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden });
+                Shell.Current.Toast("Redémarrage vers le BIOS dans 10 secondes", "");
+            }
+            catch (Win32Exception) { }
+            catch (Exception e) { MessageBox.Show(owner, "Windows n'a pas pu lancer le redémarrage : " + e.Message, "PC à Jour", MessageBoxButton.OK, MessageBoxImage.Warning); }
         }
 
         // =============================================================== rendus de vérification

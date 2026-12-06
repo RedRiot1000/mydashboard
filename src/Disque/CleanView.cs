@@ -42,8 +42,17 @@ namespace MyDashboard.DisqueApp
         readonly Border adminBar;
         volatile bool cancel;
         bool measuring, cleaning, measuredOnce;
+        // registre orphelin et périphériques fantômes
+        List<RegIssue> regs = new List<RegIssue>();
+        List<GhostDevice> devs = new List<GhostDevice>();
+        readonly StackPanel regPanel = new StackPanel();
+        readonly TextBlock regStatus;
+        readonly Button fixBtn, simBtn;
+        readonly ScrollViewer listScroll;
+        readonly FrameworkElement regAnchor;
+        bool regScanning, fixing, regScanned;
 
-        public bool Busy { get { return cleaning; } }
+        public bool Busy { get { return cleaning || fixing; } }
         public void Cancel() { cancel = true; }
 
         public CleanView(bool demo, bool isAdmin, Action relaunchAdmin)
@@ -61,6 +70,10 @@ namespace MyDashboard.DisqueApp
             measureBtn = Ui.Button("Ghost", Ui.IconLabel("", "Remesurer"), () => StartMeasure(false));
             measureBtn.Margin = new Thickness(0, 0, 10, 0);
             btns.Children.Add(measureBtn);
+            simBtn = Ui.Button("Ghost", Ui.IconLabel("\uE9D9", "Simuler"), Simulate);
+            simBtn.Margin = new Thickness(0, 0, 10, 0);
+            simBtn.ToolTip = "Montre ce que le nettoyage ferait (fichiers, registre, périphériques) sans rien toucher.";
+            btns.Children.Add(simBtn);
             cleanText = new TextBlock { Text = "Nettoyer" };
             var cl = new StackPanel { Orientation = Orientation.Horizontal };
             var cg = Ui.Icon("", 13); cg.Margin = new Thickness(0, 1, 9, 0); cg.Foreground = Brushes.White;
@@ -170,7 +183,37 @@ namespace MyDashboard.DisqueApp
                 + "Ce qui est en cours d'utilisation est laissé en place.", 11.5, FontWeights.Normal, "FaintText", new Thickness(16, 6, 16, 8));
             foot.TextWrapping = TextWrapping.Wrap;
             list.Children.Add(foot);
+
+            // --- registre et périphériques ---
+            var rh = new DockPanel { Margin = new Thickness(10, 14, 14, 4) };
+            var rbtns = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            DockPanel.SetDock(rbtns, Dock.Right);
+            var openBk = Ui.Button("Ghost", Ui.IconLabel("\uE8B7", "Sauvegardes du registre"), OpenBackups);
+            openBk.Margin = new Thickness(0, 0, 10, 0);
+            rbtns.Children.Add(openBk);
+            fixBtn = Ui.Button("Primary", Ui.IconLabel("\uE90F", "Corriger la sélection"), OnFixClick);
+            rbtns.Children.Add(fixBtn);
+            rh.Children.Add(rbtns);
+            var rtitle = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            rtitle.Children.Add(Ui.Text("Registre et périphériques", 16, FontWeights.SemiBold, "Text", new Thickness(0)));
+            regStatus = Ui.Text("Recherche…", 12, FontWeights.Normal, "FaintText", new Thickness(0, 2, 0, 0));
+            regStatus.TextWrapping = TextWrapping.Wrap;
+            rtitle.Children.Add(regStatus);
+            rh.Children.Add(rtitle);
+            var sep = new Border { BorderThickness = new Thickness(0, 1, 0, 0), Margin = new Thickness(0, 8, 0, 0), Child = rh };
+            sep.SetResourceReference(Border.BorderBrushProperty, "Line");
+            regAnchor = sep;
+            list.Children.Add(sep);
+            list.Children.Add(regPanel);
+            var rfoot = Ui.Text("Seules les entrées sûres sont proposées : un programme désinstallé dont le fichier n'existe plus sur un disque interne, "
+                + "un périphérique débranché (USB, écran, casque, téléphone…) qui se réinstallera tout seul si tu le rebranches. "
+                + "Chaque clé du registre est sauvegardée en .reg avant d'être retirée (double-clic dessus pour la remettre), et un point de restauration est créé.",
+                11.5, FontWeights.Normal, "FaintText", new Thickness(16, 6, 16, 10));
+            rfoot.TextWrapping = TextWrapping.Wrap;
+            list.Children.Add(rfoot);
+
             var sv = new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+            listScroll = sv;
             var listCard = new Border { Child = sv, Padding = new Thickness(0) };
             listCard.SetResourceReference(StyleProperty, "CardBox");
             SetRow(listCard, 2);
@@ -193,6 +236,205 @@ namespace MyDashboard.DisqueApp
             if (!measuredOnce && !demo) StartMeasure(false);
         }
 
+        // =============================================================== registre et périphériques
+
+        void StartRegScan()
+        {
+            if (regScanning || fixing || demo) return;
+            regScanning = true;
+            regStatus.Text = "Recherche des entrées orphelines et des périphériques débranchés…";
+            SetButtons();
+            List<RegIssue> r = null; List<GhostDevice> d = null;
+            Task.Run(() => { try { r = RegClean.Scan(); } catch { } try { d = RegClean.ScanDevices(); } catch { } })
+                .ContinueWith(t => Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    regs = r ?? new List<RegIssue>(); devs = d ?? new List<GhostDevice>();
+                    regScanning = false; regScanned = true;
+                    RenderReg(null);
+                })));
+        }
+
+        void RenderReg(string after)
+        {
+            regPanel.Children.Clear();
+            if (regs.Count > 0) regPanel.Children.Add(SubHead("Entrées du registre orphelines", regs.Count, () => regs.Cast<object>()));
+            foreach (var i in regs)
+            {
+                var it = i;
+                regPanel.Children.Add(PickRow(i.Selected, v => { it.Selected = v; SetButtons(); }, i.Title, i.Kind + "  ·  " + i.Detail, i.Machine ? "admin" : null));
+            }
+            if (devs.Count > 0) regPanel.Children.Add(SubHead("Périphériques fantômes", devs.Count, () => devs.Cast<object>()));
+            foreach (var d in devs)
+            {
+                var dv = d;
+                regPanel.Children.Add(PickRow(d.Selected, v => { dv.Selected = v; SetButtons(); }, d.Name, RegClean.ClassLabel(d.Class) + "  ·  débranché, Windows en garde la trace", "admin"));
+            }
+            if (after != null) regStatus.Text = after;
+            else if (regs.Count + devs.Count == 0) regStatus.Text = "Rien à corriger : pas d'entrée orpheline ni de périphérique fantôme.";
+            else regStatus.Text = regs.Count + " entrée" + (regs.Count > 1 ? "s" : "") + " du registre orpheline" + (regs.Count > 1 ? "s" : "") + ", "
+                + devs.Count + " périphérique" + (devs.Count > 1 ? "s" : "") + " fantôme" + (devs.Count > 1 ? "s" : "") + ". Coche ce que tu veux retirer, puis « Corriger la sélection ».";
+            SetButtons();
+        }
+
+        UIElement SubHead(string text, int count, Func<IEnumerable<object>> items)
+        {
+            var dp = new DockPanel { Margin = new Thickness(16, 10, 16, 2) };
+            var all = new TextBlock { Text = "Tout cocher / décocher", FontSize = 11.5, Cursor = System.Windows.Input.Cursors.Hand, VerticalAlignment = VerticalAlignment.Center };
+            all.SetResourceReference(TextBlock.ForegroundProperty, "AccentSolid");
+            all.MouseLeftButtonUp += (s, e) =>
+            {
+                var l = items().ToList();
+                bool any = l.Any(o => !IsSel(o));
+                foreach (var o in l) { var ri = o as RegIssue; if (ri != null) ri.Selected = any; var gd = o as GhostDevice; if (gd != null) gd.Selected = any; }
+                RenderReg(regStatus.Text);
+            };
+            DockPanel.SetDock(all, Dock.Right);
+            dp.Children.Add(all);
+            dp.Children.Add(Ui.Text(text + "  (" + count + ")", 12.5, FontWeights.SemiBold, "SubText", new Thickness(0)));
+            return dp;
+        }
+
+        static bool IsSel(object o) { var ri = o as RegIssue; if (ri != null) return ri.Selected; var gd = o as GhostDevice; return gd != null && gd.Selected; }
+
+        UIElement PickRow(bool on, Action<bool> changed, string title, string detail, string pill)
+        {
+            var g = new Grid { Margin = new Thickness(16, 5, 16, 5) };
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            g.ColumnDefinitions.Add(new ColumnDefinition());
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var cb = new CheckBox { IsChecked = on, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0), IsEnabled = !fixing };
+            cb.Checked += (s, e) => changed(true);
+            cb.Unchecked += (s, e) => changed(false);
+            g.Children.Add(cb);
+            var sp = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            var t = Ui.Text(title, 13, FontWeights.Medium, "Text", new Thickness(0));
+            t.TextTrimming = TextTrimming.CharacterEllipsis;
+            sp.Children.Add(t);
+            var d = Ui.Text(detail, 11.5, FontWeights.Normal, "FaintText", new Thickness(0, 1, 0, 0));
+            d.TextTrimming = TextTrimming.CharacterEllipsis; d.ToolTip = detail;
+            sp.Children.Add(d);
+            Grid.SetColumn(sp, 1); g.Children.Add(sp);
+            if (pill != null && !isAdmin)
+            {
+                var b = new Border { CornerRadius = new CornerRadius(7), Padding = new Thickness(7, 1, 7, 2), Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
+                    Background = new SolidColorBrush(Color.FromArgb(0x26, 0xF5, 0x9E, 0x0B)) };
+                b.Child = new TextBlock { Text = pill, FontSize = 10.5, FontWeight = FontWeights.SemiBold, Foreground = new SolidColorBrush(Modules.C("#FCD34D")) };
+                b.ToolTip = "Windows demandera l'autorisation au moment de corriger.";
+                Grid.SetColumn(b, 2); g.Children.Add(b);
+            }
+            return g;
+        }
+
+        void OpenBackups()
+        {
+            try
+            {
+                Directory.CreateDirectory(RegClean.BackupRoot);
+                System.Diagnostics.Process.Start("explorer.exe", "\"" + RegClean.BackupRoot + "\"");
+            }
+            catch { }
+        }
+
+        void OnFixClick()
+        {
+            var ri = regs.Where(x => x.Selected).ToList();
+            var dv = devs.Where(x => x.Selected).ToList();
+            if (ri.Count + dv.Count == 0 || demo || fixing) return;
+            bool elevate = !isAdmin && RegClean.NeedsAdmin(ri, dv);
+            var msg = "Retirer " + (ri.Count > 0 ? ri.Count + " entrée" + (ri.Count > 1 ? "s" : "") + " du registre" : "")
+                + (ri.Count > 0 && dv.Count > 0 ? " et " : "") + (dv.Count > 0 ? dv.Count + " périphérique" + (dv.Count > 1 ? "s" : "") + " fantôme" + (dv.Count > 1 ? "s" : "") : "") + " ?\n\n"
+                + "Un point de restauration est créé d'abord, et chaque clé est sauvegardée en .reg (bouton « Sauvegardes du registre »)."
+                + (elevate ? "\n\nWindows va demander l'autorisation (droits administrateur)." : "");
+            if (MessageBox.Show(Window.GetWindow(this), msg, "Espace disque", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            fixing = true;
+            SetButtons();
+            regStatus.Text = elevate ? "En attente de l'autorisation de Windows…" : "Correction en cours…";
+            RegFixResult res = null;
+            Task.Run(() =>
+            {
+                try
+                {
+                    res = elevate ? RegClean.RunElevated(ri, dv)
+                        : RegClean.Fix(ri, dv, false, RegClean.NewBackupDir(), s => Dispatcher.BeginInvoke(new Action(() => regStatus.Text = s)));
+                }
+                catch (Exception e) { res = new RegFixResult { Error = e.Message }; }
+            }).ContinueWith(t => Dispatcher.BeginInvoke(new Action(() =>
+            {
+                fixing = false;
+                string done;
+                if (res == null) done = "Autorisation refusée : rien n'a été modifié.";
+                else if (res.Error != null) done = "Échec : " + res.Error + ".";
+                else done = ResultText(res);
+                if (res != null && res.Error == null) Shell.Current.Toast(done, "");
+                regScanned = false;
+                StartRegScanThen(done);
+            })));
+        }
+
+        void StartRegScanThen(string after)
+        {
+            regScanning = true; SetButtons();
+            List<RegIssue> r = null; List<GhostDevice> d = null;
+            Task.Run(() => { try { r = RegClean.Scan(); } catch { } try { d = RegClean.ScanDevices(); } catch { } })
+                .ContinueWith(t => Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    regs = r ?? new List<RegIssue>(); devs = d ?? new List<GhostDevice>();
+                    regScanning = false; regScanned = true;
+                    RenderReg(after);
+                })));
+        }
+
+        static string ResultText(RegFixResult r)
+        {
+            var parts = new List<string>();
+            if (r.RegFixed > 0) parts.Add(r.RegFixed + " entrée" + (r.RegFixed > 1 ? "s" : "") + " du registre" + (r.Simulated ? (r.RegFixed > 1 ? " seraient retirées" : " serait retirée") : (r.RegFixed > 1 ? " retirées" : " retirée")));
+            if (r.DevRemoved > 0) parts.Add(r.DevRemoved + " périphérique" + (r.DevRemoved > 1 ? "s" : "") + (r.Simulated ? (r.DevRemoved > 1 ? " seraient retirés" : " serait retiré") : (r.DevRemoved > 1 ? " retirés" : " retiré")));
+            if (r.RegSkipped > 0) parts.Add(r.RegSkipped + " laissée" + (r.RegSkipped > 1 ? "s" : "") + " (le programme est revenu)");
+            if (r.RegFailed + r.DevFailed > 0) parts.Add((r.RegFailed + r.DevFailed) + " échec" + (r.RegFailed + r.DevFailed > 1 ? "s" : ""));
+            if (r.NeedAdmin > 0) parts.Add(r.NeedAdmin + " demande" + (r.NeedAdmin > 1 ? "nt" : "") + " les droits administrateur");
+            if (parts.Count == 0) parts.Add("rien à faire");
+            var s = string.Join(", ", parts) + ".";
+            if (!r.Simulated && r.RegFixed + r.DevRemoved > 0) s += r.RestorePoint ? " Point de restauration créé." : " Pas de point de restauration (protection du système désactivée ?) : les .reg restent là.";
+            return char.ToUpper(s[0]) + s.Substring(1);
+        }
+
+        // =============================================================== simulation
+
+        void Simulate()
+        {
+            if (measuring || cleaning || fixing) return;
+            var chosen = rows.Where(r => r.Selected && r.Cat.Measured && r.Cat.Size > 0).ToList();
+            var ri = regs.Where(x => x.Selected).ToList();
+            var dv = devs.Where(x => x.Selected).ToList();
+            if (demo) { ShowSimulation(chosen, new RegFixResult { Simulated = true, RegFixed = ri.Count, DevRemoved = dv.Count }); return; }
+            simBtn.IsEnabled = false;
+            status.Tag = "sim";
+            status.Text = "Simulation…";
+            RegFixResult res = null;
+            Task.Run(() => { try { res = RegClean.Fix(ri, dv, true, RegClean.NewBackupDir(), s => { }); } catch { res = new RegFixResult { Simulated = true }; } })
+                .ContinueWith(t => Dispatcher.BeginInvoke(new Action(() => { ShowSimulation(chosen, res); SetButtons(); })));
+        }
+
+        void ShowSimulation(List<Row> chosen, RegFixResult res)
+        {
+            long total = chosen.Sum(r => r.Cat.Size);
+            int files = chosen.Sum(r => r.Cat.RecycleBin ? 0 : r.Cat.Files);
+            foreach (var r in rows) if (r.Cat.Measured) r.Status.Text = chosen.Contains(r) ? "serait vidé" : "laissé";
+            status.Tag = "sim";
+            status.Text = "Simulation (rien n'a été touché) : " + Fmt.Size(total) + " seraient libérés" + (files > 0 ? " (" + Fmt.Num(files) + " fichiers)" : "") + ".";
+            if (regScanned || demo) RenderReg("Simulation : " + ResultText(res));
+        }
+
+        /// <summary>Rendu de vérification : la section du registre, après une simulation.</summary>
+        public void DemoSimulation()
+        {
+            Simulate();
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() =>
+            {
+                try { var p = regAnchor.TransformToAncestor((Visual)listScroll.Content).Transform(new Point(0, 0)); listScroll.ScrollToVerticalOffset(p.Y - 10); } catch { }
+            }));
+        }
+
         // =============================================================== mesure
 
         void StartMeasure(bool afterClean)
@@ -200,7 +442,7 @@ namespace MyDashboard.DisqueApp
             if (measuring || cleaning || demo) return;
             measuring = true; cancel = false; measuredOnce = true;
             SetButtons();
-            if (!afterClean) { status.Tag = null; status.Text = "Mesure de ce qui peut être nettoyé…"; }
+            if (!afterClean) { status.Tag = null; status.Text = "Mesure de ce qui peut être nettoyé…"; StartRegScan(); }
             foreach (var r in rows) { r.Size.Text = "…"; r.Status.Text = ""; r.Cat.Measured = false; }
             UpdateTotals();
             var list = rows.ToList();
@@ -249,8 +491,10 @@ namespace MyDashboard.DisqueApp
         void SetButtons()
         {
             long sel = rows.Where(r => r.Cat.Measured && r.Selected).Sum(r => r.Cat.Size);
-            cleanBtn.IsEnabled = !measuring && !cleaning && sel > 0;
-            measureBtn.IsEnabled = !measuring && !cleaning;
+            cleanBtn.IsEnabled = !measuring && !cleaning && !fixing && sel > 0;
+            measureBtn.IsEnabled = !measuring && !cleaning && !fixing && !regScanning;
+            if (simBtn != null) simBtn.IsEnabled = !measuring && !cleaning && !fixing && !regScanning;
+            if (fixBtn != null) fixBtn.IsEnabled = !cleaning && !fixing && !regScanning && (regs.Any(x => x.Selected) || devs.Any(x => x.Selected));
             foreach (var r in rows) r.Check.IsEnabled = !cleaning;
         }
 
@@ -325,6 +569,24 @@ namespace MyDashboard.DisqueApp
                 ShowRow(r);
             }
             measuredOnce = true;
+            regs = new List<RegIssue>
+            {
+                new RegIssue { Kind = "Désinstallation orpheline", Title = "Ubisoft Connect", Machine = true, SubKey = "x", Target = @"C:\Program Files (x86)\Ubisoft\Ubisoft Game Launcher\Uninstall.exe",
+                    Detail = @"Reste dans « Applications installées » mais son désinstalleur n'existe plus : C:\Program Files (x86)\Ubisoft\Ubisoft Game Launcher\Uninstall.exe" },
+                new RegIssue { Kind = "Démarrage orphelin", Title = "Overwolf", SubKey = "x", Target = @"C:\Users\Moi\AppData\Local\Overwolf\OverwolfLauncher.exe",
+                    Detail = @"Se lance avec Windows mais le programme n'existe plus : C:\Users\Moi\AppData\Local\Overwolf\OverwolfLauncher.exe" },
+                new RegIssue { Kind = "Chemin d'application", Title = "Discord.exe", Machine = true, SubKey = "x", Target = @"D:\Discord\Discord.exe", Selected = false,
+                    Detail = @"Raccourci de Windows vers un programme qui n'existe plus : D:\Discord\Discord.exe" },
+            };
+            devs = new List<GhostDevice>
+            {
+                new GhostDevice { Class = "HIDClass", Name = "Manette Xbox One", InstanceId = "x" },
+                new GhostDevice { Class = "MEDIA", Name = "Casque HyperX Cloud II", InstanceId = "x" },
+                new GhostDevice { Class = "DiskDrive", Name = "SanDisk Cruzer Blade USB Device", InstanceId = "x" },
+                new GhostDevice { Class = "Monitor", Name = "Moniteur PnP générique", InstanceId = "x" },
+            };
+            regScanned = true;
+            RenderReg(null);
         }
     }
 }
