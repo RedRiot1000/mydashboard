@@ -50,6 +50,13 @@ namespace MyDashboard
                 if (m.HiddenByDefault && !Settings.Hidden.Contains(m.Id)) Settings.Hidden.Add(m.Id);
                 changed = true;
             }
+            // Surveille Rust (masquée par défaut) est devenue « Pourquoi ça lag ? », pour tous les jeux : on la montre une fois
+            if (!Settings.LagShown)
+            {
+                Settings.LagShown = true;
+                Settings.Hidden.Remove("rustdiag");
+                changed = true;
+            }
             if (changed && !still) Settings.Save();
 
             Title = "MyDashboard";

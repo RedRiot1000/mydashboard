@@ -43,7 +43,7 @@ namespace MyDashboard
             win.Children.Add(Section("", "Fenêtre"));
             win.Children.Add(Ui.Toggle("La croix range MyDashboard près de l'horloge au lieu de le quitter", shell.Settings.CloseToTray,
                 on => { shell.Settings.CloseToTray = on; shell.Settings.Save(); shell.UpdateTray(); }));
-            win.Children.Add(Ui.Text("Pratique pour laisser tourner Régie, Surveille Rust ou la boîte mail de Masque. Clic droit sur l'icône pour ouvrir un outil ou quitter.",
+            win.Children.Add(Ui.Text("Pratique pour laisser tourner Régie, Pourquoi ça lag ? ou la boîte mail de Masque. Clic droit sur l'icône pour ouvrir un outil ou quitter.",
                 12.5, FontWeights.Normal, "FaintText", new Thickness(0, 8, 0, 10)));
             var boot = Ui.Toggle("Lancer MyDashboard avec Windows, rangé près de l'horloge", shell.Settings.StartWithWindows,
                 on => { shell.Settings.StartWithWindows = on; shell.Settings.Save(); shell.ApplyStartWithWindows(); shell.UpdateTray(); });
@@ -216,7 +216,7 @@ namespace MyDashboard
             if (shown("coffre"))
                 KeyRow("Coffre-fort", "Remplir l'identifiant d'une appli Windows", new HotkeyBox(CoffreApp.AutoType.Combo, CoffreApp.AutoType.DefaultKey, CoffreApp.AutoType.HotId, v => CoffreApp.AutoType.SetKey(v), live));
             if (shown("rustdiag"))
-                KeyRow("Surveille Rust", "Marquer un problème (pendant une partie)", new HotkeyBox(RustDiagApp.RustDiagPage.KeyCombo, RustDiagApp.RustDiagPage.DefaultKey, RustDiagApp.RustDiagPage.HotkeyId, v => RustDiagApp.RustDiagPage.SetKey(v), live));
+                KeyRow("Pourquoi ça lag ?", "Signaler un lag (pendant une partie)", new HotkeyBox(RustDiagApp.RustDiagPage.KeyCombo, RustDiagApp.RustDiagPage.DefaultKey, RustDiagApp.RustDiagPage.HotkeyId, v => RustDiagApp.RustDiagPage.SetKey(v), live));
 
             // dans la fenêtre
             var nav = new WrapPanel();

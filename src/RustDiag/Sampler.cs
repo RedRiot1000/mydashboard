@@ -16,7 +16,7 @@ namespace MyDashboard.RustDiagApp
         public double Gpu, GpuMhz, MemMhz, GpuC, VramMo, VramTotalMo, SharedMo;
         public string Pstate = "";
         public ulong Reasons;
-        public double Main, RustTotal, CpuFreq, RustGo, RamFreeMo, PagesIn, DiskMo;
+        public double Main, RustTotal, CpuFreq, RustGo, RamFreeMo, PagesIn, DiskMo, CpuTotal;
         public string Other = "";
         public double OtherPct;
         public string Mark = "";
@@ -26,10 +26,15 @@ namespace MyDashboard.RustDiagApp
         public double VramPct { get { return VramTotalMo > 0 ? VramMo / VramTotalMo * 100 : 0; } }
     }
 
-    /// <summary>Mesure l'état du PC. Lit seulement les compteurs de Windows : ne touche jamais à la mémoire du jeu.</summary>
+    /// <summary>
+    /// Mesure l'état du PC pendant une partie de n'importe quel jeu. Lit seulement les compteurs de Windows :
+    /// ne touche jamais à la mémoire du jeu (rien que l'anti-triche puisse voir).
+    /// Le jeu : un programme rangé dans un dossier de jeux (Steam, Epic, Riot…) ou une appli plein écran depuis ~6 s.
+    /// </summary>
     public class Sampler
     {
-        readonly string target;
+        int gamePid, candidatePid, candidateSeen;
+        string gameExe;
         Dictionary<int, double> lastThreads;
         Dictionary<int, KeyValuePair<string, double>> lastOthers;
         readonly HashSet<int> denied = new HashSet<int>();
@@ -37,8 +42,57 @@ namespace MyDashboard.RustDiagApp
 
         public bool Running { get; private set; }
         public bool WallpaperOpen { get; private set; }
+        /// <summary>Nom lisible du jeu suivi (null : aucun).</summary>
+        public string GameName { get; private set; }
+        /// <summary>Nom du programme du jeu suivi (sans .exe).</summary>
+        public string GameExe { get { return gameExe; } }
 
-        public Sampler(string target) { this.target = target; }
+        /// <summary>Pour les tests : impose le programme à suivre.</summary>
+        public int ForcePid;
+
+        static bool Alive(int pid)
+        {
+            if (pid <= 0) return false;
+            try { using (var p = Process.GetProcessById(pid)) return !p.HasExited; } catch { return false; }
+        }
+
+        /// <summary>Trouve le jeu en cours : on garde le même tant qu'il tourne (passer sur le bureau ne coupe pas la partie).</summary>
+        void FindGame()
+        {
+            if (gamePid != 0 && Alive(gamePid)) return;
+            gamePid = 0; gameExe = null; GameName = null;
+            int pid = 0; string label = null;
+            if (ForcePid > 0 && Alive(ForcePid)) pid = ForcePid;
+            if (pid == 0)
+                try
+                {
+                    var w = CaptureApp.GameWatch.Find(CaptureApp.CapSettings.Get());
+                    if (w != null) { pid = w.Pid; label = CaptureApp.Screens.Pretty(w.Exe); }
+                }
+                catch { }
+            if (pid == 0)
+            {
+                // une appli plein écran (hors navigateurs, vidéo…) : il faut la voir 3 fois de suite
+                int fp; string fl;
+                if (MonPcApp.TempRecorder.FullscreenApp(out fl, out fp) && fp > 0)
+                {
+                    if (fp == candidatePid) candidateSeen++; else { candidatePid = fp; candidateSeen = 1; }
+                    if (candidateSeen >= 3) { pid = fp; label = fl; }
+                }
+                else { candidatePid = 0; candidateSeen = 0; }
+            }
+            if (pid == 0) return;
+            try
+            {
+                using (var p = Process.GetProcessById(pid))
+                {
+                    gamePid = pid; gameExe = p.ProcessName;
+                    GameName = string.IsNullOrWhiteSpace(label) ? p.ProcessName : label;
+                    if (gameExe.Equals("RustClient", StringComparison.OrdinalIgnoreCase)) GameName = "Rust";
+                }
+            }
+            catch { gamePid = 0; }
+        }
 
         static bool Exists(string name)
         {
@@ -51,15 +105,15 @@ namespace MyDashboard.RustDiagApp
         public Sample Tick()
         {
             WallpaperOpen = Exists("wallpaper64") || Exists("wallpaper32");
-            Running = Exists(target);
+            FindGame();
+            Running = gamePid != 0;
             if (!Running) { lastThreads = null; lastOthers = null; return null; }
 
             var all = Process.GetProcesses();
             try
             {
-                var game = all.Where(p => p.ProcessName.Equals(target, StringComparison.OrdinalIgnoreCase))
-                              .OrderByDescending(p => p.WorkingSet64).FirstOrDefault();
-                if (game == null) { Running = false; return null; }
+                var game = all.FirstOrDefault(p => p.Id == gamePid);
+                if (game == null) { Running = false; gamePid = 0; return null; }
 
                 var threads = ReadThreads(game);
                 var others = ReadOthers(all, game.Id);
@@ -85,6 +139,7 @@ namespace MyDashboard.RustDiagApp
                 }
 
                 ReadGpu(s);
+                if (!s.HasGpu) ReadGpuWindows(s);
                 ReadWindows(s);
                 return s;
             }
@@ -143,6 +198,23 @@ namespace MyDashboard.RustDiagApp
             catch { }
         }
 
+        /// <summary>Carte graphique sans nvidia-smi (AMD, Intel) : occupation du moteur 3D d'après Windows.</summary>
+        static void ReadGpuWindows(Sample s)
+        {
+            try
+            {
+                double sum = 0; bool any = false;
+                foreach (var e in Wmi("SELECT Name, UtilizationPercentage FROM Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine"))
+                {
+                    var n = Convert.ToString(e["Name"]);
+                    if (n == null || n.IndexOf("engtype_3D", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    sum += Convert.ToDouble(e["UtilizationPercentage"]); any = true;
+                }
+                if (any) { s.Gpu = Math.Min(100, Math.Round(sum)); s.HasGpu = true; }
+            }
+            catch { }
+        }
+
         static IEnumerable<ManagementBaseObject> Wmi(string query)
         {
             using (var q = new ManagementObjectSearcher(query))
@@ -163,6 +235,12 @@ namespace MyDashboard.RustDiagApp
             {
                 var d = Wmi("SELECT DiskBytesPersec FROM Win32_PerfFormattedData_PerfDisk_PhysicalDisk WHERE Name='_Total'").First();
                 s.DiskMo = Math.Round(Convert.ToDouble(d["DiskBytesPersec"]) / 1048576.0, 1);
+            }
+            catch { }
+            try
+            {
+                var t = Wmi("SELECT PercentProcessorTime FROM Win32_PerfFormattedData_PerfOS_Processor WHERE Name='_Total'").First();
+                s.CpuTotal = Convert.ToDouble(t["PercentProcessorTime"]);
             }
             catch { }
             try
@@ -191,17 +269,20 @@ namespace MyDashboard.RustDiagApp
             get { return System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MyDashboard", "rustdiag", "Enregistrements"); }
         }
 
-        public Recorder()
+        public Recorder(string game)
         {
             Directory.CreateDirectory(Folder);
-            Path = System.IO.Path.Combine(Folder, "rust_" + DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss") + ".csv");
-            File.WriteAllText(Path, "Heure;Marque;GPU_pct;GPU_MHz;VRAM_MHz;GPU_C;VRAM_Mo;VRAM_debord_Mo;Pstate;GPU_raisons;Fil_principal_pct;Rust_total_pct;CPU_freq_pct;Rust_Go;RAM_dispo_Mo;Pages_lues_s;Disque_Mo_s;Autre_process;Autre_pct;Box_ms_max;Box_pertes;Internet_ms_max;Internet_pertes\r\n", new UTF8Encoding(true));
+            var safe = new string((game ?? "jeu").Select(c => System.IO.Path.GetInvalidFileNameChars().Contains(c) ? '_' : c).ToArray()).Trim();
+            if (safe.Length == 0) safe = "jeu";
+            if (safe.Length > 40) safe = safe.Substring(0, 40);
+            Path = System.IO.Path.Combine(Folder, safe + "_" + DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss") + ".csv");
+            File.WriteAllText(Path, "Heure;Marque;GPU_pct;GPU_MHz;VRAM_MHz;GPU_C;VRAM_Mo;VRAM_debord_Mo;Pstate;GPU_raisons;Fil_principal_pct;Jeu_total_pct;CPU_freq_pct;Jeu_Go;RAM_dispo_Mo;Pages_lues_s;Disque_Mo_s;Autre_process;Autre_pct;Box_ms_max;Box_pertes;Internet_ms_max;Internet_pertes;CPU_total_pct\r\n", new UTF8Encoding(true));
         }
 
         public void Add(Sample s)
         {
             var v = new object[] { s.Time.ToString("HH:mm:ss"), s.Mark, s.Gpu, s.GpuMhz, s.MemMhz, s.GpuC, s.VramMo, s.SharedMo, s.Pstate,
-                "0x" + s.Reasons.ToString("X"), s.Main, s.RustTotal, s.CpuFreq, s.RustGo, s.RamFreeMo, s.PagesIn, s.DiskMo, s.Other, s.OtherPct, s.BoxMs, s.BoxLost, s.NetMs, s.NetLost };
+                "0x" + s.Reasons.ToString("X"), s.Main, s.RustTotal, s.CpuFreq, s.RustGo, s.RamFreeMo, s.PagesIn, s.DiskMo, s.Other, s.OtherPct, s.BoxMs, s.BoxLost, s.NetMs, s.NetLost, s.CpuTotal };
             try { File.AppendAllText(Path, string.Join(";", v) + "\r\n", new UTF8Encoding(false)); } catch { }
         }
     }

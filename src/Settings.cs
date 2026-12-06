@@ -17,7 +17,8 @@ namespace MyDashboard
         public double Height { get; set; }
         public bool Maximized { get; set; }
         public string LastSeenVersion { get; set; }   // dernière version dont les nouveautés ont été lues
-        public string IconVersion { get; set; }       // version pour laquelle Windows a été prévenu que l'icône de l'exe a changé
+        public string IconVersion { get; set; }
+        public bool LagShown { get; set; }            // « Pourquoi ça lag ? » (ex-Surveille Rust, masquée) remise dans la barre une fois       // version pour laquelle Windows a été prévenu que l'icône de l'exe a changé
         public bool HasPos { get; set; }              // position de la fenêtre retenue
         public double Left { get; set; }
         public double Top { get; set; }

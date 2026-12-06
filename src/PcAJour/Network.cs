@@ -144,7 +144,7 @@ namespace MyDashboard.PcAJourApp
                 Wifi = ni.NetworkInterfaceType == NetworkInterfaceType.Wireless80211,
                 Speed = ni.Speed,
                 Gateway = GatewayOf(ni).ToString(),
-                OtherUp = real.Count(n => n != ni && GatewayOf(n) != null),
+                OtherUp = real.Count(n => n.Id != ni.Id && GatewayOf(n) != null),   // Outgoing() relit la liste : comparer par Id, pas par objet
             };
             try
             {

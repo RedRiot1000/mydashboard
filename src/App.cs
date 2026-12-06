@@ -121,9 +121,12 @@ namespace MyDashboard
             if (args.Contains(PcAJourApp.AdminRun.Flag)) { PcAJourApp.AdminRun.Run(args.ToList()); return; }
             // tests de Garage sans fenêtre
             if (args.Contains("--garage-selftest") || args.Contains("--garage-scan") || args.Contains("--garage-saves-test")) { GarageApp.GarageModule.TestMain(args); return; }
-            // test de l'analyse de Surveille Rust sans fenêtre
+            // test de l'analyse de « Pourquoi ça lag ? » sans fenêtre
             int rt = Array.IndexOf(args, "--rustdiag-selftest");
             if (rt >= 0 && rt + 1 < args.Length) { RustDiagApp.RustDiagModule.SelfTest(args[rt + 1]); return; }
+            // « Vérifier maintenant » + deux mesures réelles, sans fenêtre (lecture seule)
+            int lt = Array.IndexOf(args, "--lag-test");
+            if (lt >= 0 && lt + 1 < args.Length) { RustDiagApp.RustDiagModule.LagTest(args[lt + 1]); return; }
 
             // mesure du Nettoyeur sans fenêtre (lecture seule, rien n'est supprimé)
             int nt = Array.IndexOf(args, "--nettoyeur-test");

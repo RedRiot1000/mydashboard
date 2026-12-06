@@ -3,6 +3,13 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.4.8 — 6 décembre 2026
+- **Pourquoi ça lag ?** (l'ancienne Surveille Rust, maintenant pour tous les jeux et visible dans la barre) :
+  - **Vérifier maintenant** : en 15 à 20 secondes, un bilan du PC (processeur, mémoire, disques, températures, mode d'alimentation, programmes en fond) et de la connexion (câble ou Wi-Fi, ping vers la box et vers Internet, pertes, programmes qui utilisent Internet), avec ce qu'il faut corriger. Rien n'est modifié.
+  - **En partie** : le jeu est repéré tout seul (Steam, Epic, Riot… ou un jeu plein écran). Appuie sur **Ctrl+F9 dès que ça lag** : MyDashboard compare les 20 dernières secondes aux deux minutes d'avant et dit d'où ça vient, le PC (saccades d'image) ou la connexion (téléportations), puis la cause précise.
+  - Tout se lit de l'extérieur du jeu (compteurs de Windows et pings) : l'anti-triche n'y voit rien.
+- PC à Jour › Réseau signalait à tort « une autre carte réseau branchée » : corrigé.
+
 ## 0.4.7 — 6 décembre 2026
 - PC à Jour › Optimisation : « Masquer le bouton Widgets » était refusé sur Windows 11 récent, même en administrateur (Windows verrouille ce réglage). MyDashboard passe maintenant par la stratégie Windows des Widgets, qui retire aussi le bouton ; « Rétablir » la retire.
 - Quand Windows refuse un réglage alors que MyDashboard est déjà en administrateur, le message le dit au lieu de réclamer les droits administrateur.

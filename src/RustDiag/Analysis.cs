@@ -8,6 +8,7 @@ namespace MyDashboard.RustDiagApp
     {
         public int Score;
         public string Title, Detail;
+        public bool Net;        // la cause est la connexion (sinon le PC)
     }
 
     public class Row
@@ -22,6 +23,17 @@ namespace MyDashboard.RustDiagApp
         public List<Finding> Findings = new List<Finding>();
         public List<Row> Rows = new List<Row>();
         public bool NoBaseline;
+
+        /// <summary>Le verdict en une ligne : d'où vient le lag.</summary>
+        public string Verdict
+        {
+            get
+            {
+                var top = Findings.FirstOrDefault(f => f.Score >= 40);
+                if (top == null) return "Ni ton PC ni ta connexion : sans doute le jeu ou son serveur";
+                return top.Net ? "C'est la connexion (lag réseau, téléportations)" : "C'est le PC (saccades d'image)";
+            }
+        }
     }
 
     /// <summary>Compare les mesures pendant une chute à celles des deux minutes d'avant.</summary>
@@ -59,7 +71,9 @@ namespace MyDashboard.RustDiagApp
             d.Rows.Add(R("Fréquence graphique", before, mhzB, mhzD, "0", " MHz"));
             d.Rows.Add(R("Mémoire vidéo", before, vramB / 1024, vramD / 1024, "0.0", " Go"));
             d.Rows.Add(R("Débordement vidéo", before, sharedB, sharedD, "0", " Mo"));
-            d.Rows.Add(R("Fil principal de Rust", before, mainB, mainD, "0", " %"));
+            d.Rows.Add(R("Fil principal du jeu", before, mainB, mainD, "0", " %"));
+            double cpuB = Avg(before, s => s.CpuTotal), cpuD = Avg(during, s => s.CpuTotal);
+            d.Rows.Add(R("Processeur (total)", before, cpuB, cpuD, "0", " %"));
             d.Rows.Add(R("Fréquence processeur", before, freqB, freqD, "0", " %"));
             d.Rows.Add(R("RAM disponible", before, ramB / 1024, ramD / 1024, "0.0", " Go"));
 
@@ -99,7 +113,15 @@ namespace MyDashboard.RustDiagApp
                     string.Format("Il est passé de {0:0} % à {1:0} % de sa vitesse normale : c'est souvent la chaleur.", freqB, freqD));
             if (mainD >= 85 && (!hasBase || gpuB - gpuD >= 15))
                 Add(d, 65, "Le processeur n'arrivait plus à suivre le jeu",
-                    string.Format("Le fil principal de Rust était à {0:0} % et la carte graphique attendait. Une grosse base ou un serveur chargé peut faire ça.", mainD));
+                    string.Format("Le fil principal du jeu était à {0:0} % et la carte graphique attendait. Une scène chargée (beaucoup de joueurs, de constructions) peut faire ça : baisse la distance d'affichage.", mainD));
+            else if (cpuD >= 95 && (!hasBase || cpuD - cpuB >= 15))
+                Add(d, 68, "Le processeur était à fond",
+                    string.Format("Tout le processeur était occupé à {0:0} %. Ferme ce qui tourne à côté du jeu (navigateur, enregistrement, téléchargements).", cpuD));
+
+            // Carte graphique au maximum : les images ne peuvent pas sortir plus vite
+            if (gpuD >= 97 && (!hasBase || gpuD - gpuB >= 4) && !d.Findings.Any(f => f.Score >= 85))
+                Add(d, 55, "La carte graphique était à fond",
+                    string.Format("Elle tournait à {0:0} % : le jeu demande plus qu'elle ne peut donner. Baisse la qualité graphique, la résolution, ou active DLSS / FSR.", gpuD));
 
             // Mémoire et disque
             if (ramD < 1500 || (hasBase && pagesD - pagesB >= 500))
@@ -138,15 +160,15 @@ namespace MyDashboard.RustDiagApp
             string figures = box.Count > 0 ? string.Format("box jusqu'à {0} ms, Internet jusqu'à {1} ms", boxMax, netMax)
                                            : string.Format("Internet jusqu'à {0} ms ; box non trouvée", netMax);
             if (boxLost > 0 || boxMax >= 100)
-                Add(d, 92, "La liaison entre ton PC et ta box a lâché",
+                AddNet(d, 92, "La liaison entre ton PC et ta box a lâché",
                     string.Format("{0} ping{1} perdu{1} vers la box ({2}). Le problème est chez toi : câble Ethernet, prise de la box ou carte réseau. Essaie un autre câble et un autre port de la box.", boxLost, boxLost > 1 ? "s" : "", figures));
             else if (netLost > 0 || (netMax >= 150 && netMax >= 3 * Math.Max(netAvgB, 10)))
-                Add(d, 88, "Ta connexion Internet a coupé",
+                AddNet(d, 88, "Ta connexion Internet a coupé",
                     string.Format((box.Count > 0 ? "La box répondait bien, mais {0}" : "{0}") + " ping{1} vers Internet {2} perdu{1} ({3}). Le problème vient de la box ou de ton fournisseur : si ça se répète, redémarre la box, puis appelle ton fournisseur.", netLost, netLost > 1 ? "s" : "", netLost > 1 ? "ont été" : "a été", figures));
             else
                 Add(d, 20, d.Findings.Count == 0 ? "Ni ton PC ni ta connexion n'ont bougé" : "Ta connexion était parfaite",
                     "Aucun ping perdu " + (box.Count > 0 ? "vers la box ni vers Internet" : "vers Internet") + " (" + figures + ")."
-                    + (d.Findings.Count == 0 ? " Un lag ou un rollback vient alors du serveur Rust, pas de chez toi : regarde si les autres joueurs l'ont eu en même temps."
+                    + (d.Findings.Count == 0 ? " Un lag ou un retour en arrière vient alors du serveur du jeu, pas de chez toi : regarde si les autres joueurs l'ont eu en même temps."
                                              : " Le problème vient donc de ton PC (voir au-dessus), pas du réseau."));
         }
 
@@ -158,6 +180,11 @@ namespace MyDashboard.RustDiagApp
         static void Add(Drop d, int score, string title, string detail)
         {
             d.Findings.Add(new Finding { Score = score, Title = title, Detail = detail });
+        }
+
+        static void AddNet(Drop d, int score, string title, string detail)
+        {
+            d.Findings.Add(new Finding { Score = score, Title = title, Detail = detail, Net = true });
         }
     }
 }
