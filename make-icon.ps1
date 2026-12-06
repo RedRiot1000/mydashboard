@@ -1,4 +1,4 @@
-﻿# Génère src\app.ico (tuiles sur fond dégradé bleu → violet) — à lancer une fois avant build.ps1
+﻿# Génère src\app.ico et src\icon256.png (la maison à outils : toit et cheminée blancs, fenêtres aux couleurs des modules, porte, sur fond violet) — à lancer avant build.ps1 quand le logo change
 Add-Type -AssemblyName System.Drawing
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $sizes = 16, 24, 32, 48, 64, 128, 256
@@ -9,19 +9,34 @@ function RoundRect($x, $y, $w, $h, $r) {
     $p.AddArc($x + $w - $d, $y + $h - $d, $d, $d, 0, 90); $p.AddArc($x, $y + $h - $d, $d, $d, 90, 90)
     $p.CloseFigure(); $p
 }
+function Brush($hex) { New-Object System.Drawing.SolidBrush ([System.Drawing.ColorTranslator]::FromHtml($hex)) }
 $pngs = foreach ($s in $sizes) {
     $bmp = New-Object System.Drawing.Bitmap $s, $s
     $g = [System.Drawing.Graphics]::FromImage($bmp)
     $g.SmoothingMode = 'AntiAlias'
-    $k = $s / 256.0
-    $bg = New-Object System.Drawing.Drawing2D.LinearGradientBrush (New-Object System.Drawing.PointF 0, 0), (New-Object System.Drawing.PointF $s, $s), ([System.Drawing.Color]::FromArgb(59, 130, 246)), ([System.Drawing.Color]::FromArgb(168, 85, 247))
-    $g.FillPath($bg, (RoundRect (8 * $k) (8 * $k) (240 * $k) (240 * $k) (56 * $k)))
-    $white = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::White)
-    $soft = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(200, 255, 255, 255))
-    # grille de tuiles (tableau de bord) : une grande à gauche, deux petites à droite
-    $g.FillPath($white, (RoundRect (56 * $k) (56 * $k) (66 * $k) (144 * $k) (14 * $k)))
-    $g.FillPath($soft, (RoundRect (134 * $k) (56 * $k) (66 * $k) (66 * $k) (14 * $k)))
-    $g.FillPath($white, (RoundRect (134 * $k) (134 * $k) (66 * $k) (66 * $k) (14 * $k)))
+    $g.PixelOffsetMode = 'HighQuality'
+    $k = $s / 100.0
+    # fond violet
+    $g.FillPath((Brush '#5B4FE8'), (RoundRect 0 0 ($s - 0.01) ($s - 0.01) (24 * $k)))
+    $white = Brush '#FFFFFF'
+    # cheminée puis toit (coins arrondis : contour épais à jointures rondes)
+    $g.FillPath($white, (RoundRect (64 * $k) (18 * $k) (9 * $k) (18 * $k) (2 * $k)))
+    $roof = New-Object System.Drawing.Drawing2D.GraphicsPath
+    $roof.AddPolygon([System.Drawing.PointF[]]@((New-Object System.Drawing.PointF (50 * $k), (17 * $k)), (New-Object System.Drawing.PointF (82 * $k), (42 * $k)), (New-Object System.Drawing.PointF (18 * $k), (42 * $k))))
+    $g.FillPath($white, $roof)
+    $pen = New-Object System.Drawing.Pen ([System.Drawing.Color]::White), (6 * $k)
+    $pen.LineJoin = 'Round'
+    $g.DrawPath($pen, $roof)
+    # trois fenêtres aux couleurs des modules, et la porte
+    $g.FillPath((Brush '#60A5FA'), (RoundRect (22 * $k) (49 * $k) (26 * $k) (14 * $k) (4 * $k)))
+    $g.FillPath((Brush '#FBBF24'), (RoundRect (52 * $k) (49 * $k) (26 * $k) (14 * $k) (4 * $k)))
+    $g.FillPath((Brush '#34D399'), (RoundRect (22 * $k) (67 * $k) (26 * $k) (15 * $k) (4 * $k)))
+    $door = New-Object System.Drawing.Drawing2D.GraphicsPath
+    $door.AddLine((54 * $k), (82 * $k), (54 * $k), (73 * $k))
+    $door.AddArc((54 * $k), (62 * $k), (22 * $k), (22 * $k), 180, 180)
+    $door.AddLine((76 * $k), (73 * $k), (76 * $k), (82 * $k))
+    $door.CloseFigure()
+    $g.FillPath((Brush '#F87171'), $door)
     $g.Dispose()
     $ms = New-Object System.IO.MemoryStream
     $bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)

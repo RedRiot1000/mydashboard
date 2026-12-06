@@ -111,7 +111,7 @@ namespace MyDashboard
             };
 
             BuildNav();
-            F<TextBlock>("VersionText").Text = "MyDashboard " + AppInfo.Version;
+            F<TextBlock>("VersionText").Text = "MyDashboard " + AppInfo.Version + (IsAdmin ? "  ·  administrateur" : "");
             var start = AllModules.FirstOrDefault(m => m.Id == Settings.LastModule && IsShown(m));
             // juste après une mise à jour : on ouvre l'accueil, qui montre les nouveautés
             if (Changelog.Unseen(Settings).Count > 0) start = null;
@@ -827,6 +827,44 @@ namespace MyDashboard
         }
 
         bool forceClose;
+
+        /// <summary>MyDashboard tourne avec les droits administrateur ?</summary>
+        public static bool IsAdmin
+        {
+            get { try { return new System.Security.Principal.WindowsPrincipal(System.Security.Principal.WindowsIdentity.GetCurrent()).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator); } catch { return false; } }
+        }
+
+        /// <summary>Relance MyDashboard en administrateur, rouvert sur « openId ». Faux si Scotty a dit non (ici ou dans la fenêtre de Windows).</summary>
+        public bool RestartAsAdmin(string openId, string extraArgs = null, string ignoreBusy = null)
+        {
+            if (IsAdmin) return false;
+            var busy = AllModules.Where(m => m.Built && m.Busy && m.Id != ignoreBusy).ToList();
+            if (busy.Count > 0)
+            {
+                var r = MessageBox.Show(this, string.Join("\n", busy.Select(m => m.BusyText)) + "\n\nMyDashboard va se relancer en administrateur : tout arrêter ?",
+                    "MyDashboard", MessageBoxButton.YesNo, MessageBoxImage.Question);
+                if (r != MessageBoxResult.Yes) return false;
+            }
+            try
+            {
+                Process.Start(new ProcessStartInfo(Updater.ExePath) { UseShellExecute = true, Verb = "runas",
+                    Arguments = "--elevated" + (string.IsNullOrEmpty(openId) ? "" : " --open " + openId) + (string.IsNullOrEmpty(extraArgs) ? "" : " " + extraArgs) });
+            }
+            catch (Win32Exception) { return false; }   // fenêtre de Windows refusée : on reste en mode normal
+            foreach (var m in AllModules.Where(x => x.Built)) { try { m.Cancel(); } catch { } }
+            ForceClose();
+            return true;
+        }
+
+        /// <summary>Bouton « Relancer en administrateur » à poser là où les droits manquent (rien si on les a déjà).</summary>
+        public static FrameworkElement AdminButton(string openId, string label = "Relancer en administrateur")
+        {
+            if (IsAdmin) return new Border();
+            var b = Ui.Button("Ghost", Ui.IconLabel("", label), () => { if (Current != null) Current.RestartAsAdmin(openId); });
+            b.ToolTip = "Windows va demander ton accord. MyDashboard se rouvre ici, avec les droits administrateur.";
+            b.HorizontalAlignment = HorizontalAlignment.Left;
+            return b;
+        }
 
         /// <summary>Ferme sans redemander (travaux déjà arrêtés : relance en administrateur…).</summary>
         public void ForceClose()

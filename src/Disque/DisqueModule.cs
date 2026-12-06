@@ -892,24 +892,7 @@ namespace MyDashboard.DisqueApp
 
         void RelaunchAsAdmin(bool toClean)
         {
-            var shell = Shell.Current;
-            var busy = shell.AllModules.Where(m => m.Built && m.Busy && m.Id != "disque").ToList();
-            if (busy.Count > 0)
-            {
-                var r = MessageBox.Show(shell, string.Join("\n", busy.Select(m => m.BusyText)) + "\n\nMyDashboard va se relancer en administrateur : tout arrêter ?",
-                    "MyDashboard", MessageBoxButton.YesNo, MessageBoxImage.Question);
-                if (r != MessageBoxResult.Yes) return;
-            }
-            try
-            {
-                Process.Start(new ProcessStartInfo(Updater.ExePath) { UseShellExecute = true, Verb = "runas", Arguments = "--elevated --open disque" + (toClean ? " " + CleanFlag : "") });
-            }
-            catch (System.ComponentModel.Win32Exception)
-            {
-                return; // fenêtre de Windows refusée : on reste en mode normal
-            }
-            foreach (var m in shell.AllModules.Where(x => x.Built)) { try { m.Cancel(); } catch { } }
-            shell.ForceClose();
+            Shell.Current.RestartAsAdmin("disque", toClean ? CleanFlag : null, "disque");
         }
 
         // =============================================================== rapport

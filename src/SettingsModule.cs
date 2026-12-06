@@ -55,6 +55,21 @@ namespace MyDashboard
                 12.5, FontWeights.Normal, "FaintText", new Thickness(0)));
             root.Children.Add(Spaced(Ui.Card(win, new Thickness(22, 18, 22, 18))));
 
+            // --- Droits administrateur ---
+            var adm = new StackPanel();
+            adm.Children.Add(Section("", "Droits administrateur"));
+            adm.Children.Add(Ui.Text(Shell.IsAdmin ? "MyDashboard tourne en administrateur jusqu'à sa fermeture. Il repart en mode normal la fois suivante."
+                : "MyDashboard tourne en mode normal : Windows te demande ton accord seulement pour les actions qui en ont besoin.",
+                13, FontWeights.Normal, "Text", new Thickness(0, 0, 0, 6)));
+            var admWhy = Ui.Text("Le mode administrateur sert à : remplir avec Ctrl+Alt+L une appli lancée en administrateur, analyser et nettoyer les dossiers de Windows (Espace disque), "
+                + "fermer un programme administrateur qui bloque un fichier (Fichiers), donner la priorité haute à un jeu lancé en administrateur (Mode jeu). "
+                + "En contrepartie, tant qu'il est en administrateur, Windows empêche de glisser des fichiers depuis l'Explorateur vers MyDashboard.",
+                12.5, FontWeights.Normal, "FaintText", new Thickness(0, 0, 0, 10));
+            admWhy.TextWrapping = TextWrapping.Wrap;
+            adm.Children.Add(admWhy);
+            adm.Children.Add(Shell.AdminButton("settings"));
+            root.Children.Add(Spaced(Ui.Card(adm, new Thickness(22, 18, 22, 18))));
+
             // --- Raccourcis clavier ---
             var keys = new StackPanel();
             keys.Children.Add(Section("", "Raccourcis clavier"));
@@ -198,6 +213,8 @@ namespace MyDashboard
             }
             if (shown("notes"))
                 KeyRow("Notes", "Note rapide", new HotkeyBox(NotesApp.NotesModule.HotkeyCombo, NotesApp.NotesModule.DefaultKey, NotesApp.NotesModule.HotId, v => NotesApp.NotesModule.SetHotkey(v), live));
+            if (shown("coffre"))
+                KeyRow("Coffre-fort", "Remplir l'identifiant d'une appli Windows", new HotkeyBox(CoffreApp.AutoType.Combo, CoffreApp.AutoType.DefaultKey, CoffreApp.AutoType.HotId, v => CoffreApp.AutoType.SetKey(v), live));
             if (shown("rustdiag"))
                 KeyRow("Surveille Rust", "Marquer un problème (pendant une partie)", new HotkeyBox(RustDiagApp.RustDiagPage.KeyCombo, RustDiagApp.RustDiagPage.DefaultKey, RustDiagApp.RustDiagPage.HotkeyId, v => RustDiagApp.RustDiagPage.SetKey(v), live));
 

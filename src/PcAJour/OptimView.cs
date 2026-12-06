@@ -312,6 +312,12 @@ namespace MyDashboard.PcAJourApp
                 live.Foreground = new SolidColorBrush(Modules.C("#34D399"));
                 live.TextWrapping = TextWrapping.Wrap;
                 inner.Children.Add(live);
+                if (!Shell.IsAdmin && gs.Report.Any(r => r.Contains("administrateur")))
+                {
+                    var ab = Shell.AdminButton("pcajour", "Relancer MyDashboard en administrateur pour donner la priorité au jeu");
+                    ab.Margin = new Thickness(16, 0, 16, 10);
+                    inner.Children.Add(ab);
+                }
             }
             if (d.Profiles.Count == 0)
                 inner.Children.Add(Sep(Wrap(Ui.Text("Ajoute un jeu (son .exe) : quand il se lance, MyDashboard lui donne la priorité et ralentit les applis de fond, puis remet tout comme avant à sa fermeture.",

@@ -18,6 +18,9 @@ $src = Get-ChildItem (Join-Path $here 'src') -Filter *.cs -Recurse | ForEach-Obj
 $res = Get-ChildItem (Join-Path $here 'src') -Filter *.xaml -Recurse | ForEach-Object { "/resource:$($_.FullName),MyDashboard.$($_.Name)" }
 # L'historique des mises à jour est affiché dans le logiciel
 $res += "/resource:$(Join-Path $here 'NOUVEAUTES.md'),MyDashboard.NOUVEAUTES.md"
+# Extension navigateur du Coffre-fort, recopiée par MyDashboard dans %LOCALAPPDATA%\MyDashboard\Coffre\extension
+$extDir = Join-Path $here 'src\Coffre\extension'
+$res += Get-ChildItem $extDir -File -Recurse | ForEach-Object { "/resource:$($_.FullName),MyDashboard.coffre-ext/" + $_.FullName.Substring($extDir.Length + 1).Replace([char]92, [char]47) }
 # LibreHardwareMonitor (capteurs de Mon PC) et l'installeur du pilote PawnIO, rangés dans l'exe
 $lib = Join-Path $here 'lib'
 $res += Get-ChildItem $lib -File | Where-Object { $_.Extension -in '.dll', '.exe' } | ForEach-Object { "/resource:$($_.FullName),MyDashboard.lib.$($_.Name)" }

@@ -20,6 +20,8 @@ namespace MyDashboard
         [STAThread]
         public static void Main(string[] args)
         {
+            // Coffre-fort : lancé par le navigateur comme hôte de l'extension (messagerie native) — rien d'autre ne démarre
+            if (CoffreApp.Bridge.IsHostLaunch(args)) { Environment.Exit(CoffreApp.Bridge.RunHost(args)); return; }
             // .NET Framework : forcer TLS 1.2 (+ 1.3 si dispo) pour GitHub et les services en ligne
             try { ServicePointManager.SecurityProtocol = (SecurityProtocolType)(3072 | 12288); }
             catch { ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072; }
@@ -39,6 +41,7 @@ namespace MyDashboard
             if (args.Contains(FormatageApp.Admin.Flag)) { Environment.Exit(FormatageApp.Admin.Run(args)); return; }
             int fmt = Array.IndexOf(args, "--formatage-test");
             if (fmt >= 0 && fmt + 2 < args.Length) { FormatageApp.SelfTest.Run(args[fmt + 1], args[fmt + 2], args.Contains("--admin")); return; }
+            if (args.Contains(CoffreApp.Mobile.FirewallFlag)) { Environment.Exit(CoffreApp.Mobile.RunFirewall()); return; }
             if (args.Contains(ColisApp.PhoneShare.FirewallFlag)) { Environment.Exit(ColisApp.PhoneShare.RunFirewall()); return; }
             if (args.Contains(ServeursApp.Servers.FirewallFlag)) { Environment.Exit(ServeursApp.Servers.RunFirewall(args)); return; }
             if (args.Contains(ServeursApp.Servers.FakeFlag)) { Environment.Exit(ServeursApp.Servers.RunFake(args)); return; }
@@ -56,6 +59,12 @@ namespace MyDashboard
             if (imt >= 0 && imt + 2 < args.Length) { CaptureApp.ShotsTest.Run(args[imt + 1], args[imt + 2]); return; }
             int anr = Array.IndexOf(args, "--annotate-render");
             if (anr >= 0 && anr + 1 < args.Length) { CaptureApp.ShotsTest.Render(args[anr + 1]); return; }
+            int ctel = Array.IndexOf(args, "--coffre-tel-test");
+            if (ctel >= 0 && ctel + 2 < args.Length) { CoffreApp.MobileTest.Run(args[ctel + 1], args[ctel + 2]); return; }
+            int cpont = Array.IndexOf(args, "--coffre-pont-test");
+            if (cpont >= 0 && cpont + 2 < args.Length) { CoffreApp.BridgeTest.Run(args[cpont + 1], args[cpont + 2]); return; }
+            int cft = Array.IndexOf(args, "--coffre-test");
+            if (cft >= 0 && cft + 2 < args.Length) { CoffreApp.CoffreTest.Run(args[cft + 1], args[cft + 2]); return; }
             int mtg = Array.IndexOf(args, "--montage-test");
             if (mtg >= 0 && mtg + 2 < args.Length) { CaptureApp.MontageTest.Run(args[mtg + 1], args[mtg + 2]); return; }
             int ent = Array.IndexOf(args, "--enregistreur-test");
@@ -233,6 +242,7 @@ namespace MyDashboard
                 BatteriesApp.BatteriesModule.AtStartup(shell);
                 NotesApp.NotesModule.AtStartup(shell);
                 SuggestionsApp.SuggestionsModule.AtStartup(shell);
+                CoffreApp.CoffreModule.AtStartup(shell);
                 if (argList.Count > 0) shell.HandleArgs(argList);
                 shell.StartUpdateCheck();
             };

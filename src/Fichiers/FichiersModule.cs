@@ -885,6 +885,12 @@ namespace MyDashboard.FichiersApp
                 return Locks.Kill(l);
             }).ContinueWith(t => Dispatcher.BeginInvoke(new Action(() =>
             {
+                if (t.Result != null && force && !Shell.IsAdmin && t.Result.Contains("relance MyDashboard en administrateur"))
+                {
+                    var r = MessageBox.Show(Window.GetWindow(this), "« " + l.Name + " » est lancé en administrateur : MyDashboard ne peut le fermer qu'avec les mêmes droits.\n\nRelancer MyDashboard en administrateur ? (Il se rouvre sur Fichiers, il faudra rechoisir le fichier.)",
+                        "MyDashboard", MessageBoxButton.YesNo, MessageBoxImage.Question);
+                    if (r == MessageBoxResult.Yes && Shell.Current.RestartAsAdmin("fichiers")) return;
+                }
                 if (t.Result != null) Shell.Current.Toast("Pas fermé : " + t.Result, "");
                 CheckLock(p);
             })));

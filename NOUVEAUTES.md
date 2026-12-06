@@ -3,6 +3,21 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.4.4 — 6 décembre 2026
+- **Coffre-fort** (nouveau module) : CoffreFort entre dans MyDashboard, en plus simple. Il ouvre **ton coffre actuel tel quel** (même fichier, même mot de passe maître, même clé de secours) : rien à convertir, et l'ancien CoffreFort comme l'appli du téléphone continuent de marcher avec.
+  - Une seule liste : **cherche**, puis un clic pour **copier l'identifiant**, **copier le mot de passe** ou **ouvrir le site**. Le mot de passe copié est effacé du presse-papiers au bout de 30 s et n'entre pas dans l'historique Win+V.
+  - **Ajouter** un compte : nom, identifiant, mot de passe, adresse. Le reste (e-mail, catégorie, notes, applis) est rangé sous « Plus ». Bouton dé pour un mot de passe solide.
+  - **Une seule alerte** en haut quand il faut agir : pas de sauvegarde, ou des mots de passe à changer (dans une fuite, réutilisés, faibles, anciens). « Voir » les montre.
+  - **Windows Hello** pour rouvrir. Le coffre se reverrouille quand tu verrouilles le PC, en veille ou après 15 min sans activité, et le mot de passe maître est redemandé toutes les 12 h.
+  - **Générer** : caractères, phrase de mots français ou code PIN, avec tes réglages de CoffreFort.
+  - **Réglages** : sauvegarde automatique dans le cloud (MEGA, OneDrive, Google Drive…), import depuis Chrome, Brave, Opera, Edge ou Firefox (tu vois ce qui est nouveau avant d'importer, et le fichier exporté est effacé ensuite), changement du mot de passe maître, nouvelle clé de secours, catégories.
+  - Pas encore de coffre ? Le module en crée un, ou **restaure la sauvegarde** trouvée dans ton cloud.
+  - **Extension du navigateur** (Chrome, Brave, Opera / Opera GX, Edge) : dans Réglages › « Navigateur et applis », un clic sur « Brancher l'extension sur MyDashboard » et ton extension remplit tes identifiants depuis MyDashboard, sans l'ancien CoffreFort (retour en arrière possible). La première fois, MyDashboard te montre un code à 6 chiffres : autorise seulement s'il est identique dans l'extension. Un mot de passe n'est donné que pour le site de l'onglet ouvert, et tu peux retirer l'accès d'un navigateur à tout moment.
+  - **Ctrl+Alt+L dans les applis Windows** (Steam, Battle.net, Epic, Riot…) : clique dans le champ identifiant, appuie sur Ctrl+Alt+L, MyDashboard tape l'identifiant puis le mot de passe dans cette fenêtre seulement. La première fois, choisis le compte : il est retenu. Le raccourci se change dans les Réglages.
+  - **Téléphone Android** : l'appli CoffreFort du téléphone se synchronise maintenant avec MyDashboard par le Wi-Fi (copie chiffrée du coffre, consultation seule). Un téléphone déjà associé à l'ancien CoffreFort continue tel quel, sans rien refaire. Dans Réglages › « Téléphone Android » : activer la synchro, associer un téléphone (code à 6 chiffres à comparer), retirer un téléphone, QR code pour installer l'appli, et un bouton pour autoriser le téléphone dans le pare-feu (réseau local seulement).
+- **Nouveau logo** : une maison à outils (toit et cheminée blancs, quatre fenêtres de couleur, porte rouge) sur fond violet, dans la barre de gauche et sur l'icône de l'appli. Windows peut garder l'ancienne icône sur tes raccourcis quelques minutes, le temps de rafraîchir son cache.
+- **Relancer en administrateur** : un bouton dans Réglages › « Droits administrateur », et là où c'est utile (Coffre-fort pour remplir une appli lancée en administrateur, Fichiers quand un programme administrateur bloque un fichier, PC à Jour › Mode jeu, Espace disque). MyDashboard se rouvre sur le même outil ; Windows demande ton accord à ce moment-là seulement. En bas à gauche, la version affiche « administrateur » quand c'est le cas.
+
 ## 0.4.3 — 6 décembre 2026
 - Capture › **Montage refait comme un vrai logiciel de montage** : une frise avec une piste pour l'image et une piste par son (son du PC, micro, Discord, musique), avec la forme d'onde.
   - **Ciseaux** : clique sur un morceau pour le couper à cet endroit (ou S pour couper à la tête de lecture).

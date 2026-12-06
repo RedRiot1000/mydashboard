@@ -208,7 +208,7 @@ namespace MyDashboard.FichiersApp
                 }
             }
             catch (ArgumentException) { return null; }
-            catch (System.ComponentModel.Win32Exception) { return "il est lancé en administrateur ou protégé par Windows : ferme-le toi-même, ou redémarre le PC"; }
+            catch (System.ComponentModel.Win32Exception) { return Shell.IsAdmin ? "il est protégé par Windows : ferme-le toi-même, ou redémarre le PC" : "il est lancé en administrateur ou protégé par Windows : relance MyDashboard en administrateur pour le fermer, ou redémarre le PC"; }
             catch (Exception ex) { return ex.Message; }
         }
     }
