@@ -23,7 +23,7 @@ namespace MyDashboard.DisqueApp
         public override string Title { get { return "Espace disque"; } }
         public override string Blurb { get { return "Trouve ce qui remplit tes disques et nettoie ce qui ne sert à rien, sans risque."; } }
         public override string Glyph { get { return "\uEDA2"; } }
-        public override Color[] Colors { get { return new[] { Modules.C("#F59E0B"), Modules.C("#F97316"), Modules.C("#EF4444") }; } }
+        public override Color[] Colors { get { return new[] { Modules.C("#B45309"), Modules.C("#D97706"), Modules.C("#FBBF24") }; } }
         public override bool Busy { get { return page != null && (page.Scanning || page.Cleaning || page.Deduping); } }
         public override HomeStatus GetHomeStatus()
         {

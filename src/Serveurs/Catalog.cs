@@ -100,6 +100,7 @@ namespace MyDashboard.ServeursApp
         public string Id, Name, Short, Blurb, Note;
         public Color[] Colors;
         public int AppId;
+        public int SteamGame;   // appid du jeu lui-même (pour son icône Steam), pas celui du serveur
         public int SizeGo;
         public string Ram;               // « 2 à 4 Go »
         public int DefaultPort, DefaultRcon, DefaultPlayers, MaxPlayersLimit = 100;
@@ -199,7 +200,7 @@ namespace MyDashboard.ServeursApp
             l.Add(new GameDef
             {
                 SaveDirs = new[] { "server\\mydashboard" }, SaveCommand = "server.save", SayCommand = "say {m}",
-                Id = "rust", Name = "Rust", Short = "RU", Colors = new[] { C("#CE422B"), C("#7C2D12") },
+                Id = "rust", SteamGame = 252490, Name = "Rust", Short = "RU", Colors = new[] { C("#CE422B"), C("#7C2D12") },
                 Blurb = "Survie et raids, monde généré à partir d'une graine.",
                 JoinOffset = 0, JoinHow = "Dans Rust : touche F1, puis client.connect {a}",
                 AppId = 258550, SizeGo = 12, Ram = "8 à 12 Go",
@@ -238,7 +239,7 @@ namespace MyDashboard.ServeursApp
             l.Add(new GameDef
             {
                 SaveDirs = new[] { "Zomboid\\Saves", "Zomboid\\Server", "Zomboid\\db" }, SaveCommand = "save", SayCommand = "servermsg \"{m}\"",
-                Id = "zomboid", Name = "Project Zomboid", Short = "PZ", Colors = new[] { C("#B91C1C"), C("#1F2937") },
+                Id = "zomboid", SteamGame = 108600, Name = "Project Zomboid", Short = "PZ", Colors = new[] { C("#B91C1C"), C("#1F2937") },
                 Blurb = "Survie aux zombies, monde de Knox County.",
                 JoinOffset = 0, JoinHow = "Rejoindre → ajouter un serveur avec l'IP et le port : {a}",
                 AppId = 380870, SizeGo = 5, Ram = "4 à 8 Go",
@@ -280,7 +281,7 @@ namespace MyDashboard.ServeursApp
             l.Add(new GameDef
             {
                 SaveDirs = new[] { "sauvegardes" },
-                Id = "valheim", Name = "Valheim", Short = "VH", Colors = new[] { C("#0F766E"), C("#78350F") },
+                Id = "valheim", SteamGame = 892970, Name = "Valheim", Short = "VH", Colors = new[] { C("#0F766E"), C("#78350F") },
                 Blurb = "Survie viking en coop, jusqu'à 10 joueurs.",
                 JoinOffset = 0, JoinHow = "Rejoindre une partie → Ajouter un serveur : {a}",
                 AppId = 896660, SizeGo = 2, Ram = "2 à 4 Go",
@@ -314,7 +315,7 @@ namespace MyDashboard.ServeursApp
             l.Add(new GameDef
             {
                 SaveDirs = new[] { "Pal\\Saved\\SaveGames", "Pal\\Saved\\Config\\WindowsServer" }, SaveCommand = "Save", SayCommand = "Broadcast {m_}",
-                Id = "palworld", Name = "Palworld", Short = "PW", Colors = new[] { C("#0EA5E9"), C("#22C55E") },
+                Id = "palworld", SteamGame = 1623730, Name = "Palworld", Short = "PW", Colors = new[] { C("#0EA5E9"), C("#22C55E") },
                 Blurb = "Survie et capture de Pals, jusqu'à 32 joueurs.",
                 JoinOffset = 0, JoinHow = "Rejoindre une partie multijoueur → champ d'adresse en bas : {a}",
                 AppId = 2394010, SizeGo = 5, Ram = "8 à 16 Go",
@@ -346,7 +347,7 @@ namespace MyDashboard.ServeursApp
             l.Add(new GameDef
             {
                 SaveDirs = new[] { "savegame", "enshrouded_server.json" },
-                Id = "enshrouded", Name = "Enshrouded", Short = "EN", Colors = new[] { C("#7C3AED"), C("#0E7490") },
+                Id = "enshrouded", SteamGame = 1203620, Name = "Enshrouded", Short = "EN", Colors = new[] { C("#7C3AED"), C("#0E7490") },
                 Blurb = "Survie et construction en coop, jusqu'à 16 joueurs.",
                 JoinOffset = 1, JoinHow = "Rejoindre → cherche « {n} » dans la liste, ou l'adresse {a}",
                 AppId = 2278520, SizeGo = 3, Ram = "4 à 6 Go",
@@ -370,7 +371,7 @@ namespace MyDashboard.ServeursApp
             l.Add(new GameDef
             {
                 SaveDirs = new[] { "UserData", "mydashboard_config.xml" }, SaveCommand = "saveworld", SayCommand = "say \"{m}\"",
-                Id = "7dtd", Name = "7 Days to Die", Short = "7D", Colors = new[] { C("#991B1B"), C("#57534E") },
+                Id = "7dtd", SteamGame = 251570, Name = "7 Days to Die", Short = "7D", Colors = new[] { C("#991B1B"), C("#57534E") },
                 Blurb = "Survie aux zombies, une horde tous les 7 jours.",
                 JoinOffset = 0, JoinHow = "Rejoindre une partie → Connexion à l'IP : {a}",
                 AppId = 294420, SizeGo = 15, Ram = "4 à 8 Go",
@@ -404,7 +405,7 @@ namespace MyDashboard.ServeursApp
             l.Add(new GameDef
             {
                 SaveDirs = new[] { "%LOCALAPPDATA%\\FactoryGame\\Saved\\SaveGames\\server" },
-                Id = "satisfactory", Name = "Satisfactory", Short = "SF", Colors = new[] { C("#F59E0B"), C("#B45309") },
+                Id = "satisfactory", SteamGame = 526870, Name = "Satisfactory", Short = "SF", Colors = new[] { C("#F59E0B"), C("#B45309") },
                 Blurb = "Usine géante en coop, jusqu'à 4 joueurs par défaut.",
                 JoinOffset = 0, JoinHow = "Gestionnaire de serveurs → Ajouter un serveur : {a}",
                 AppId = 1690800, SizeGo = 8, Ram = "8 à 12 Go",
@@ -425,7 +426,7 @@ namespace MyDashboard.ServeursApp
             l.Add(new GameDef
             {
                 SaveDirs = new[] { "ShooterGame\\Saved\\SavedArks", "ShooterGame\\Saved\\Config\\WindowsServer" }, SaveCommand = "SaveWorld", SayCommand = "ServerChat {m}",
-                Id = "ark", Name = "Ark: Survival Ascended", Short = "AR", Colors = new[] { C("#2563EB"), C("#15803D") },
+                Id = "ark", SteamGame = 2399830, Name = "Ark: Survival Ascended", Short = "AR", Colors = new[] { C("#2563EB"), C("#15803D") },
                 Blurb = "Survie avec dinosaures, carte au choix.",
                 JoinOffset = 0, JoinHow = "Rejoindre → serveurs non officiels → cherche « {n} » (ou console : open {a})",
                 AppId = 2430930, SizeGo = 15, Ram = "12 à 16 Go",
@@ -466,7 +467,7 @@ namespace MyDashboard.ServeursApp
             l.Add(new GameDef
             {
                 SaveDirs = new[] { "game\\csgo\\cfg" }, SayCommand = "say {m}",
-                Id = "cs2", Name = "Counter-Strike 2", Short = "CS", Colors = new[] { C("#EAB308"), C("#1E3A8A") },
+                Id = "cs2", SteamGame = 730, Name = "Counter-Strike 2", Short = "CS", Colors = new[] { C("#EAB308"), C("#1E3A8A") },
                 Blurb = "Parties privées entre potes, cartes et modes au choix.",
                 JoinOffset = 0, JoinHow = "Console du jeu (touche ²) : connect {a}",
                 AppId = 730, SizeGo = 60, Ram = "2 à 4 Go",
@@ -497,7 +498,7 @@ namespace MyDashboard.ServeursApp
             l.Add(new GameDef
             {
                 SaveDirs = new[] { "garrysmod\\data", "garrysmod\\cfg", "garrysmod\\sv.db" }, SayCommand = "say {m}",
-                Id = "gmod", Name = "Garry's Mod", Short = "GM", Colors = new[] { C("#2563EB"), C("#0EA5E9") },
+                Id = "gmod", SteamGame = 4000, Name = "Garry's Mod", Short = "GM", Colors = new[] { C("#2563EB"), C("#0EA5E9") },
                 Blurb = "Bac à sable, modes de jeu et contenu du Workshop.",
                 JoinOffset = 0, JoinHow = "Console du jeu (touche ²) : connect {a}",
                 AppId = 4020, SizeGo = 4, Ram = "1 à 2 Go",
@@ -528,7 +529,7 @@ namespace MyDashboard.ServeursApp
             l.Add(new GameDef
             {
                 SaveDirs = new[] { "save-data" }, SayCommand = "announce {m}",
-                Id = "vrising", Name = "V Rising", Short = "VR", Colors = new[] { C("#9F1239"), C("#4C1D95") },
+                Id = "vrising", SteamGame = 1604030, Name = "V Rising", Short = "VR", Colors = new[] { C("#9F1239"), C("#4C1D95") },
                 Blurb = "Survie de vampires, château et boss.",
                 JoinOffset = 0, JoinHow = "Jouer → Rejoindre en direct (Direct Connect) : {a}",
                 AppId = 1829350, SizeGo = 3, Ram = "2 à 4 Go",

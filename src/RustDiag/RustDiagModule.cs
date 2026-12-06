@@ -146,7 +146,7 @@ namespace MyDashboard.RustDiagApp
         public override string Title { get { return "Surveille Rust"; } }
         public override string Blurb { get { return "Enregistre le PC et la connexion pendant tes parties de Rust ; Ctrl+F9 marque un lag."; } }
         public override string Glyph { get { return ""; } }
-        public override Color[] Colors { get { return new[] { Modules.C("#EA580C"), Modules.C("#DC2626"), Modules.C("#F59E0B") }; } }
+        public override Color[] Colors { get { return new[] { Modules.C("#C2410C"), Modules.C("#EA580C"), Modules.C("#FB923C") }; } }
         public override bool HiddenByDefault { get { return true; } }
 
         public override bool Busy { get { return page != null && page.Recording; } }

@@ -35,7 +35,7 @@ namespace MyDashboard.ColisApp
         public override string Title { get { return "Colis"; } }
         public override string Blurb { get { return "Compresse tes fichiers et envoie-les en ligne : le lien est copié tout seul."; } }
         public override string Glyph { get { return ""; } }
-        public override Color[] Colors { get { return new[] { Modules.C("#10B981"), Modules.C("#06B6D4"), Modules.C("#3B82F6") }; } }
+        public override Color[] Colors { get { return new[] { Modules.C("#047857"), Modules.C("#10B981"), Modules.C("#34D399") }; } }
         public override bool Busy { get { return page != null && (page.Working || page.VideoBusy); } }
         public override HomeStatus GetHomeStatus()
         {

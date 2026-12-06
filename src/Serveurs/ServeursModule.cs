@@ -18,7 +18,7 @@ namespace MyDashboard.ServeursApp
     public class ServeursModule : Module
     {
         ServeursPage page;
-        public static readonly Color[] Accent = { Modules.C("#10B981"), Modules.C("#0EA5E9"), Modules.C("#6366F1") };
+        public static readonly Color[] Accent = { Modules.C("#1D4ED8"), Modules.C("#3B82F6"), Modules.C("#60A5FA") };
         public override string Id { get { return "serveurs"; } }
         public override string Title { get { return "Serveurs"; } }
         public override string Blurb { get { return "Héberge tes serveurs de jeux sur ce PC : installation, démarrage, console."; } }
@@ -124,6 +124,17 @@ namespace MyDashboard.ServeursApp
         {
             var b = new Border { Width = size, Height = size, CornerRadius = new CornerRadius(size * 0.3), Background = Ui.Gradient(new[] { g.Colors[0], g.Colors[1], g.Colors[1] }) };
             b.Child = new TextBlock { Text = g.Short, Foreground = Brushes.White, FontWeight = FontWeights.Bold, FontSize = size * 0.36, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            // la vraie icône Steam du jeu, dès qu'elle est là (sinon les initiales restent)
+            Action<System.Windows.Media.Imaging.BitmapSource> show = img =>
+            {
+                var brush = new ImageBrush(img) { Stretch = Stretch.UniformToFill };
+                RenderOptions.SetBitmapScalingMode(brush, BitmapScalingMode.HighQuality);
+                brush.Freeze();
+                b.Background = brush; b.Child = null;
+                b.BorderThickness = new Thickness(1); b.BorderBrush = new SolidColorBrush(Color.FromArgb(0x30, 255, 255, 255));
+            };
+            var art = GameArt.Get(g.SteamGame, !Shell.Current.Still, show);
+            if (art != null) show(art);
             return b;
         }
 

@@ -3,6 +3,37 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.2.9 — 6 décembre 2026
+- Chaque outil a maintenant sa propre couleur, bien distincte des autres : rouge pour Capture, orange pour Surveille Rust, ambre pour Espace disque, jaune pour Fichiers, vert citron pour Batteries, vert pour PC à Jour, émeraude pour Colis, turquoise pour Santé des disques, cyan pour Veille de sites, bleu ciel pour Trafic réseau, bleu pour Serveurs, indigo pour Mon PC, violet pour Formatage, fuchsia pour Masque, rose pour Garage et framboise pour Système. Toute la page prend la couleur de l'outil ouvert.
+- Accueil, bouton « Personnaliser » :
+  - glisse les tuiles (ou utilise les flèches) pour choisir l'ordre des outils. Il est le même dans la barre de gauche ;
+  - l'étoile met un outil en favori : il passe tout en haut de la barre (section « Favoris ») et de l'accueil ;
+  - décoche « Dans la barre » pour enlever un outil de la barre de gauche. Il reste à l'accueil et continue de marcher.
+
+  Un bouton remet tout comme à l'origine.
+- Directement dans la barre de gauche : glisse un outil vers le haut ou le bas pour changer sa place (un trait jaune montre où il va tomber ; le poser parmi les favoris le met en favori). Le clic droit sur un outil permet de le mettre en favori, de le monter, de le descendre ou de l'enlever de la barre.
+- Barre de gauche : un lien « Personnaliser » en bas, qui indique combien d'outils sont cachés. Les raccourcis Ctrl+1 à Ctrl+9 suivent le nouvel ordre.
+- Serveurs : chaque jeu est représenté par sa vraie icône Steam (celle de ta bibliothèque) au lieu de deux lettres. Elle est prise dans Steam sur ton PC, sinon téléchargée une seule fois.
+- Formatage, onglet Avant :
+  - « Où ranger la sauvegarde » : chaque disque a sa carte, avec la place libre et une étiquette (clé USB, conseillé, va lâcher).
+    - Une clé USB ou un disque externe branché pendant que la page est ouverte apparaît tout seul.
+    - Avertissements : pas assez de place, clé en FAT32 (fichiers de plus de 4 Go impossibles), même disque que Windows.
+  - « Quoi sauvegarder » est rangé en groupes, chaque élément avec sa taille et le total en haut :
+    - tes fichiers ;
+    - les sauvegardes de jeux (Saved Games, LocalLow pour les jeux Unity) ;
+    - « Aussi effacés par le formatage » : les dossiers de C: qu'on oublie (par exemple les parties Project Zomboid dans ton dossier utilisateur, CurseForge, des projets), avec un bouton « Ajouter un dossier… » ;
+    - de quoi retrouver ton PC (applis, pilotes, Wi-Fi).
+  - Un rappel liste ce qui est à faire soi-même : la synchronisation des navigateurs et les mots de passe des comptes.
+- Formatage, la liste de tes applis :
+  - « Choisir » ouvre toutes tes applis en pastilles, rangées en quatre groupes : celles qui se réinstallent seules, les jeux Steam, les pilotes et outils du matériel, et les autres.
+  - Un clic sur une pastille la garde ou l'écarte. Chaque groupe a ses liens « Tout » / « Rien ». Seules les applis gardées sont mises dans la sauvegarde.
+  - La flèche d'une appli l'installe ou la télécharge tout de suite :
+    - une appli du catalogue Windows s'installe sans fenêtre ;
+    - un jeu Steam se lance dans l'installation de Steam ;
+    - sinon, le site de l'éditeur s'ouvre, ou une recherche « où le télécharger ».
+  - Les applis installées autrement (Discord, Brave, Visual Studio Code, WinRAR…) sont cherchées par leur nom dans le catalogue Windows. Celles qu'il connaît passent dans « se réinstallent seules ».
+- Formatage, onglet Après : les applis à réinstaller à la main sont rangées de la même façon, et un clic propose ces mêmes choix (Steam, site de l'éditeur, recherche).
+
 ## 0.2.8 — 6 décembre 2026
 - Trafic réseau, nouvel onglet « Qualité de connexion » : un ping par seconde vers ta box et vers Internet. Il dit d'où vient un souci (chez toi entre le PC et la box, ou sur la ligne), note chaque coupure avec son heure, et garde un résumé de chaque journée sur 7 jours. Il y a aussi un test rapide de 30 secondes.
 - Santé des disques : bouton « Tester la vitesse » sur chaque disque (lecture, écriture, temps d'accès), comparé à la vitesse normale du disque et à ses tests précédents, pour repérer un disque qui ralentit. Le test est désactivé sur un disque qui lâche.

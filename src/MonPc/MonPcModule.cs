@@ -22,7 +22,7 @@ namespace MyDashboard.MonPcApp
         public override string Title { get { return "Mon PC"; } }
         public override string Blurb { get { return "Tout ce qu'il y a dans ton PC, pièce par pièce, avec ce qui mérite un coup d'œil."; } }
         public override string Glyph { get { return ""; } }
-        public override Color[] Colors { get { return new[] { Modules.C("#6366F1"), Modules.C("#8B5CF6"), Modules.C("#06B6D4") }; } }
+        public override Color[] Colors { get { return new[] { Modules.C("#4338CA"), Modules.C("#6366F1"), Modules.C("#818CF8") }; } }
         protected override FrameworkElement Build() { page = new MonPcPage(Shell.Current.Still); return page; }
         public override void OnShown() { page.Shown(); }
         public override void OnHidden() { if (page != null) page.Hidden(); }

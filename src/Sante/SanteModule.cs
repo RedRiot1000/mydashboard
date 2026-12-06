@@ -77,7 +77,7 @@ namespace MyDashboard.SanteApp
 
     public class SantePage : Grid
     {
-        public static readonly Color[] Palette = { Modules.C("#10B981"), Modules.C("#14B8A6"), Modules.C("#22D3EE") };
+        public static readonly Color[] Palette = { Modules.C("#0F766E"), Modules.C("#14B8A6"), Modules.C("#2DD4BF") };
         static readonly Color Green = Modules.C("#34D399"), Red = Modules.C("#F87171"), Amber = Modules.C("#FBBF24"), Grey = Modules.C("#9AA0B4");
         static readonly CultureInfo Fr = CultureInfo.GetCultureInfo("fr-FR");
         readonly bool still;

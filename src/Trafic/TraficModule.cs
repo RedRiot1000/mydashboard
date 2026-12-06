@@ -22,7 +22,7 @@ namespace MyDashboard.TraficApp
         public override string Title { get { return "Trafic réseau"; } }
         public override string Blurb { get { return "Qui utilise ta connexion, en direct, et ce qui a chargé pendant tes parties."; } }
         public override string Glyph { get { return ""; } }
-        public override Color[] Colors { get { return new[] { Modules.C("#0EA5E9"), Modules.C("#6366F1"), Modules.C("#22D3EE") }; } }
+        public override Color[] Colors { get { return new[] { Modules.C("#0369A1"), Modules.C("#0EA5E9"), Modules.C("#38BDF8") }; } }
         protected override FrameworkElement Build() { page = new TraficPage(Shell.Current.Still); return page; }
         public override void OnShown() { page.Shown(); }
         public override void OnHidden() { if (page != null) page.Hidden(); }

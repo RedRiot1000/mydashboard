@@ -39,7 +39,7 @@ namespace MyDashboard.CaptureApp
 
     public class CapturePage : Grid
     {
-        public static readonly Color[] Palette = { Modules.C("#E11D48"), Modules.C("#F43F5E"), Modules.C("#FB7185") };
+        public static readonly Color[] Palette = { Modules.C("#DC2626"), Modules.C("#EF4444"), Modules.C("#F87171") };
         static readonly Color Green = Modules.C("#34D399"), Red = Modules.C("#F87171"), Amber = Modules.C("#FBBF24");
         static readonly CultureInfo Fr = CultureInfo.GetCultureInfo("fr-FR");
         readonly bool still;

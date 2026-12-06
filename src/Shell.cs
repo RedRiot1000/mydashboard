@@ -127,7 +127,33 @@ namespace MyDashboard
 
         // =============================================================== navigation
 
-        public IEnumerable<Module> VisibleModules { get { return AllModules.Where(IsShown); } }
+        /// <summary>Outils actifs dans l'ordre d'affichage : l'accueil, puis les favoris, puis les autres (ordre choisi par l'utilisateur).</summary>
+        public IEnumerable<Module> VisibleModules { get { return AllModules.Where(m => m.Id == "home").Concat(Arranged()); } }
+        /// <summary>Ce qui est dans la barre latérale : l'accueil, les favoris, puis les outils cochés « dans la barre ».</summary>
+        public List<Module> BarModules { get { return VisibleModules.Where(m => m.Id == "home" || InBar(m.Id)).ToList(); } }
+        public bool IsFavorite(string id) { return Settings.Favorites.Contains(id); }
+        public bool InBar(string id) { return IsFavorite(id) || !Settings.OffBar.Contains(id); }
+
+        List<Module> Arranged()
+        {
+            var list = AllModules.Where(m => m.Id != "home" && IsShown(m)).ToList();
+            var def = AllModules.Select(m => m.Id).ToList();
+            Func<Module, int> rank = m => { int i = Settings.Order.IndexOf(m.Id); return i >= 0 ? i : 1000 + def.IndexOf(m.Id); };
+            return list.OrderBy(m => IsFavorite(m.Id) ? 0 : 1).ThenBy(rank).ToList();
+        }
+
+        /// <summary>Change l'ordre, un favori ou la présence dans la barre d'un outil, puis enregistre et refait la barre.</summary>
+        public void Arrange(List<string> order, string favId, bool? fav, string barId, bool? inBar)
+        {
+            if (order != null) Settings.Order = order.ToList();
+            if (favId != null && fav.HasValue) { Settings.Favorites.Remove(favId); if (fav.Value) { Settings.Favorites.Add(favId); Settings.OffBar.Remove(favId); } }
+            if (barId != null && inBar.HasValue) { Settings.OffBar.Remove(barId); if (!inBar.Value) { Settings.OffBar.Add(barId); Settings.Favorites.Remove(barId); } }
+            if (!still) Settings.Save();
+            BuildNav();
+        }
+
+        /// <summary>Remet l'ordre d'origine, sans favori, tout dans la barre.</summary>
+        public void ResetLayout() { Settings.Order.Clear(); Settings.Favorites.Clear(); Settings.OffBar.Clear(); if (!still) Settings.Save(); BuildNav(); }
         bool IsShown(Module m) { return m.Id == "home" || !Settings.Hidden.Contains(m.Id); }
 
         Module Find(string id)
@@ -141,11 +167,143 @@ namespace MyDashboard
             var host = F<StackPanel>("NavHost");
             host.Children.Clear();
             navs.Clear();
-            foreach (var m in VisibleModules) host.Children.Add(NavItem(m));
+            var bar = BarModules;
+            bool favs = bar.Any(m => m.Id != "home" && IsFavorite(m.Id)), favLabel = false, toolLabel = false;
+            foreach (var m in bar)
+            {
+                if (favs && m.Id != "home" && IsFavorite(m.Id) && !favLabel) { host.Children.Add(NavLabel("", "FAVORIS", true)); favLabel = true; }
+                if (favs && m.Id != "home" && !IsFavorite(m.Id) && !toolLabel) { host.Children.Add(NavLabel(null, "OUTILS", false)); toolLabel = true; }
+                host.Children.Add(NavSlot(m));
+            }
+            int off = VisibleModules.Count() - bar.Count;
+            var custom = new Button { HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(8, 10, 0, 6), FontSize = 12, Opacity = 0.8 };
+            custom.SetResourceReference(FrameworkElement.StyleProperty, "Link");
+            custom.Content = Ui.IconLabel("", off > 0 ? "Personnaliser  ·  " + off + " caché" + (off > 1 ? "s" : "") : "Personnaliser la barre");
+            custom.ToolTip = "Choisir les outils de la barre, leur ordre et les favoris";
+            custom.Click += (s, e) => { Navigate("home"); var h = AllModules.OfType<HomeModule>().FirstOrDefault(); if (h != null) h.Customize(true); };
+            host.Children.Add(custom);
             var bottom = F<StackPanel>("NavBottom");
             bottom.Children.Clear();
             bottom.Children.Add(NavItem(settingsModule));
             if (current != null && navs.ContainsKey(current.Id)) navs[current.Id].IsChecked = true;
+        }
+
+        // ---------------------------------------------------------- réorganiser depuis la barre : glisser, clic droit
+
+        const string NavDrag = "mydashboard-barre";
+        Point navDown; string navArmed;
+
+        /// <summary>Un outil de la barre, avec un trait jaune (au-dessus ou en dessous) qui montre où il va tomber quand on en glisse un autre.</summary>
+        FrameworkElement NavSlot(Module m)
+        {
+            var rb = NavItem(m);
+            var g = new Grid { AllowDrop = true, Background = Brushes.Transparent };
+            var gold = new SolidColorBrush(Color.FromRgb(0xFB, 0xBF, 0x24));
+            var lineTop = new Border { Height = 2, CornerRadius = new CornerRadius(1), Background = gold, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(8, -1, 8, 0), Visibility = Visibility.Collapsed, IsHitTestVisible = false };
+            var lineBottom = new Border { Height = 2, CornerRadius = new CornerRadius(1), Background = gold, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(8, 0, 8, -1), Visibility = Visibility.Collapsed, IsHitTestVisible = false };
+            g.Children.Add(rb); g.Children.Add(lineTop); g.Children.Add(lineBottom);
+            Action clear = () => { lineTop.Visibility = Visibility.Collapsed; lineBottom.Visibility = Visibility.Collapsed; };
+            Func<DragEventArgs, bool> below = e => m.Id != "home" && e.GetPosition(g).Y > g.ActualHeight / 2;
+
+            if (m.Id != "home")
+            {
+                rb.PreviewMouseLeftButtonDown += (s, e) => { navDown = e.GetPosition(this); navArmed = m.Id; };
+                rb.PreviewMouseMove += (s, e) =>
+                {
+                    if (navArmed != m.Id || e.LeftButton != System.Windows.Input.MouseButtonState.Pressed) return;
+                    var p = e.GetPosition(this);
+                    if (Math.Abs(p.Y - navDown.Y) < 6 && Math.Abs(p.X - navDown.X) < 6) return;
+                    navArmed = null;
+                    rb.Opacity = 0.45;
+                    try { DragDrop.DoDragDrop(rb, new DataObject(NavDrag, m.Id), DragDropEffects.Move); }
+                    finally { rb.Opacity = 1; }
+                };
+                rb.ContextMenu = NavMenu(m);
+            }
+            g.DragOver += (s, e) =>
+            {
+                if (!e.Data.GetDataPresent(NavDrag)) return;
+                e.Effects = DragDropEffects.Move; e.Handled = true;
+                bool after = below(e);
+                lineTop.Visibility = after ? Visibility.Collapsed : Visibility.Visible;
+                lineBottom.Visibility = after ? Visibility.Visible : Visibility.Collapsed;
+                if (m.Id == "home") { lineTop.Visibility = Visibility.Collapsed; lineBottom.Visibility = Visibility.Visible; }
+            };
+            g.DragLeave += (s, e) => clear();
+            g.Drop += (s, e) =>
+            {
+                clear();
+                if (!e.Data.GetDataPresent(NavDrag)) return;
+                e.Handled = true;
+                var id = (string)e.Data.GetData(NavDrag);
+                bool after = below(e);
+                Dispatcher.BeginInvoke(new Action(() => MoveTool(id, m.Id, after, 0)));
+            };
+            return g;
+        }
+
+        /// <summary>Déplace un outil avant/après un autre (ou d'un cran) ; tomber parmi les favoris le met en favori, et inversement.</summary>
+        public void MoveTool(string id, string target, bool after, int step)
+        {
+            var ids = VisibleModules.Where(x => x.Id != "home").Select(x => x.Id).ToList();
+            bool fav = IsFavorite(id);
+            if (step != 0)
+            {
+                var group = ids.Where(x => IsFavorite(x) == fav).ToList();
+                int gj = group.IndexOf(id) + step;
+                if (gj < 0 || gj >= group.Count) return;
+                target = group[gj]; after = step > 0;
+            }
+            if (target == "home") { if (ids.Count == 0) return; target = ids[0]; after = false; }
+            if (target == id || !ids.Contains(target)) return;
+            ids.Remove(id);
+            int ti = ids.IndexOf(target);
+            ids.Insert(after ? ti + 1 : ti, id);
+            Arrange(ids, id, IsFavorite(target), null, null);
+            RefreshHome();
+        }
+
+        void RefreshHome()
+        {
+            var h = AllModules.OfType<HomeModule>().FirstOrDefault();
+            if (h != null && h.Built) h.Refresh();
+        }
+
+        ContextMenu NavMenu(Module m)
+        {
+            var cm = new ContextMenu();
+            cm.Opened += (s, e) =>
+            {
+                cm.Items.Clear();
+                bool fav = IsFavorite(m.Id);
+                var group = VisibleModules.Where(x => x.Id != "home" && IsFavorite(x.Id) == fav).Select(x => x.Id).ToList();
+                int gi = group.IndexOf(m.Id);
+                cm.Items.Add(MenuEntry(fav ? "\uE8D9" : "\uE735", fav ? "Enlever des favoris" : "Mettre en favori", true, () => { Arrange(null, m.Id, !fav, null, null); RefreshHome(); }));
+                cm.Items.Add(new Separator());
+                cm.Items.Add(MenuEntry("\uE70E", "Monter", gi > 0, () => MoveTool(m.Id, null, false, -1)));
+                cm.Items.Add(MenuEntry("\uE70D", "Descendre", gi >= 0 && gi < group.Count - 1, () => MoveTool(m.Id, null, false, 1)));
+                cm.Items.Add(new Separator());
+                cm.Items.Add(MenuEntry("\uE8A0", "Enlever de la barre (reste à l'accueil)", true, () => { Arrange(null, null, null, m.Id, false); RefreshHome(); }));
+                cm.Items.Add(MenuEntry("\uE70F", "Personnaliser la barre…", true, () => { Navigate("home"); var h = AllModules.OfType<HomeModule>().FirstOrDefault(); if (h != null) h.Customize(true); }));
+            };
+            cm.Items.Add(new MenuItem { Header = "…" });
+            return cm;
+        }
+
+        static MenuItem MenuEntry(string glyph, string text, bool enabled, Action act)
+        {
+            var mi = new MenuItem { Header = text, IsEnabled = enabled, Opacity = enabled ? 1 : 0.4 };
+            var ic = Ui.Icon(glyph, 12); mi.Icon = ic;
+            mi.Click += (s, e) => act();
+            return mi;
+        }
+
+        static FrameworkElement NavLabel(string glyph, string text, bool first)
+        {
+            var sp = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12, first ? 10 : 14, 0, 4) };
+            if (glyph != null) { var i = Ui.Icon(glyph, 10); i.Margin = new Thickness(0, 1, 6, 0); i.Foreground = new SolidColorBrush(Color.FromRgb(0xFB, 0xBF, 0x24)); sp.Children.Add(i); }
+            sp.Children.Add(Ui.Text(text, 10.5, FontWeights.SemiBold, "FaintText", new Thickness(0)));
+            return sp;
         }
 
         RadioButton NavItem(Module m)
@@ -327,7 +485,7 @@ namespace MyDashboard
             else if (k >= System.Windows.Input.Key.NumPad0 && k <= System.Windows.Input.Key.NumPad9) n = k - System.Windows.Input.Key.NumPad0;
             if (n < 0) return;
             if (n == 0) { Navigate(settingsModule.Id); e.Handled = true; return; }
-            var list = VisibleModules.ToList();
+            var list = BarModules;
             if (n <= list.Count) { Navigate(list[n - 1].Id); e.Handled = true; }
         }
 

@@ -43,12 +43,24 @@ namespace MyDashboard.FormatageApp
                 check(apps.Count >= 10, apps.Count + " applis réinstallables, " + manual.Count + " à la main (" + (int)(DateTime.Now - t).TotalSeconds + " s)");
                 check(apps.Count(a => a.Name != a.Id) >= apps.Count / 2, "Noms lisibles trouvés : " + string.Join(", ", apps.Where(a => a.Name != a.Id).Take(6).Select(a => a.Name + " [" + a.Id + "]")));
                 sb.AppendLine("(info) à la main : " + string.Join(" · ", manual));
+                var det = Backup.Details(manual);
+                foreach (var k in new[] { "steam", "pilote", "appli" }) sb.AppendLine("(info) " + k + " : " + string.Join(" · ", det.Where(x => x.Kind == k).Select(x => x.Name + (x.SteamId > 0 ? " [" + x.SteamId + "]" : "") + (x.Url.Length > 0 ? " <" + x.Url + ">" : ""))));
+                var tw = DateTime.Now;
+                var found = Backup.FindAll(det);
+                sb.AppendLine("(info) retrouvées dans winget par leur nom : " + string.Join(" · ", found.Select(k => k.Key + " → " + k.Value.Id)));
+                check(found.Count > 0 && found.Values.All(x => x.Id.Contains(".")), found.Count + " applis « à la main » retrouvées dans le catalogue par leur nom (" + (int)(DateTime.Now - tw).TotalSeconds + " s)");
+                check(Backup.CleanName("Opera GX Stable 140.0.6074.73") == "Opera GX Stable" && Backup.CleanName("Wondershare Filmora 16(Build 16.0.12.22388)") == "Wondershare Filmora 16" && Backup.CleanName("CertsUpdater version 1.5") == "CertsUpdater", "Noms nettoyés des numéros de version");
+                check(det.Count == manual.Count && det.Count(x => x.Kind == "steam") > 0, "Applis à la main reconnues : " + det.Count(x => x.Kind == "steam") + " jeux Steam, " + det.Count(x => x.Kind == "pilote") + " pilotes, " + det.Count(x => x.Url.Length > 0) + " avec un site");
                 check(Restore.InstallArgs(new AppItem { Id = "Valve.Steam" }).Contains("--id \"Valve.Steam\" --exact --source winget --silent"), "Commande de réinstallation (silencieuse, id exact)");
                 check(Backup.DriverCount() > 0, "Pilotes ajoutés comptés : " + Backup.DriverCount());
 
                 // ---- dossiers personnels
                 var pfs = Backup.PersonalFolders();
                 check(pfs.Count >= 5, "Dossiers personnels : " + string.Join(", ", pfs.Select(f => f.Title + (f.Disabled ? " (" + f.Detail + ")" : ""))));
+
+                var oth = Backup.OtherFolders();
+                foreach (var o in oth) { long ob; int on; long ol; Backup.Measure(o.Path, out ob, out on, out ol); sb.AppendLine("(info) aussi effacé : [" + o.Group + "] " + o.Title + " · " + o.Path + " · " + Disks.Gb(ob) + ", " + on + " fichiers, plus gros " + Disks.Gb(ol) + (o.On ? "" : " (décoché)")); }
+                check(!oth.Any(o => o.Path.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.Windows), StringComparison.OrdinalIgnoreCase) || o.Title == "AppData" || o.Title == "Program Files"), "Dossiers « aussi effacés » : " + oth.Count + " (rien de Windows ni AppData en entier)");
 
                 // ---- copie (reprise, garder le plus récent)
                 var src = Path.Combine(dir, "source"); var dst = Path.Combine(dir, "copie");

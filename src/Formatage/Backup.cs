@@ -9,7 +9,15 @@ using System.Web.Script.Serialization;
 
 namespace MyDashboard.FormatageApp
 {
-    public class AppItem { public string Name = "", Id = "", Version = ""; }
+    public class AppItem { public string Name = "", Id = "", Version = ""; public bool ByName; }   // ByName : retrouvée dans winget par son nom (installée autrement)
+    /// <summary>Une appli à réinstaller à la main, avec de quoi la retrouver (lu dans le registre avant le formatage).</summary>
+    public class ManualApp
+    {
+        public string Name = "", Publisher = "", Url = "";
+        public int SteamId;
+        public string Kind = "appli";   // appli, steam, pilote
+    }
+
     public class FolderItem { public string Key = "", Name = "", Source = "", Saved = ""; public long Bytes; public int Files; }
 
     /// <summary>Ce qui a été sauvegardé avant un formatage (formatage.json dans le dossier de sauvegarde).</summary>
@@ -20,6 +28,7 @@ namespace MyDashboard.FormatageApp
         public string Pc = "", User = "", Windows = "";
         public List<AppItem> Apps = new List<AppItem>();        // réinstallables par winget
         public List<string> Manual = new List<string>();        // à réinstaller à la main
+        public List<ManualApp> ManualInfo = new List<ManualApp>();   // les mêmes, avec site / jeu Steam
         public List<FolderItem> Folders = new List<FolderItem>();
         public int Drivers, Wifi;
         [ScriptIgnore] public string Dir = "";
@@ -30,8 +39,11 @@ namespace MyDashboard.FormatageApp
     {
         public string Key = "", Title = "", Detail = "";
         public bool On = true, Admin, Disabled;
-        public long Bytes;
+        public long Bytes, Largest;   // taille totale, plus gros fichier (FAT32 : 4 Go au plus)
         public string Path;   // dossier personnel
+        public string Group = "fichiers";   // fichiers, jeux, autres (dossiers de C: hors des dossiers personnels), ajoute (choisi à la main)
+        public string Glyph = "\uE8B7";
+        public bool Measured;
     }
 
     /// <summary>« Avant le formatage » : inventaire, puis copie vers un autre disque.</summary>
@@ -79,6 +91,110 @@ namespace MyDashboard.FormatageApp
         }
 
         /// <summary>Composants que Windows remet tout seul : inutile de les lister.</summary>
+        /// <summary>Pour chaque appli à la main : jeu Steam (n° du jeu), pilote, site de l'éditeur — d'après les programmes installés (registre).</summary>
+        public static List<ManualApp> Details(IEnumerable<string> names)
+        {
+            var reg = new Dictionary<string, ManualApp>(StringComparer.OrdinalIgnoreCase);
+            var roots = new[] { Microsoft.Win32.RegistryHive.LocalMachine, Microsoft.Win32.RegistryHive.CurrentUser };
+            foreach (var hive in roots)
+                foreach (var view in new[] { Microsoft.Win32.RegistryView.Registry64, Microsoft.Win32.RegistryView.Registry32 })
+                {
+                    try
+                    {
+                        using (var bk = Microsoft.Win32.RegistryKey.OpenBaseKey(hive, view))
+                        using (var u = bk.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"))
+                        {
+                            if (u == null) continue;
+                            foreach (var k in u.GetSubKeyNames())
+                                using (var e = u.OpenSubKey(k))
+                                {
+                                    var dn = e == null ? null : e.GetValue("DisplayName") as string;
+                                    if (string.IsNullOrEmpty(dn) || reg.ContainsKey(dn.Trim())) continue;
+                                    var a = new ManualApp { Name = dn.Trim(), Publisher = (e.GetValue("Publisher") as string ?? "").Trim() };
+                                    var sm = Regex.Match(k, @"^Steam App (\d+)$");
+                                    if (sm.Success) { a.SteamId = int.Parse(sm.Groups[1].Value); a.Kind = "steam"; }
+                                    foreach (var v in new[] { "URLInfoAbout", "URLUpdateInfo", "HelpLink" })
+                                    {
+                                        var url = (e.GetValue(v) as string ?? "").Trim();
+                                        if (Regex.IsMatch(url, "^https?://", RegexOptions.IgnoreCase)) { a.Url = url; break; }
+                                        if (Regex.IsMatch(url, @"^www\.", RegexOptions.IgnoreCase)) { a.Url = "https://" + url; break; }
+                                    }
+                                    reg[a.Name] = a;
+                                }
+                        }
+                    }
+                    catch { }
+                }
+            var res = new List<ManualApp>();
+            foreach (var n in names)
+            {
+                ManualApp a;
+                if (!reg.TryGetValue(n, out a)) a = new ManualApp { Name = n };
+                else a = new ManualApp { Name = n, Publisher = a.Publisher, Url = a.Url, SteamId = a.SteamId, Kind = a.Kind };
+                if (a.Kind != "steam" && (Regex.IsMatch(n, @"\b(pilote|driver|chipset)\b", RegexOptions.IgnoreCase) || Regex.IsMatch(n, @"^(NVIDIA|AMD|Realtek|Intel)\b", RegexOptions.IgnoreCase))) a.Kind = "pilote";
+                if (a.Url.IndexOf("steampowered.com", StringComparison.OrdinalIgnoreCase) >= 0) a.Url = "";   // l'aide de Steam, pas le site du jeu
+                res.Add(a);
+            }
+            return res;
+        }
+
+        /// <summary>Le nom sans numéro de version ni « (Build …) » : « Opera GX Stable 140.0.6074.73 » → « Opera GX Stable ».</summary>
+        public static string CleanName(string n)
+        {
+            var c = Regex.Replace(n, @"\s*\((?:build|x64|x86|64-bit|32-bit)[^)]*\)", "", RegexOptions.IgnoreCase);
+            c = Regex.Replace(c, @"\s+(?:version\s+)?v?\d+(?:\.\d+)+.*$", "", RegexOptions.IgnoreCase);
+            return c.Trim();
+        }
+
+        static string Norm(string n) { return new string(n.ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray()); }
+
+        /// <summary>Cherche une appli dans le catalogue winget par son nom exact (pas d'à-peu-près : on ne veut pas installer autre chose).</summary>
+        public static AppItem FindInWinget(string name)
+        {
+            var clean = CleanName(name);
+            if (clean.Length < 2) return null;
+            string outp;
+            try { outp = Run("winget", "search --name \"" + clean.Replace("\"", "") + "\" --source winget --accept-source-agreements --disable-interactivity", 60000); } catch { return null; }
+            var lines = outp.Replace("\r", "").Split('\n').Select(l => l.TrimEnd()).ToList();
+            int dash = lines.FindIndex(l => l.Length > 10 && l.Trim().All(c => c == '-'));
+            if (dash < 1) return null;
+            var head = lines[dash - 1];
+            int idCol = Regex.Match(head, @"\s(ID|Id)\s").Index + 1;
+            var vm = Regex.Match(head, @"\sVersion\b"); int verCol = vm.Success ? vm.Index + 1 : -1;
+            if (idCol <= 1 || verCol <= idCol) return null;
+            string want = Norm(clean);
+            var hits = new List<AppItem>();
+            for (int i = dash + 1; i < lines.Count; i++)
+            {
+                var l = lines[i];
+                if (l.Length <= idCol) continue;
+                string rn = l.Substring(0, idCol).Trim(), id = l.Substring(idCol, Math.Min(verCol, l.Length) - idCol).Trim();
+                if (id.Contains(' ')) id = id.Split(' ')[0];
+                if (id.Length == 0 || rn.EndsWith("…")) continue;
+                string pub = Norm(id.Split('.')[0]), nr = Norm(rn), nc = Norm(CleanName(rn));
+                // même nom, ou même nom avec l'éditeur devant (« Microsoft Visual Studio Code » = « Visual Studio Code » de Microsoft)
+                if (nr == want || nc == want || nr == pub + want || want == pub + nr) hits.Add(new AppItem { Id = id, Name = CleanName(name), ByName = true });
+            }
+            // plusieurs paquets du même nom : celui de l'éditeur qui porte ce nom (Discord → Discord.Discord), sinon on ne devine pas
+            if (hits.Count == 1) return hits[0];
+            var best = hits.Where(h => want.StartsWith(Norm(h.Id.Split('.')[0])) || Norm(h.Id.Split('.')[0]) == want).ToList();
+            if (best.Count > 1) best = best.Where(h => h.Id.Count(c => c == '.') == 1).ToList();
+            return best.Count == 1 ? best[0] : null;
+        }
+
+        /// <summary>Cherche en parallèle les applis « à la main » (pas les jeux Steam ni les pilotes) : nom → paquet winget.</summary>
+        public static Dictionary<string, AppItem> FindAll(IEnumerable<ManualApp> manual)
+        {
+            var res = new System.Collections.Concurrent.ConcurrentDictionary<string, AppItem>();
+            var list = manual.Where(m => m.Kind == "appli").Select(m => m.Name).Distinct().ToList();
+            System.Threading.Tasks.Parallel.ForEach(list, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 4 }, n =>
+            {
+                var a = FindInWinget(n);
+                if (a != null) res[n] = a;
+            });
+            return res.ToDictionary(k => k.Key, v => v.Value);
+        }
+
         static bool Noise(string n)
         {
             var l = n.ToLowerInvariant();
@@ -134,16 +250,91 @@ namespace MyDashboard.FormatageApp
                 new { K = "telechargements", N = "Téléchargements", P = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads") } })
             {
                 if (string.IsNullOrEmpty(f.P) || !Directory.Exists(f.P)) continue;
-                var c = new SaveChoice { Key = f.K, Title = f.N, Path = f.P, Bytes = -1 };
+                var c = new SaveChoice { Key = f.K, Title = f.N, Path = f.P, Bytes = -1, Glyph = FolderGlyph(f.K) };
                 if (!f.P.StartsWith(sys, StringComparison.OrdinalIgnoreCase)) { c.On = false; c.Disabled = true; c.Detail = "déjà sur " + f.P.Substring(0, 2) + " : le formatage de " + sys + " n'y touche pas"; }
                 l.Add(c);
             }
             return l;
         }
 
+        static string FolderGlyph(string k)
+        {
+            switch (k)
+            {
+                case "bureau": return "\uE7F4";
+                case "documents": return "\uE8A5";
+                case "images": return "\uEB9F";
+                case "videos": return "\uE714";
+                case "musique": return "\uE8D6";
+                case "telechargements": return "\uE896";
+                default: return "\uE8B7";
+            }
+        }
+
+        static readonly string[] ProfileKnown = { "AppData", "Desktop", "Documents", "Pictures", "Videos", "Music", "Downloads", "Contacts", "Favorites", "Links", "Searches", "Saved Games", "3D Objects", "OneDrive", "MicrosoftEdgeBackups", "IntelGraphicsProfiles", "ansel", "Application Data", "Cookies", "Local Settings", "My Documents", "NetHood", "PrintHood", "Recent", "SendTo", "Start Menu", "Templates" };
+        static readonly string[] RootKnown = { "Windows", "Program Files", "Program Files (x86)", "ProgramData", "Users", "PerfLogs", "Recovery", "System Volume Information", "Documents and Settings", "Config.Msi", "MSOCache", "Intel", "AMD", "NVIDIA", "Drivers", "OneDriveTemp", "inetpub", "ESD", "Boot", "$Recycle.Bin", "$WinREAgent", "$SysReset", "$Windows.~BT", "$Windows.~WS", "$GetCurrent", "Windows.old", "XboxGames", "msdownld.tmp" };
+        static readonly string[] GameLibs = { "SteamLibrary", "Steam", "Epic Games", "EpicGames", "Riot Games", "GOG Games", "Battle.net", "Ubisoft", "EA Games", "Origin Games", "XboxGames", "Games" };
+
+        /// <summary>
+        /// Ce que le formatage de C: effacerait sans qu'on y pense : sauvegardes de jeux, dossiers du profil hors des dossiers habituels, dossiers à la racine de C:.
+        /// Les tailles sont à mesurer ensuite (Bytes = -1).
+        /// </summary>
+        public static List<SaveChoice> OtherFolders()
+        {
+            var l = new List<SaveChoice>();
+            var sys = Disks.SystemLetter;
+            var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (!profile.StartsWith(sys, StringComparison.OrdinalIgnoreCase)) return l;
+            // sauvegardes de jeux (beaucoup de jeux écrivent hors des Documents)
+            foreach (var g in new[] { new { K = "jeux-saved", N = "Saved Games", P = Path.Combine(profile, "Saved Games"), D = "sauvegardes de certains jeux" },
+                                      new { K = "jeux-locallow", N = "LocalLow", P = Path.Combine(profile, "AppData", "LocalLow"), D = "sauvegardes des jeux Unity (Phasmophobia, Lethal Company…)" } })
+                if (Directory.Exists(g.P)) l.Add(new SaveChoice { Key = g.K, Title = g.N, Path = g.P, Bytes = -1, Group = "jeux", Glyph = "\uE7FC", Detail = g.D });
+            // dossiers du profil qui ne sont pas les dossiers habituels (projets, .ssh…)
+            try
+            {
+                foreach (var d in Directory.GetDirectories(profile))
+                {
+                    var n = Path.GetFileName(d);
+                    if (ProfileKnown.Any(k => string.Equals(k, n, StringComparison.OrdinalIgnoreCase)) || n.StartsWith("OneDrive", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (n.StartsWith(".") && n != ".ssh") continue;   // caches d'outils (.nuget, .cache…), sauf les clés SSH
+                    if ((new DirectoryInfo(d).Attributes & (FileAttributes.ReparsePoint | FileAttributes.System)) != 0) continue;
+                    l.Add(new SaveChoice { Key = "autre:" + d, Title = n, Path = d, Bytes = -1, Group = "autres", Glyph = n == ".ssh" ? "\uE192" : "\uE8B7", Detail = "dans ton dossier " + Path.GetFileName(profile) });
+                }
+            }
+            catch { }
+            // dossiers à la racine de C:
+            try
+            {
+                foreach (var d in Directory.GetDirectories(sys + "\\"))
+                {
+                    var n = Path.GetFileName(d);
+                    if (RootKnown.Any(k => string.Equals(k, n, StringComparison.OrdinalIgnoreCase)) || n.StartsWith("$")) continue;
+                    var at = new DirectoryInfo(d).Attributes;
+                    if ((at & (FileAttributes.ReparsePoint | FileAttributes.System | FileAttributes.Hidden)) != 0) continue;
+                    bool game = GameLibs.Any(k => string.Equals(k, n, StringComparison.OrdinalIgnoreCase));
+                    l.Add(new SaveChoice { Key = "autre:" + d, Title = n, Path = d, Bytes = -1, Group = "autres", On = !game, Glyph = game ? "\uE7FC" : "\uE8B7",
+                        Detail = game ? "à la racine de " + sys + " · des jeux : ils se retéléchargent" : "à la racine de " + sys });
+                }
+            }
+            catch { }
+            return l;
+        }
+
+        /// <summary>Un dossier choisi à la main.</summary>
+        public static SaveChoice Custom(string path)
+        {
+            var n = Path.GetFileName(path.TrimEnd('\\'));
+            return new SaveChoice { Key = "autre:" + path, Title = n.Length > 0 ? n : path, Path = path, Bytes = -1, Group = "ajoute", Glyph = "\uE8F4", Detail = path };
+        }
+
         public static void Measure(string dir, out long bytes, out int files)
         {
-            bytes = 0; files = 0;
+            long big; Measure(dir, out bytes, out files, out big);
+        }
+
+        public static void Measure(string dir, out long bytes, out int files, out long largest)
+        {
+            bytes = 0; files = 0; largest = 0;
             var stack = new Stack<string>(); stack.Push(dir);
             while (stack.Count > 0)
             {
@@ -154,7 +345,7 @@ namespace MyDashboard.FormatageApp
                     {
                         if ((f.Attributes & FileAttributes.ReparsePoint) != 0) continue;   // raccourcis de dossier (« Ma musique »…)
                         if ((f.Attributes & FileAttributes.Directory) != 0) stack.Push(f.FullName);
-                        else { bytes += ((FileInfo)f).Length; files++; }
+                        else { long l = ((FileInfo)f).Length; bytes += l; files++; if (l > largest) largest = l; }
                     }
                 }
                 catch { }

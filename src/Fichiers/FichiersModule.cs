@@ -36,7 +36,7 @@ namespace MyDashboard.FichiersApp
 
     public class FichiersPage : Grid
     {
-        public static readonly Color[] Palette = { Modules.C("#F59E0B"), Modules.C("#F97316"), Modules.C("#EAB308") };
+        public static readonly Color[] Palette = { Modules.C("#A16207"), Modules.C("#CA8A04"), Modules.C("#EAB308") };
         static readonly Color Green = Modules.C("#34D399"), Red = Modules.C("#F87171"), Amber = Modules.C("#FBBF24");
         static readonly CultureInfo Fr = CultureInfo.GetCultureInfo("fr-FR");
         readonly bool still;

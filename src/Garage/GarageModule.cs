@@ -24,7 +24,7 @@ namespace MyDashboard.GarageApp
         public override string Title { get { return "Garage"; } }
         public override string Blurb { get { return "Tes mods GTA V : bibliothèque, presets, partie temporaire et jeu propre pour le online."; } }
         public override string Glyph { get { return "\uE804"; } }
-        public override Color[] Colors { get { return new[] { Modules.C("#F97316"), Modules.C("#EF4444"), Modules.C("#EC4899") }; } }
+        public override Color[] Colors { get { return new[] { Modules.C("#BE185D"), Modules.C("#EC4899"), Modules.C("#F472B6") }; } }
         /// <summary>Outil perso (mods GTA V) : page masquée par défaut, à activer dans Réglages.</summary>
         public override bool HiddenByDefault { get { return true; } }
         public override bool Busy { get { return page != null && page.IsBusy; } }

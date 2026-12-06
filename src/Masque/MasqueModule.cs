@@ -25,7 +25,7 @@ namespace MyDashboard.MasqueApp
         public override string Title { get { return "Masque"; } }
         public override string Blurb { get { return "Identités jetables : faux profil, vraie boîte mail temporaire et alias."; } }
         public override string Glyph { get { return ""; } }
-        public override Color[] Colors { get { return new[] { Modules.C("#8B5CF6"), Modules.C("#D946EF"), Modules.C("#EC4899") }; } }
+        public override Color[] Colors { get { return new[] { Modules.C("#A21CAF"), Modules.C("#D946EF"), Modules.C("#E879F9") }; } }
         public override HomeStatus GetHomeStatus()
         {
             if (!Shell.Current.Still) MasqueInfo.MigrateFromStandalone();

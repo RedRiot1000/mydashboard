@@ -33,7 +33,7 @@ namespace MyDashboard.FormatageApp
     public class FormatagePage : Grid
     {
         long isoDemo;   // rendu de démonstration : taille affichée d'un ISO qui n'existe pas
-        public static readonly Color[] Palette = { Modules.C("#8B5CF6"), Modules.C("#EC4899"), Modules.C("#F43F5E") };
+        public static readonly Color[] Palette = { Modules.C("#6D28D9"), Modules.C("#8B5CF6"), Modules.C("#A78BFA") };
         static readonly Color Green = Modules.C("#34D399"), Red = Modules.C("#F87171"), Amber = Modules.C("#FBBF24"), Grey = Modules.C("#6B7280");
         static readonly CultureInfo Fr = CultureInfo.GetCultureInfo("fr-FR");
         readonly bool still;
@@ -72,6 +72,19 @@ namespace MyDashboard.FormatageApp
             foreach (var v in new[] { beforeView, afterView, usbView, formatView }) { v.Margin = new Thickness(0, 0, 10, 18); host.Children.Add(v); }
             outer.Children.Add(new ScrollViewer { Content = host, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
             SetTab(0);
+            if (!still)
+            {
+                var watch = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+                watch.Tick += (s, e) =>
+                {
+                    if (!IsVisible || demoMode || disksLoading) return;
+                    string sig;
+                    try { sig = string.Join(",", DriveInfo.GetDrives().Select(d => d.Name)); } catch { return; }
+                    if (driveSig != null && sig != driveSig) LoadDisks();
+                    driveSig = sig;
+                };
+                watch.Start();
+            }
         }
 
         static RadioButton Seg(string glyph, string text, bool on)
@@ -123,7 +136,7 @@ namespace MyDashboard.FormatageApp
             {
                 disksLoading = false;
                 if (!r.IsFaulted) { disks = r.Result.Item1; pagefiles = r.Result.Item2; health = r.Result.Item3; }
-                if (dest == null) dest = BestDest();
+                if (dest == null || disks == null || !disks.SelectMany(d => d.Volumes).Any(x => x.Letter == dest)) dest = BestDest();
                 Redraw();
             })));
         }
@@ -212,7 +225,8 @@ namespace MyDashboard.FormatageApp
             if (disks == null) return null;
             string sys = Disks.SystemLetter;
             var cand = disks.Where(d => !(health.ContainsKey(d.Number) && health[d.Number] == 2))
-                .SelectMany(d => d.Volumes).Where(v => v.Letter.Length > 0 && v.Letter != sys && v.FileSystem.Length > 0).OrderByDescending(v => v.Free).FirstOrDefault();
+                .SelectMany(d => d.Volumes.Select(v => new { d, v })).Where(x => x.v.Letter.Length > 0 && x.v.Letter != sys && x.v.FileSystem.Length > 0)
+                .OrderBy(x => x.d.Boot ? 1 : 0).ThenByDescending(x => x.v.Free).Select(x => x.v).FirstOrDefault();
             return cand != null ? cand.Letter : null;
         }
 
@@ -220,15 +234,21 @@ namespace MyDashboard.FormatageApp
         {
             analysing = true;
             folders = Backup.PersonalFolders();
+            others = Backup.OtherFolders();
+            var all = folders.Concat(others).ToList();
+            Task.Run(() => { foreach (var f in all) MeasureOne(f); Dispatcher.BeginInvoke(new Action(Redraw)); });
+            Task.Run(() => { driverCount = Backup.DriverCount(); wifiCount = Backup.WifiCount(); Dispatcher.BeginInvoke(new Action(Redraw)); });
             Task.Run(() =>
             {
-                foreach (var f in folders) { long b; int n; Backup.Measure(f.Path, out b, out n); f.Bytes = b; f.Detail = f.Detail.Length > 0 ? f.Detail : n + " fichiers"; Dispatcher.BeginInvoke(new Action(Redraw)); }
-            });
-            Task.Run(() => { driverCount = Backup.DriverCount(); wifiCount = Backup.WifiCount(); Dispatcher.BeginInvoke(new Action(Redraw)); });
-            Task.Run(() => { List<AppItem> a; List<string> m; Backup.Apps(out a, out m); return Tuple.Create(a, m); }).ContinueWith(r => Dispatcher.BeginInvoke(new Action(() =>
+                List<AppItem> a; List<string> m; Backup.Apps(out a, out m); var det = Backup.Details(m);
+                // installées autrement mais connues du catalogue (Discord, Brave…) : elles passent dans « se réinstallent toutes seules »
+                byName = Backup.FindAll(det);
+                Promote(a, m, det);
+                return Tuple.Create(a, m, det);
+            }).ContinueWith(r => Dispatcher.BeginInvoke(new Action(() =>
             {
                 analysing = false; analysed = true;
-                if (r.IsFaulted) appsError = r.Exception.InnerException.Message; else { apps = r.Result.Item1; manual = r.Result.Item2; }
+                if (r.IsFaulted) appsError = r.Exception.InnerException.Message; else { apps = r.Result.Item1; manual = r.Result.Item2; manualInfo = r.Result.Item3; }
                 Redraw();
             })));
         }
@@ -239,60 +259,20 @@ namespace MyDashboard.FormatageApp
             v.Children.Clear();
             var w = BootWarning(); if (w != null) v.Children.Add(w);
 
-            // ---- 1. destination
-            var dp = new StackPanel();
-            if (disks == null) dp.Children.Add(Small("Lecture des disques…", "SubText", 0));
-            else
-            {
-                var wrap = new WrapPanel();
-                string sys = Disks.SystemLetter;
-                foreach (var d in disks)
-                    foreach (var vol in d.Volumes.Where(x => x.Letter.Length > 0 && x.Letter != sys && x.FileSystem.Length > 0))
-                    {
-                        int lv; health.TryGetValue(d.Number, out lv);
-                        var letter = vol.Letter;
-                        var label = letter + " " + (vol.Label.Length > 0 ? vol.Label + " " : "") + "· " + Disks.Gb(vol.Free) + " libres" + (lv == 2 ? " · va lâcher" : "");
-                        wrap.Children.Add(Chip("f-dest", label, dest == letter, lv != 2 && !bWorking, () => { dest = letter; Redraw(); }));
-                    }
-                dp.Children.Add(wrap);
-                dp.Children.Add(Small("Pas sur " + sys + " : c'est lui qui sera effacé. Pas sur un disque qui lâche non plus.", "FaintText", 2));
-            }
-            v.Children.Add(Section("1.  Où ranger la sauvegarde", null, dp));
-
-            // ---- 2. quoi
-            var wp = new StackPanel();
-            string appsText = analysing ? "recherche des applis…" : appsError != null ? "liste impossible : " + appsError : apps.Count + " applis réinstallables d'un clic après le formatage, " + manual.Count + " à réinstaller à la main";
-            var ar = new DockPanel();
-            if (analysed && appsError == null) { var lk = Ui.Button("Link", Ui.IconLabel(showApps ? "\uE70E" : "\uE70D", showApps ? "Cacher" : "Voir la liste"), () => { showApps = !showApps; Redraw(); }); DockPanel.SetDock(lk, Dock.Right); ar.Children.Add(lk); }
-            ar.Children.Add(Check("La liste de tes applis  ·  " + appsText, true, false, b => { }));
-            wp.Children.Add(ar);
-            if (showApps)
-            {
-                var lst = new WrapPanel { Margin = new Thickness(30, 2, 0, 6) };
-                foreach (var a in apps) lst.Children.Add(Ui.Text(a.Name + "    ", 12, FontWeights.Normal, "SubText", new Thickness(0, 2, 0, 2)));
-                wp.Children.Add(lst);
-                if (manual.Count > 0) { wp.Children.Add(Ui.Text("À la main :", 12, FontWeights.SemiBold, "FaintText", new Thickness(30, 4, 0, 0))); wp.Children.Add(Ui.Text(string.Join("  ·  ", manual), 12, FontWeights.Normal, "FaintText", new Thickness(30, 2, 0, 6))); }
-            }
-            wp.Children.Add(Check("Les pilotes  ·  " + (driverCount < 0 ? "comptage…" : driverCount + " pilotes ajoutés (carte graphique, réseau, son…)") + "  ·  demande l'autorisation administrateur", saveDrivers, !bWorking, b => saveDrivers = b));
-            if (wifiCount > 0) wp.Children.Add(Check("Les réseaux Wi-Fi et leurs mots de passe  ·  " + wifiCount + " réseau" + (wifiCount > 1 ? "x" : ""), saveWifi, !bWorking, b => saveWifi = b));
-            if (folders != null)
-                foreach (var f in folders)
-                {
-                    var ff = f;
-                    wp.Children.Add(Check(f.Title + "  ·  " + (f.Disabled ? f.Detail : f.Bytes < 0 ? "calcul…" : Disks.Gb(f.Bytes) + ", " + f.Detail), f.On, !f.Disabled && !bWorking, b => { ff.On = b; Redraw(); }));
-                }
-            wp.Children.Add(Small("Tout ce qui est sur les autres disques (" + string.Join(", ", (disks ?? new List<PDisk>()).SelectMany(d => d.Volumes).Where(x => x.Letter.Length > 0 && x.Letter != Disks.SystemLetter).Select(x => x.Letter)) + ") n'est pas touché par le formatage de " + Disks.SystemLetter + ".", "FaintText", 8));
-            v.Children.Add(Section("2.  Quoi sauvegarder", null, wp));
+            v.Children.Add(DestSection());
+            v.Children.Add(WhatSection());
 
             // ---- 3. lancer
             var lp = new StackPanel();
-            long need = folders == null ? 0 : folders.Where(f => f.On && f.Bytes > 0).Sum(f => f.Bytes);
+            long need = Need();
             var dv = dest != null && disks != null ? disks.SelectMany(d => d.Volumes).FirstOrDefault(x => x.Letter == dest) : null;
             bool room = dv == null || dv.Free > need + (500L << 20);
+            bool fatBlock = dv != null && dv.FileSystem == "FAT32" && Choices.Any(f => f.On && !f.Disabled && f.Largest >= 4L * 1024 * 1024 * 1024);
             if (bDone == null)
             {
                 lp.Children.Add(Ui.Text(dest == null ? "Choisis d'abord où ranger la sauvegarde." : "Tout sera rangé dans « " + dest + "\\" + Backup.FolderPrefix + "… » (" + Disks.Gb(need) + " à copier" + (dv != null ? ", " + Disks.Gb(dv.Free) + " libres" : "") + "). Rien n'est effacé ni déplacé : ce sont des copies.", 13, FontWeights.Normal, room ? "SubText" : "Text", new Thickness(0)));
                 if (!room) lp.Children.Add(Colored("Pas assez de place sur " + dest + " : décoche un dossier ou choisis un autre disque.", Red));
+                if (fatBlock) lp.Children.Add(Colored(dest + " est en FAT32 : les fichiers de plus de 4 Go ne pourront pas y être copiés (ils seront listés à la fin). Choisis un disque en NTFS ou exFAT pour tout garder.", Amber, 12, FontWeights.Normal));
                 var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 12, 0, 0) };
                 var go = Ui.Button("Primary", Ui.IconLabel("\uE896", bWorking ? "Sauvegarde en cours…" : "Sauvegarder"), StartBackup);
                 go.IsEnabled = !still && !bWorking && dest != null && room && analysed;
@@ -320,11 +300,422 @@ namespace MyDashboard.FormatageApp
 
         string lastDir;
 
+        // ---------------------------------------------------------------- 1. où ranger
+
+        List<SaveChoice> others = new List<SaveChoice>(), added = new List<SaveChoice>();
+        bool showOthers; string driveSig;
+        IEnumerable<SaveChoice> Choices { get { return (folders ?? new List<SaveChoice>()).Concat(others).Concat(added); } }
+        long Need() { return Choices.Where(f => f.On && !f.Disabled && f.Bytes > 0).Sum(f => f.Bytes); }
+
+        void MeasureOne(SaveChoice f)
+        {
+            if (f.Disabled) { f.Measured = true; return; }
+            long b; int n; long big;
+            Backup.Measure(f.Path, out b, out n, out big);
+            f.Bytes = b; f.Largest = big;
+            if (f.Group == "fichiers") f.Detail = n + " fichiers";
+            else if (f.Group != "ajoute") f.Detail = (f.Detail.Length > 0 ? f.Detail + "  ·  " : "") + n + " fichiers";
+            if (f.Group == "autres" && b > 50L * 1000 * 1000 * 1000) { f.On = false; f.Detail += "  ·  très gros : coche-le si tu y tiens"; }
+            f.Measured = true;
+            if ((DateTime.Now - lastPaint).TotalMilliseconds > 300) { lastPaint = DateTime.Now; Dispatcher.BeginInvoke(new Action(Redraw)); }
+        }
+
+        UIElement DestSection()
+        {
+            var dp = new StackPanel();
+            if (disks == null) { dp.Children.Add(Small("Lecture des disques…", "SubText", 0)); return Section("1.  Où ranger la sauvegarde", null, dp); }
+            string sys = Disks.SystemLetter;
+            long need = Need();
+            long largest = Choices.Where(f => f.On && !f.Disabled).Select(f => f.Largest).DefaultIfEmpty(0).Max();
+            var list = disks.SelectMany(d => d.Volumes.Where(x => x.Letter.Length > 0 && x.Letter != sys && x.FileSystem.Length > 0).Select(x => new { d, x }))
+                .OrderBy(p => p.d.Bus == 7 ? 0 : 1).ThenBy(p => p.d.Boot ? 1 : 0).ToList();
+            string best = BestDest();
+            foreach (var p in list) dp.Children.Add(DestCard(p.d, p.x, need, largest, p.x.Letter == best));
+            if (!list.Any(p => p.d.Bus == 7))
+            {
+                var hint = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(2, 6, 0, 0) };
+                var ic = Ui.Icon("\uE88E", 12, "FaintText"); ic.Margin = new Thickness(0, 1, 8, 0); hint.Children.Add(ic);
+                hint.Children.Add(Ui.Text("Pas de clé USB ni de disque externe branché. Branche-en un : il apparaît ici tout seul.", 12, FontWeights.Normal, "FaintText", new Thickness(0)));
+                dp.Children.Add(hint);
+            }
+            dp.Children.Add(Small("Jamais sur " + sys + " : c'est lui qui sera effacé.", "FaintText", 8));
+            return Section("1.  Où ranger la sauvegarde", null, dp);
+        }
+
+        UIElement DestCard(PDisk d, PVolume vol, long need, long largest, bool best)
+        {
+            int lv; health.TryGetValue(d.Number, out lv);
+            bool failing = lv == 2, sel = dest == vol.Letter, usb = d.Bus == 7;
+            bool enabled = !failing && !bWorking && !still;
+            var g = new Grid();
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            g.ColumnDefinitions.Add(new ColumnDefinition());
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(170) });
+            Color[] tint = failing ? new[] { Modules.C("#7F1D1D"), Modules.C("#B91C1C"), Modules.C("#EF4444") } : sel ? Palette : new[] { Modules.C("#334155"), Modules.C("#475569"), Modules.C("#64748B") };
+            var tile = Ui.GlyphTile(usb ? "\uE88E" : "\uEDA2", 38, 17, 11, tint); tile.VerticalAlignment = VerticalAlignment.Top; tile.Margin = new Thickness(0, 2, 14, 0);
+            g.Children.Add(tile);
+
+            var mid = new StackPanel();
+            var title = new StackPanel { Orientation = Orientation.Horizontal };
+            title.Children.Add(Ui.Text(vol.Letter + "  " + (vol.Label.Length > 0 ? vol.Label : usb ? "Clé USB" : "Disque"), 14, FontWeights.SemiBold, "Text", new Thickness(0)));
+            if (usb) title.Children.Add(Tag(d.Size <= 300L * 1000 * 1000 * 1000 ? "clé USB" : "disque USB", Modules.C("#38BDF8")));
+            if (best && !failing) title.Children.Add(Tag("conseillé", Green));
+            if (failing) title.Children.Add(Tag("va lâcher", Red));
+            mid.Children.Add(title);
+            mid.Children.Add(Ui.Text(d.Name + "  ·  " + d.BusText + "  ·  " + vol.FileSystem, 11.5, FontWeights.Normal, "FaintText", new Thickness(0, 2, 0, 0)));
+            Action<string, Color> warn = (t, c) => { var w = Ui.Text(t, 11.5, FontWeights.Normal, "Text", new Thickness(0, 4, 0, 0)); w.Foreground = new SolidColorBrush(c); w.TextWrapping = TextWrapping.Wrap; mid.Children.Add(w); };
+            if (failing) warn("Ce disque lâche : y ranger ta sauvegarde, c'est risquer de tout perdre.", Red);
+            else
+            {
+                if (vol.Free < need + (500L << 20)) warn("Pas assez de place : il faut " + Disks.Gb(need) + ".", Red);
+                if (vol.FileSystem == "FAT32" && largest >= 4L * 1024 * 1024 * 1024) warn("En FAT32 : les fichiers de plus de 4 Go (le plus gros fait " + Disks.Gb(largest) + ") ne pourront pas y être copiés.", Amber);
+                if (d.Boot) warn("Sur le même disque que Windows : sans risque seulement si, à l'installation, tu ne supprimes que la partition " + Disks.SystemLetter + ".", Amber);
+                if (usb && sel) warn("Laisse-la branchée jusqu'à la fin, et débranche-la avant d'installer Windows pour ne pas l'effacer par erreur.", Modules.C("#7DD3FC"));
+            }
+            Grid.SetColumn(mid, 1); g.Children.Add(mid);
+
+            var right = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0) };
+            var free = Ui.Text(Disks.Gb(vol.Free) + " libres", 13, FontWeights.SemiBold, "Text", new Thickness(0), TextAlignment.Right);
+            right.Children.Add(free);
+            right.Children.Add(Ui.Text("sur " + Disks.Gb(vol.Size), 11, FontWeights.Normal, "FaintText", new Thickness(0, 1, 0, 0), TextAlignment.Right));
+            double used = vol.Size > 0 ? 1 - (double)vol.Free / vol.Size : 0;
+            var bar = Bar(used, failing ? new[] { Red, Red, Red } : Palette); ((FrameworkElement)bar).Margin = new Thickness(0, 6, 0, 0);
+            right.Children.Add(bar);
+            Grid.SetColumn(right, 2); g.Children.Add(right);
+
+            var card = new Border { Child = g, Padding = new Thickness(14, 12, 16, 12), Margin = new Thickness(0, 0, 0, 8), CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(sel ? 1.5 : 1),
+                Background = new SolidColorBrush(sel ? Ui.Alpha(Palette[1], 0x1E) : Color.FromArgb(0x08, 255, 255, 255)),
+                BorderBrush = new SolidColorBrush(sel ? Ui.Alpha(Palette[2], 0xCC) : Color.FromArgb(0x16, 255, 255, 255)) };
+            if (failing) card.Opacity = 0.7;
+            if (enabled)
+            {
+                card.Cursor = System.Windows.Input.Cursors.Hand;
+                var letter = vol.Letter;
+                card.MouseLeftButtonUp += (s, e) => { dest = letter; Redraw(); };
+                if (!sel) { card.MouseEnter += (s, e) => card.Background = new SolidColorBrush(Color.FromArgb(0x12, 255, 255, 255)); card.MouseLeave += (s, e) => card.Background = new SolidColorBrush(Color.FromArgb(0x08, 255, 255, 255)); }
+            }
+            return card;
+        }
+
+        static UIElement Tag(string text, Color c)
+        {
+            var t = Ui.Text(text, 10.5, FontWeights.SemiBold, "Text", new Thickness(0)); t.Foreground = new SolidColorBrush(Ui.Lighten(c, 0.15));
+            return new Border { Child = t, Margin = new Thickness(8, 1, 0, 0), Padding = new Thickness(7, 1, 7, 2), CornerRadius = new CornerRadius(6), VerticalAlignment = VerticalAlignment.Center, Background = new SolidColorBrush(Ui.Alpha(c, 0x26)) };
+        }
+
+        // ---------------------------------------------------------------- 2. quoi sauvegarder
+
+        static readonly Color[] FilesTint = { Modules.C("#6D28D9"), Modules.C("#8B5CF6"), Modules.C("#A78BFA") };
+        static readonly Color[] GamesTint = { Modules.C("#15803D"), Modules.C("#22C55E"), Modules.C("#4ADE80") };
+        static readonly Color[] OtherTint = { Modules.C("#B45309"), Modules.C("#D97706"), Modules.C("#FBBF24") };
+        static readonly Color[] PcTint = { Modules.C("#0369A1"), Modules.C("#0EA5E9"), Modules.C("#38BDF8") };
+
+        UIElement WhatSection()
+        {
+            var wp = new StackPanel();
+            var chosen = Choices.Where(f => f.On && !f.Disabled).ToList();
+            bool measuring = Choices.Any(f => !f.Disabled && !f.Measured && !demoMode);
+
+            // fichiers
+            wp.Children.Add(GroupHead("\uE8B7", "Tes fichiers", "tes dossiers personnels sur " + Disks.SystemLetter, FilesTint));
+            if (folders != null) foreach (var f in folders) wp.Children.Add(ChoiceRow(f, FilesTint, null));
+
+            // jeux
+            var games = others.Where(f => f.Group == "jeux" && (!f.Measured || f.Bytes > 0)).ToList();
+            if (games.Count > 0)
+            {
+                wp.Children.Add(GroupHead("\uE7FC", "Sauvegardes de jeux", "beaucoup de jeux rangent tes parties ici, pas dans Documents", GamesTint));
+                foreach (var f in games) wp.Children.Add(ChoiceRow(f, GamesTint, null));
+            }
+
+            // autres dossiers de C: qui seraient perdus
+            var rest = others.Where(f => f.Group == "autres" && (!f.Measured || f.Bytes > 0)).OrderByDescending(f => f.Bytes).ToList();
+            var addBtn = Ui.Button("Link", Ui.IconLabel("\uE710", "Ajouter un dossier…"), AddFolder); addBtn.IsEnabled = !bWorking && !still;
+            wp.Children.Add(GroupHead("\uE7BA", "Aussi effacés par le formatage", "des dossiers de " + Disks.SystemLetter + " en dehors de tes dossiers personnels : on y pense rarement", OtherTint, addBtn));
+            if (rest.Count == 0 && added.Count == 0) wp.Children.Add(Small(measuring ? "Recherche…" : "Rien d'autre à signaler sur " + Disks.SystemLetter + ".", "FaintText", 0));
+            int shown = showOthers ? rest.Count : Math.Min(5, rest.Count);
+            foreach (var f in rest.Take(shown)) wp.Children.Add(ChoiceRow(f, OtherTint, null));
+            if (rest.Count > 5)
+            {
+                var more = Ui.Button("Link", Ui.IconLabel(showOthers ? "\uE70E" : "\uE70D", showOthers ? "Moins" : "Voir les " + (rest.Count - 5) + " autres"), () => { showOthers = !showOthers; Redraw(); });
+                more.Margin = new Thickness(46, 0, 0, 4); more.HorizontalAlignment = HorizontalAlignment.Left; wp.Children.Add(more);
+            }
+            foreach (var f in added) { var ff = f; wp.Children.Add(ChoiceRow(f, OtherTint, () => { added.Remove(ff); Redraw(); })); }
+
+            // le PC
+            wp.Children.Add(GroupHead("\uE7F8", "Pour retrouver ton PC", "réinstallé automatiquement dans l'onglet « Après »", PcTint));
+            var appsRow = new SaveChoice { Title = "La liste de tes applis", Glyph = "\uE71D", On = true, Disabled = true, Measured = true,
+                Detail = analysing ? "recherche des applis…" : appsError != null ? "liste impossible : " + appsError
+                    : apps.Count(x => !skipApps.Contains(x.Id)) + " sur " + apps.Count + " se réinstallent toutes seules  ·  " + manual.Count(x => !skipManual.Contains(x)) + " sur " + manual.Count + " à réinstaller à la main  ·  « Choisir » pour trier" };
+            Button seeApps = null;
+            if (analysed && appsError == null) seeApps = Ui.Button("Link", Ui.IconLabel(showApps ? "\uE70E" : "\uE70D", showApps ? "Fermer" : "Choisir"), () => { showApps = !showApps; Redraw(); });
+            wp.Children.Add(ChoiceRow(appsRow, PcTint, null, true, seeApps));
+            if (showApps && analysed) wp.Children.Add(AppChooser());
+            var drv = new SaveChoice { Title = "Les pilotes", Glyph = "\uE964", On = saveDrivers, Measured = true, Disabled = bWorking,
+                Detail = (driverCount < 0 ? "comptage…" : driverCount + " pilotes ajoutés à Windows (carte graphique, réseau, son…)") + "  ·  Windows demandera l'autorisation" };
+            wp.Children.Add(ChoiceRow(drv, PcTint, null, false, null, b => saveDrivers = b));
+            if (wifiCount > 0)
+            {
+                var wf = new SaveChoice { Title = "Les réseaux Wi-Fi", Glyph = "\uE701", On = saveWifi, Measured = true, Disabled = bWorking, Detail = wifiCount + " réseau" + (wifiCount > 1 ? "x" : "") + " avec leur mot de passe" };
+                wp.Children.Add(ChoiceRow(wf, PcTint, null, false, null, b => saveWifi = b));
+            }
+
+            // à penser
+            var note = new StackPanel();
+            note.Children.Add(Ui.Text("À faire toi-même avant de formater", 12.5, FontWeights.SemiBold, "Text", new Thickness(0, 0, 0, 4)));
+            foreach (var t in new[] {
+                "Navigateurs (Chrome, Opera GX, Brave…) : vérifie que la synchronisation de ton compte est activée, pour retrouver favoris et mots de passe.",
+                "Comptes : note ou vérifie les mots de passe de Steam, Epic, Discord, Riot… (et ta double authentification).",
+                "Windows se réactive tout seul sur ce PC : rien à noter pour la licence." })
+                note.Children.Add(HomeModule.Bullet(t));
+            var nb = new Border { Child = note, Margin = new Thickness(0, 14, 0, 0), Padding = new Thickness(14, 10, 14, 6), CornerRadius = new CornerRadius(10), Background = new SolidColorBrush(Color.FromArgb(0x0A, 255, 255, 255)) };
+            wp.Children.Add(nb);
+            wp.Children.Add(Small("Ce qui est sur tes autres disques (" + string.Join(", ", (disks ?? new List<PDisk>()).SelectMany(d => d.Volumes).Where(x => x.Letter.Length > 0 && x.Letter != Disks.SystemLetter).Select(x => x.Letter)) + ") n'est pas touché par le formatage de " + Disks.SystemLetter + ".", "FaintText", 8));
+
+            // total en haut à droite
+            var total = Ui.Text((measuring ? "calcul…  ·  " : "") + Disks.Gb(Need()) + " à copier  ·  " + chosen.Count + " dossier" + (chosen.Count > 1 ? "s" : ""), 13, FontWeights.SemiBold, "Text", new Thickness(0));
+            var sp = new StackPanel();
+            var head = new DockPanel();
+            DockPanel.SetDock(total, Dock.Right); total.VerticalAlignment = VerticalAlignment.Top; total.Margin = new Thickness(12, 2, 0, 0);
+            head.Children.Add(total);
+            var ht = new StackPanel();
+            ht.Children.Add(Ui.Text("2.  Quoi sauvegarder", 15, FontWeights.SemiBold, "Text", new Thickness(0)));
+            ht.Children.Add(Ui.Text("Coche ce que tu veux garder. Ce sont des copies : rien n'est déplacé.", 12, FontWeights.Normal, "FaintText", new Thickness(0, 2, 0, 0)));
+            head.Children.Add(ht);
+            sp.Children.Add(head);
+            sp.Children.Add(wp);
+            var c = Ui.Card(sp, new Thickness(20, 14, 20, 18)); c.Margin = new Thickness(0, 0, 0, 12);
+            return c;
+        }
+
+        static UIElement GroupHead(string glyph, string title, string sub, Color[] tint, UIElement right = null)
+        {
+            var d = new DockPanel { Margin = new Thickness(0, 14, 0, 6) };
+            if (right != null) { DockPanel.SetDock(right, Dock.Right); ((FrameworkElement)right).VerticalAlignment = VerticalAlignment.Center; d.Children.Add(right); }
+            var sp = new StackPanel { Orientation = Orientation.Horizontal };
+            var ic = Ui.Icon(glyph, 12); ic.Foreground = new SolidColorBrush(Ui.Lighten(tint[2], 0.2)); ic.Margin = new Thickness(0, 1, 8, 0); ic.VerticalAlignment = VerticalAlignment.Center;
+            sp.Children.Add(ic);
+            sp.Children.Add(Ui.Text(title.ToUpperInvariant(), 11, FontWeights.SemiBold, "SubText", new Thickness(0)));
+            var st = Ui.Text("  ·  " + sub, 11, FontWeights.Normal, "FaintText", new Thickness(0)); st.TextTrimming = TextTrimming.CharacterEllipsis;
+            sp.Children.Add(st);
+            d.Children.Add(sp);
+            return d;
+        }
+
+        /// <summary>Une ligne cochable : case, icône, nom et détail, taille à droite.</summary>
+        UIElement ChoiceRow(SaveChoice f, Color[] tint, Action remove, bool locked = false, UIElement extra = null, Action<bool> changed = null)
+        {
+            bool enabled = !f.Disabled && !bWorking && !still && !locked;
+            var g = new Grid();
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(30) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            g.ColumnDefinitions.Add(new ColumnDefinition());
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var cb = new CheckBox { IsChecked = f.On, IsEnabled = enabled, VerticalAlignment = VerticalAlignment.Center };
+            cb.SetResourceReference(FrameworkElement.StyleProperty, "RowCheck");
+            g.Children.Add(cb);
+            var tile = Ui.GlyphTile(f.Glyph, 30, 14, 9, f.Disabled && !locked ? new[] { Modules.C("#374151"), Modules.C("#4B5563"), Modules.C("#6B7280") } : tint);
+            tile.Margin = new Thickness(0, 0, 12, 0); tile.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(tile, 1); g.Children.Add(tile);
+            var mid = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            mid.Children.Add(Ui.Text(f.Title, 13.5, FontWeights.SemiBold, "Text", new Thickness(0)));
+            var det = Ui.Text(f.Detail.Length > 0 ? f.Detail : f.Measured ? "" : "calcul…", 11.5, FontWeights.Normal, "FaintText", new Thickness(0, 1, 0, 0)); det.TextTrimming = TextTrimming.CharacterEllipsis;
+            if (f.Path != null && f.Group != "ajoute") det.ToolTip = f.Path;
+            mid.Children.Add(det);
+            Grid.SetColumn(mid, 2); g.Children.Add(mid);
+            var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            if (extra != null) { ((FrameworkElement)extra).Margin = new Thickness(0, 0, 12, 0); right.Children.Add(extra); }
+            if (f.Path != null && !f.Disabled) right.Children.Add(Ui.Text(!f.Measured ? "…" : SizeText(f.Bytes), 13, FontWeights.SemiBold, f.On ? "Text" : "FaintText", new Thickness(0)));
+            if (remove != null) { var x = Ui.Button("IconBtn", Ui.Icon("\uE711", 11), remove); x.ToolTip = "Retirer"; x.Margin = new Thickness(8, 0, 0, 0); x.IsEnabled = !bWorking; right.Children.Add(x); }
+            Grid.SetColumn(right, 3); g.Children.Add(right);
+
+            var row = new Border { Child = g, Padding = new Thickness(8, 6, 10, 6), CornerRadius = new CornerRadius(10), Background = Brushes.Transparent };
+            if (!f.On || (f.Disabled && !locked)) mid.Opacity = 0.6;
+            Action<bool> set = on => { f.On = on; if (changed != null) changed(on); Redraw(); };
+            cb.Checked += (s, e) => { if (!f.On) set(true); };
+            cb.Unchecked += (s, e) => { if (f.On) set(false); };
+            if (enabled)
+            {
+                row.Cursor = System.Windows.Input.Cursors.Hand;
+                row.MouseEnter += (s, e) => row.Background = new SolidColorBrush(Color.FromArgb(0x0E, 255, 255, 255));
+                row.MouseLeave += (s, e) => row.Background = Brushes.Transparent;
+                row.MouseLeftButtonUp += (s, e) => { if (e.OriginalSource is DependencyObject && IsInside<System.Windows.Controls.Primitives.ButtonBase>((DependencyObject)e.OriginalSource)) return; set(!f.On); };
+            }
+            return row;
+        }
+
+        static bool IsInside<T>(DependencyObject d) where T : DependencyObject
+        {
+            while (d != null) { if (d is T) return true; d = d is Visual ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d); }
+            return false;
+        }
+
+        // ---------------------------------------------------------------- applis : choisir, installer, télécharger
+
+        HashSet<string> skipApps = new HashSet<string>(StringComparer.OrdinalIgnoreCase), skipManual = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        List<ManualApp> manualInfo = new List<ManualApp>();
+
+        Dictionary<string, AppItem> byName = new Dictionary<string, AppItem>();
+
+        /// <summary>Déplace les applis « à la main » retrouvées dans winget vers la liste des réinstallables.</summary>
+        void Promote(List<AppItem> a, List<string> man, List<ManualApp> det)
+        {
+            foreach (var kv in byName)
+            {
+                if (!man.Contains(kv.Key) || a.Any(x => string.Equals(x.Id, kv.Value.Id, StringComparison.OrdinalIgnoreCase))) { man.Remove(kv.Key); det.RemoveAll(x => x.Name == kv.Key); continue; }
+                a.Add(new AppItem { Id = kv.Value.Id, Name = kv.Value.Name, ByName = true });
+                man.Remove(kv.Key); det.RemoveAll(x => x.Name == kv.Key);
+                if (skipManual.Remove(kv.Key)) skipApps.Add(kv.Value.Id);
+            }
+        }
+
+        ManualApp InfoOf(string name) { return manualInfo.FirstOrDefault(x => x.Name == name) ?? new ManualApp { Name = name }; }
+
+        UIElement AppChooser()
+        {
+            var sp = new StackPanel { Margin = new Thickness(56, 2, 0, 8) };
+            sp.Children.Add(Ui.Text("Clique sur une appli pour la garder ou non. La flèche ⤓ l'installe ou ouvre sa page de téléchargement tout de suite.", 11.5, FontWeights.Normal, "FaintText", new Thickness(0, 0, 0, 6)));
+            Action<string, int, int, Action, Action> head = (t, on, all, every, none) =>
+            {
+                var d = new DockPanel { Margin = new Thickness(0, 8, 0, 6) };
+                var links = new StackPanel { Orientation = Orientation.Horizontal }; DockPanel.SetDock(links, Dock.Right);
+                var a1 = Ui.Button("Link", "Tout", every); a1.FontSize = 12; a1.Margin = new Thickness(0, 0, 10, 0);
+                var a2 = Ui.Button("Link", "Rien", none); a2.FontSize = 12;
+                links.Children.Add(a1); links.Children.Add(a2); d.Children.Add(links);
+                d.Children.Add(Ui.Text(t + "  ·  " + on + " sur " + all + " gardée" + (on > 1 ? "s" : ""), 12, FontWeights.SemiBold, "SubText", new Thickness(0)));
+                sp.Children.Add(d);
+            };
+            bool en = !bWorking && !still;
+
+            head("Se réinstallent toutes seules", apps.Count(x => !skipApps.Contains(x.Id)), apps.Count,
+                () => { skipApps.Clear(); Redraw(); }, () => { foreach (var x in apps) skipApps.Add(x.Id); Redraw(); });
+            var w1 = new WrapPanel();
+            foreach (var a in apps.OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase))
+            {
+                var aa = a;
+                w1.Children.Add(AppPill(a.Name, !skipApps.Contains(a.Id), en, () => { if (!skipApps.Remove(aa.Id)) skipApps.Add(aa.Id); Redraw(); }, () => WingetMenu(aa), a.Id + (a.ByName ? "\ninstallée autrement, retrouvée dans le catalogue de Windows par son nom" : "")));
+            }
+            sp.Children.Add(w1);
+
+            var groups = new[] { new { K = "steam", T = "Jeux Steam  ·  se retéléchargent depuis Steam" }, new { K = "pilote", T = "Pilotes et outils du matériel" }, new { K = "appli", T = "Autres applis à réinstaller à la main" } };
+            foreach (var g in groups)
+            {
+                var items = manual.Where(n => InfoOf(n).Kind == g.K).OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase).ToList();
+                if (items.Count == 0) continue;
+                head(g.T, items.Count(x => !skipManual.Contains(x)), items.Count,
+                    () => { foreach (var x in items) skipManual.Remove(x); Redraw(); }, () => { foreach (var x in items) skipManual.Add(x); Redraw(); });
+                var w = new WrapPanel();
+                foreach (var n in items)
+                {
+                    var nn = n; var info = InfoOf(n);
+                    w.Children.Add(AppPill(n, !skipManual.Contains(n), en, () => { if (!skipManual.Remove(nn)) skipManual.Add(nn); Redraw(); }, () => ManualMenu(info), info.Publisher.Length > 0 ? info.Publisher : null));
+                }
+                sp.Children.Add(w);
+            }
+            return sp;
+        }
+
+        /// <summary>Une appli : clic = garder ou non ; flèche = l'installer ou la télécharger maintenant.</summary>
+        static UIElement AppPill(string name, bool on, bool enabled, Action toggle, Func<ContextMenu> menu, string tip)
+        {
+            var sp = new StackPanel { Orientation = Orientation.Horizontal };
+            var ic = Ui.Icon(on ? "" : "", 10); ic.Margin = new Thickness(0, 1, 7, 0); ic.VerticalAlignment = VerticalAlignment.Center;
+            ic.Foreground = new SolidColorBrush(on ? Green : Grey);
+            sp.Children.Add(ic);
+            var t = Ui.Text(name, 12, FontWeights.Normal, on ? "Text" : "FaintText", new Thickness(0)); t.VerticalAlignment = VerticalAlignment.Center;
+            if (!on) t.TextDecorations = TextDecorations.Strikethrough;
+            sp.Children.Add(t);
+            var dl = new Button { Content = Ui.Icon("", 11), Margin = new Thickness(8, 0, -4, 0), Padding = new Thickness(5, 2, 5, 2), ToolTip = "Installer ou télécharger maintenant" };
+            dl.SetResourceReference(FrameworkElement.StyleProperty, "IconBtn");
+            dl.Click += (s, e) => { var cm = menu(); cm.PlacementTarget = dl; cm.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom; cm.IsOpen = true; };
+            sp.Children.Add(dl);
+            var b = new Border { Child = sp, Margin = new Thickness(0, 0, 6, 6), Padding = new Thickness(10, 4, 8, 4), CornerRadius = new CornerRadius(9),
+                Background = new SolidColorBrush(on ? Ui.Alpha(Green, 0x1A) : Color.FromArgb(0x08, 255, 255, 255)),
+                BorderThickness = new Thickness(1), BorderBrush = new SolidColorBrush(on ? Ui.Alpha(Green, 0x55) : Color.FromArgb(0x14, 255, 255, 255)) };
+            b.ToolTip = (on ? "Gardée : clique pour ne pas la réinstaller" : "Pas gardée : clique pour la garder") + (tip != null ? "\n" + tip : "");
+            if (enabled)
+            {
+                b.Cursor = System.Windows.Input.Cursors.Hand;
+                b.MouseLeftButtonUp += (s, e) => { if (e.OriginalSource is DependencyObject && IsInside<System.Windows.Controls.Primitives.ButtonBase>((DependencyObject)e.OriginalSource)) return; toggle(); };
+            }
+            return b;
+        }
+
+        static MenuItem Entry(string glyph, string text, Action act)
+        {
+            var mi = new MenuItem { Header = text, Icon = Ui.Icon(glyph, 12) };
+            mi.Click += (s, e) => act();
+            return mi;
+        }
+
+        static void OpenUrl(string u) { try { Process.Start(u); } catch { } }
+        static void WebSearch(string name) { OpenUrl("https://www.bing.com/search?q=" + Uri.EscapeDataString(name + " télécharger site officiel")); }
+
+        /// <summary>Appli du catalogue de Windows : l'installer tout de suite (winget, sans fenêtre).</summary>
+        ContextMenu WingetMenu(AppItem a)
+        {
+            var cm = new ContextMenu();
+            cm.Items.Add(Entry("", "Installer « " + a.Name + " » maintenant", () =>
+            {
+                Shell.Current.Toast("Installation de " + a.Name + "…", "");
+                Task.Run(() => Restore.Install(a, () => false)).ContinueWith(r => Dispatcher.BeginInvoke(new Action(() =>
+                    Shell.Current.Toast(r.IsFaulted ? a.Name + " : échec" : r.Result == null ? a.Name + " installée" : a.Name + " : " + r.Result, r.Result == null && !r.IsFaulted ? "" : ""))));
+            }));
+            cm.Items.Add(Entry("", "Page de l'appli (winstall.app)", () => OpenUrl("https://winstall.app/apps/" + Uri.EscapeDataString(a.Id))));
+            cm.Items.Add(Entry("", "Chercher sur le web", () => WebSearch(a.Name)));
+            return cm;
+        }
+
+        /// <summary>Appli hors catalogue : Steam pour les jeux, sinon le site de l'éditeur, sinon une recherche.</summary>
+        static ContextMenu ManualMenu(ManualApp a)
+        {
+            var cm = new ContextMenu();
+            if (a.SteamId > 0)
+            {
+                cm.Items.Add(Entry("", "Installer avec Steam", () => OpenUrl("steam://install/" + a.SteamId)));
+                cm.Items.Add(Entry("", "Page Steam du jeu", () => OpenUrl("https://store.steampowered.com/app/" + a.SteamId)));
+            }
+            if (a.Url.Length > 0)
+            {
+                string host = a.Url; try { host = new Uri(a.Url).Host.Replace("www.", ""); } catch { }
+                cm.Items.Add(Entry("", "Site de l'éditeur (" + host + ")", () => OpenUrl(a.Url)));
+            }
+            cm.Items.Add(Entry("", "Chercher où le télécharger", () => WebSearch(a.Name)));
+            return cm;
+        }
+
+        static string SizeText(long b)
+        {
+            if (b <= 0) return "vide";
+            if (b < 1000L * 1000) return Math.Max(1, b / 1000) + " Ko";
+            return Disks.Gb(b);
+        }
+
+        static UIElement Pill(string text, bool faint)
+        {
+            var t = Ui.Text(text, 11.5, FontWeights.Normal, faint ? "FaintText" : "SubText", new Thickness(0));
+            return new Border { Child = t, Margin = new Thickness(0, 0, 6, 6), Padding = new Thickness(9, 3, 9, 4), CornerRadius = new CornerRadius(8), Background = new SolidColorBrush(Color.FromArgb(faint ? (byte)0x08 : (byte)0x12, 255, 255, 255)) };
+        }
+
+        void AddFolder()
+        {
+            var p = FolderPicker.Pick(Window.GetWindow(this), "Un dossier à sauvegarder en plus", Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+            if (string.IsNullOrEmpty(p) || !Directory.Exists(p)) return;
+            if (Choices.Any(c => c.Path != null && (string.Equals(c.Path.TrimEnd('\\'), p.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))))
+            { Shell.Current.Toast("Ce dossier est déjà dans la liste", "\uE946"); return; }
+            var c2 = Backup.Custom(p);
+            if (!p.StartsWith(Disks.SystemLetter, StringComparison.OrdinalIgnoreCase)) c2.Detail = p + "  ·  pas sur " + Disks.SystemLetter + " : le formatage n'y touche pas, mais tu peux quand même le copier";
+            added.Add(c2);
+            Redraw();
+            Task.Run(() => MeasureOne(c2)).ContinueWith(t => Dispatcher.BeginInvoke(new Action(Redraw)));
+        }
+
         void StartBackup()
         {
             if (still || bWorking || dest == null) return;
             bWorking = true; cancel = false; bError = null; bDone = null; bFailed = new List<string>(); bStep = "Préparation…"; bPct = 0;
-            var chosen = folders.Where(f => f.On && !f.Disabled).ToList();
+            var chosen = Choices.Where(f => f.On && !f.Disabled && f.Bytes != 0).ToList();
+            var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             bool drv = saveDrivers && driverCount > 0, wifi = saveWifi && wifiCount > 0;
             string dir = Backup.NewDir(dest + "\\");
             lastDir = dir;
@@ -337,19 +728,26 @@ namespace MyDashboard.FormatageApp
                 List<AppItem> a; List<string> man;
                 Directory.CreateDirectory(Path.Combine(dir, "applis"));
                 Backup.Apps(out a, out man, Path.Combine(dir, "applis", "winget.json"));
-                m.Apps = a; m.Manual = man;
+                var det2 = Backup.Details(man);
+                Promote(a, man, det2);
+                m.Apps = a.Where(x => !skipApps.Contains(x.Id)).ToList();
+                m.Manual = man.Where(x => !skipManual.Contains(x)).ToList();
+                m.ManualInfo = det2.Where(x => m.Manual.Contains(x.Name)).ToList();
                 Backup.Save(m);
                 long total = chosen.Sum(f => Math.Max(0, f.Bytes)), before = 0;
                 foreach (var f in chosen)
                 {
                     if (cancel) break;
-                    var to = Path.Combine(dir, "Dossiers", f.Title);
+                    string name = f.Title; int k2 = 2;
+                    foreach (var c in Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
+                    string baseName = name; while (!usedNames.Add(name)) name = baseName + " (" + k2++ + ")";
+                    var to = Path.Combine(dir, "Dossiers", name);
                     long b0 = before;
-                    var failed = Backup.CopyTree(f.Path, to, (done, name) => Set("Copie de « " + f.Title + " » : " + name, total == 0 ? -1 : (double)(b0 + done) / total), () => cancel);
+                    var failed = Backup.CopyTree(f.Path, to, (done, fname) => Set("Copie de « " + f.Title + " » : " + fname, total == 0 ? -1 : (double)(b0 + done) / total), () => cancel);
                     bFailed.AddRange(failed);
                     before += Math.Max(0, f.Bytes);
                     long fb; int fn; Backup.Measure(to, out fb, out fn);
-                    m.Folders.Add(new FolderItem { Key = f.Key, Name = f.Title, Source = f.Path, Saved = Path.Combine("Dossiers", f.Title), Bytes = fb, Files = fn });
+                    m.Folders.Add(new FolderItem { Key = f.Key, Name = f.Title, Source = f.Path, Saved = Path.Combine("Dossiers", name), Bytes = fb, Files = fn });
                     Backup.Save(m);
                 }
                 if (cancel) throw new OperationCanceledException();
@@ -502,15 +900,27 @@ namespace MyDashboard.FormatageApp
 
             if (m.Manual.Count > 0)
             {
-                var mp = new WrapPanel();
-                foreach (var n in m.Manual)
+                var infos = m.ManualInfo != null && m.ManualInfo.Count > 0 ? m.ManualInfo : m.Manual.Select(n => new ManualApp { Name = n }).ToList();
+                var mp = new StackPanel();
+                foreach (var g in new[] { new { K = "steam", T = "Jeux Steam", G = "" }, new { K = "pilote", T = "Pilotes et outils du matériel", G = "" }, new { K = "appli", T = "Applis", G = "" } })
                 {
-                    var nn = n;
-                    var b = Ui.Button("Ghost", Ui.IconLabel("\uE721", n), () => { try { Process.Start("https://www.bing.com/search?q=" + Uri.EscapeDataString(nn + " télécharger")); } catch { } });
-                    b.Margin = new Thickness(0, 0, 6, 6); b.ToolTip = "Chercher où le télécharger";
-                    mp.Children.Add(b);
+                    var items = infos.Where(x => x.Kind == g.K).OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+                    if (items.Count == 0) continue;
+                    mp.Children.Add(Ui.Text(g.T.ToUpperInvariant() + "  ·  " + items.Count, 11, FontWeights.SemiBold, "FaintText", new Thickness(0, mp.Children.Count == 0 ? 0 : 10, 0, 6)));
+                    var wrap = new WrapPanel();
+                    foreach (var a in items)
+                    {
+                        var aa = a;
+                        string best = a.SteamId > 0 ? "" : a.Url.Length > 0 ? "" : "";
+                        var b = Ui.Button("Ghost", Ui.IconLabel(best, a.Name), null);
+                        b.Margin = new Thickness(0, 0, 6, 6); b.FontSize = 12.5; b.Padding = new Thickness(11, 6, 12, 7);
+                        b.ToolTip = a.SteamId > 0 ? "Installer avec Steam, ou voir sa page" : a.Url.Length > 0 ? "Ouvrir le site de l'éditeur, ou chercher où le télécharger" : "Chercher où le télécharger";
+                        b.Click += (s2, e2) => { var cm = ManualMenu(aa); cm.PlacementTarget = b; cm.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom; cm.IsOpen = true; };
+                        wrap.Children.Add(b);
+                    }
+                    mp.Children.Add(wrap);
                 }
-                v.Children.Add(Section("À réinstaller à la main", "Ces applis ne sont pas dans le catalogue de Windows : clique pour chercher où les télécharger.", mp));
+                v.Children.Add(Section("À réinstaller à la main", "Pas dans le catalogue de Windows : clique sur une appli pour l'installer avec Steam, ouvrir le site de l'éditeur ou chercher où la télécharger.", mp));
             }
 
             // ---- dossiers
@@ -839,23 +1249,44 @@ namespace MyDashboard.FormatageApp
         {
             demoMode = true;
             try { disks = Disks.Read(); pagefiles = Disks.PagefileLetters(); foreach (var x in SanteApp.Health.Load(false)) health[x.Index] = x.Level; } catch { disks = new List<PDisk>(); pagefiles = new List<string>(); }
-            if (i == 0)
+            if (i == 0 || i == 5 || i == 6)
             {
                 dest = BestDest(); analysed = true;
                 apps = new[] { "Steam", "Discord", "Google Chrome", "7-Zip", "SteelSeries GG", "VLC media player", "Git", "Visual Studio Code", "OBS Studio", "Spotify", "WinRAR", "Speccy" }.Select(n => new AppItem { Name = n, Id = n }).ToList();
-                manual = new List<string> { "NVIDIA Control Panel", "Samsung Notes", "MSI Center" };
+                manual = new List<string> { "NVIDIA Control Panel", "Samsung Notes", "MSI Center", "Rust", "Project Zomboid", "RimWorld", "Factorio", "AMD Chipset Software", "Overwolf" };
+                manualInfo = new List<ManualApp> {
+                    new ManualApp { Name = "Rust", Kind = "steam", SteamId = 252490 }, new ManualApp { Name = "Project Zomboid", Kind = "steam", SteamId = 108600 }, new ManualApp { Name = "RimWorld", Kind = "steam", SteamId = 294100 }, new ManualApp { Name = "Factorio", Kind = "steam", SteamId = 427520 },
+                    new ManualApp { Name = "NVIDIA Control Panel", Kind = "pilote" }, new ManualApp { Name = "AMD Chipset Software", Kind = "pilote", Url = "https://www.amd.com" }, new ManualApp { Name = "MSI Center", Kind = "appli", Url = "https://www.msi.com" },
+                    new ManualApp { Name = "Samsung Notes", Kind = "appli" }, new ManualApp { Name = "Overwolf", Kind = "appli", Url = "https://www.overwolf.com" } };
+                skipApps.Add("Speccy"); skipManual.Add("Samsung Notes");
                 driverCount = 42; wifiCount = 0;
                 folders = Backup.PersonalFolders();
                 var sizes = new long[] { 1200L << 20, 8400L << 20, 23100L << 20, 61000L << 20, 900L << 20, 15300L << 20 };
                 for (int k = 0; k < folders.Count; k++) { if (!folders[k].Disabled) { folders[k].Bytes = sizes[k % sizes.Length]; folders[k].Detail = (1200 + k * 731) + " fichiers"; } }
-                showApps = true;
+                foreach (var f in folders) f.Measured = true;
+                others = new List<SaveChoice> {
+                    new SaveChoice { Key = "jeux-saved", Title = "Saved Games", Path = "x", Group = "jeux", Glyph = "\uE7FC", Detail = "sauvegardes de certains jeux  ·  214 fichiers", Bytes = 380L << 20, Measured = true },
+                    new SaveChoice { Key = "jeux-locallow", Title = "LocalLow", Path = "x", Group = "jeux", Glyph = "\uE7FC", Detail = "sauvegardes des jeux Unity (Phasmophobia, Lethal Company…)  ·  1 840 fichiers", Bytes = 2100L << 20, Measured = true },
+                    new SaveChoice { Key = "autre:a", Title = "Projets", Path = "x", Group = "autres", Detail = "à la racine de C:  ·  12 480 fichiers", Bytes = 6400L << 20, Measured = true },
+                    new SaveChoice { Key = "autre:b", Title = ".ssh", Path = "x", Group = "autres", Glyph = "\uE192", Detail = "dans ton dossier scott  ·  4 fichiers", Bytes = 12000, Measured = true },
+                    new SaveChoice { Key = "autre:c", Title = "SteamLibrary", Path = "x", Group = "autres", Glyph = "\uE7FC", On = false, Detail = "à la racine de C: · des jeux : ils se retéléchargent  ·  9 300 fichiers", Bytes = 182000L << 20, Measured = true } };
+                showApps = i == 6;
+                if (i == 5)
+                {
+                    var key = new PDisk { Number = 9, Bus = 7, Name = "SanDisk Ultra USB 3.0", Size = 64L * 1000 * 1000 * 1000 };
+                    key.Volumes.Add(new PVolume { Letter = "G:", Label = "", FileSystem = "FAT32", Size = key.Size, Free = 61L * 1000 * 1000 * 1000 });
+                    disks.Insert(0, key); dest = "G:";
+                    folders[3].Largest = 6L * 1024 * 1024 * 1024;
+                }
                 SetTab(0);
             }
             else if (i == 1)
             {
                 var m = new Manifest { When = DateTime.Now.AddHours(-3), Pc = "PC-SCOTTY", Windows = "Windows 11 Famille 25H2", Dir = @"F:\Avant formatage 2026-12-06 03h40", Drivers = 42 };
                 m.Apps = new[] { "Steam", "Discord", "Google Chrome", "7-Zip", "SteelSeries GG", "VLC media player", "Git", "OBS Studio", "Spotify", "WinRAR" }.Select(n => new AppItem { Name = n, Id = n.Replace(" ", ".") }).ToList();
-                m.Manual = new List<string> { "NVIDIA Control Panel", "MSI Center" };
+                m.Manual = new List<string> { "NVIDIA Control Panel", "MSI Center", "Rust", "Project Zomboid", "Factorio" };
+                m.ManualInfo = new List<ManualApp> { new ManualApp { Name = "Rust", Kind = "steam", SteamId = 252490 }, new ManualApp { Name = "Project Zomboid", Kind = "steam", SteamId = 108600 }, new ManualApp { Name = "Factorio", Kind = "steam", SteamId = 427520 },
+                    new ManualApp { Name = "NVIDIA Control Panel", Kind = "pilote" }, new ManualApp { Name = "MSI Center", Kind = "appli", Url = "https://www.msi.com" } };
                 m.Folders = new List<FolderItem> { new FolderItem { Key = "documents", Name = "Documents", Bytes = 8400L << 20, Files = 3120 }, new FolderItem { Key = "images", Name = "Images", Bytes = 23100L << 20, Files = 9811 }, new FolderItem { Key = "bureau", Name = "Bureau", Bytes = 1200L << 20, Files = 214 } };
                 found = new List<Manifest> { m };
                 already = new HashSet<string> { "Steam" };

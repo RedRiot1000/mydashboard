@@ -22,7 +22,7 @@ namespace MyDashboard.PcAJourApp
         public override string Title { get { return "PC à Jour"; } }
         public override string Blurb { get { return "Pilotes, Windows, applis et réglages de perf : tout vérifié d'un coup."; } }
         public override string Glyph { get { return ""; } }
-        public override Color[] Colors { get { return new[] { Modules.C("#22C55E"), Modules.C("#10B981"), Modules.C("#0EA5C9") }; } }
+        public override Color[] Colors { get { return new[] { Modules.C("#15803D"), Modules.C("#22C55E"), Modules.C("#4ADE80") }; } }
         protected override FrameworkElement Build()
         {
             if (!Shell.Current.Still) Ignores.MigrateFromStandalone();

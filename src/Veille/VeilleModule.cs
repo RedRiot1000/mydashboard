@@ -51,7 +51,7 @@ namespace MyDashboard.VeilleApp
 
     public class VeillePage : Grid
     {
-        public static readonly Color[] Palette = { Modules.C("#06B6D4"), Modules.C("#3B82F6"), Modules.C("#22D3EE") };
+        public static readonly Color[] Palette = { Modules.C("#0E7490"), Modules.C("#06B6D4"), Modules.C("#22D3EE") };
         static readonly Color Green = Modules.C("#34D399"), Red = Modules.C("#F87171"), Amber = Modules.C("#FBBF24");
         static readonly CultureInfo Fr = CultureInfo.GetCultureInfo("fr-FR");
         readonly bool still;

@@ -73,7 +73,7 @@ namespace MyDashboard.BatteriesApp
 
     public class BatteriesPage : Grid
     {
-        public static readonly Color[] Palette = { Modules.C("#84CC16"), Modules.C("#22C55E"), Modules.C("#10B981") };
+        public static readonly Color[] Palette = { Modules.C("#4D7C0F"), Modules.C("#65A30D"), Modules.C("#84CC16") };
         static readonly Color Green = Modules.C("#34D399"), Red = Modules.C("#F87171"), Amber = Modules.C("#FBBF24"), Grey = Modules.C("#6B7280");
         static readonly CultureInfo Fr = CultureInfo.GetCultureInfo("fr-FR");
         readonly bool still;

@@ -30,7 +30,7 @@ namespace MyDashboard.RegieApp
             if (page == null) return new HomeStatus("En veille", HomeStatus.Tone.Neutral);
             return page.OnScreen ? new HomeStatus("Sur l'écran 2", HomeStatus.Tone.Live) : new HomeStatus("Prête", HomeStatus.Tone.Good);
         }
-        public override Color[] Colors { get { return new[] { Modules.C("#5865F2"), Modules.C("#6C72F7"), Modules.C("#9B6CFF") }; } }
+        public override Color[] Colors { get { return new[] { Modules.C("#4752C4"), Modules.C("#5865F2"), Modules.C("#7C85FF") }; } }
 
         protected override FrameworkElement Build()
         {

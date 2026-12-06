@@ -36,7 +36,7 @@ namespace MyDashboard.SystemeApp
 
     public class SystemePage : Grid
     {
-        public static readonly Color[] Palette = { Modules.C("#EF4444"), Modules.C("#F43F5E"), Modules.C("#FB923C") };
+        public static readonly Color[] Palette = { Modules.C("#BE123C"), Modules.C("#F43F5E"), Modules.C("#FB7185") };
         static readonly Color Green = Modules.C("#34D399"), Red = Modules.C("#F87171"), Amber = Modules.C("#FBBF24"), Grey = Modules.C("#9AA0B4");
         static readonly CultureInfo Fr = CultureInfo.GetCultureInfo("fr-FR");
         readonly bool still;

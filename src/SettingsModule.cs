@@ -15,7 +15,7 @@ namespace MyDashboard
         public override string Title { get { return "Réglages"; } }
         public override string Blurb { get { return "Pages visibles, mises à jour et infos."; } }
         public override string Glyph { get { return ""; } }
-        public override Color[] Colors { get { return new[] { Modules.C("#64748B"), Modules.C("#6366F1"), Modules.C("#8B5CF6") }; } }
+        public override Color[] Colors { get { return new[] { Modules.C("#475569"), Modules.C("#64748B"), Modules.C("#94A3B8") }; } }
 
         StackPanel pagesList;
         TextBlock updateStatus;
