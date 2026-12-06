@@ -3,6 +3,9 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.3.9 — 6 décembre 2026
+- Suggestions : le bouton « Je suis l'admin » est maintenant en haut, à côté d'« Actualiser », et ses réglages s'ouvrent juste en dessous.
+
 ## 0.3.8 — 6 décembre 2026
 - Nouveau module **Suggestions** : les idées d'amélioration de MyDashboard, en commun entre tous ceux qui l'utilisent.
   - Proposer une idée, une amélioration ou un bug, avec l'outil concerné, des détails et une capture d'écran (Ctrl+V après Windows + Maj + S, ou une image).

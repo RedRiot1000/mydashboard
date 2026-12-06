@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -83,9 +83,9 @@ namespace MyDashboard.SuggestionsApp
             titleRow.Children.Add(tt);
             DockPanel.SetDock(titleRow, Dock.Top); outer.Children.Add(titleRow);
             content.Children.Add(topBox);
+            content.Children.Add(adminBox);
             content.Children.Add(formBox);
             content.Children.Add(listBox);
-            content.Children.Add(adminBox);
             outer.Children.Add(new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
             Feed.Updated += () => { if (!demo && !busy && Feed.Last != null) { items = Feed.Last; Draw(); } };
             PreviewKeyDown += (s, e) =>
@@ -244,7 +244,9 @@ namespace MyDashboard.SuggestionsApp
             add.IsEnabled = (!still || demo) && Api.Configured && !composing; add.Margin = new Thickness(0, 0, 8, 0);
             var refresh = Ui.Button("Ghost", Ui.IconLabel("", "Actualiser"), Load);
             refresh.IsEnabled = !still && Api.Configured && !loading;
-            btns.Children.Add(add); btns.Children.Add(refresh);
+            var adm = Ui.Button("Ghost", Ui.IconLabel("\uEA18", Api.IsAdmin ? "Admin" : "Je suis l'admin"), () => { adminOpen = !adminOpen; adminError = null; aUrl = Api.Url; aKey = Api.Key; DrawAdmin(); });
+            adm.Margin = new Thickness(8, 0, 0, 0); adm.IsEnabled = !still || demo;
+            btns.Children.Add(add); btns.Children.Add(refresh); btns.Children.Add(adm);
             head.Children.Add(btns);
             var intro = Small("Propose une idée ou signale un bug, vote pour les idées des autres (le plus de votes passe en premier) et discutez-en dans les commentaires. "
                 + "L'admin voit tout et indique ce qui est à l'étude, prévu ou fait." + (Api.IsAdmin ? "" : " Ton pseudo s'affiche à côté de ce que tu écris."), "SubText", 0);
@@ -643,15 +645,7 @@ namespace MyDashboard.SuggestionsApp
         void DrawAdmin()
         {
             adminBox.Children.Clear();
-            var sp = new StackPanel { Margin = new Thickness(4, 6, 0, 0) };
-            if (!adminOpen)
-            {
-                var l = Ui.Button("Link", Api.IsAdmin ? "Réglages admin" : "Je suis l'admin", () => { adminOpen = true; adminError = null; aUrl = Api.Url; aKey = Api.Key; DrawAdmin(); });
-                l.HorizontalAlignment = HorizontalAlignment.Left; l.Opacity = 0.7; l.FontSize = 11.5;
-                sp.Children.Add(l);
-                adminBox.Children.Add(sp);
-                return;
-            }
+            if (!adminOpen) return;
             var p = new StackPanel();
             p.Children.Add(Ui.Text("Réglages admin", 15, FontWeights.SemiBold, "Text", new Thickness(0, 0, 0, 4)));
             p.Children.Add(Small("La base en ligne (Supabase) : son adresse et sa clé publique (« publishable ») sont rangées dans MyDashboard pour tout le monde. La clé secrète (« secret ») donne les droits d'admin : elle reste chiffrée sur ce PC, ne la donne à personne.", "SubText", 0));
@@ -664,7 +658,7 @@ namespace MyDashboard.SuggestionsApp
             var sec = new PasswordBox { Width = 420, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 8, 6) };
             sec.SetResourceReference(FrameworkElement.StyleProperty, "PwField");
             sec.PasswordChanged += (a, b) => aSecret = sec.Password;
-            p.Children.Add(Row("Clé secrète", sec, Small(Api.IsAdmin ? "Enregistrée. Laisse vide pour la garder." : "Supabase → Project Settings → API Keys → Secret keys.", "FaintText", 0)));
+            p.Children.Add(Row("Clé secrète", sec, Small(Api.IsAdmin ? "Enregistrée. Laisse vide pour la garder." : "Supabase → Project Settings → API Keys → Secret keys → copier (ou, dans « Legacy API Keys », la clé service_role).", "FaintText", 0)));
             var br = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(130, 6, 0, 0) };
             var ok = Ui.Button("Primary", "Enregistrer", SaveAdmin); ok.Margin = new Thickness(0, 0, 8, 0); ok.IsEnabled = !still && !busy;
             br.Children.Add(ok);
