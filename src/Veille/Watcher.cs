@@ -51,6 +51,9 @@ namespace MyDashboard.VeilleApp
         public string Text, Context;
         public int Index;
         public bool Structured;               // donnée produit de la page (la plus fiable)
+        public bool Likely;                   // pas de donnée produit : le montant qui revient le plus
+        public bool Side;                     // assurance, livraison, filtre, paiement en plusieurs fois…
+        public int Count;                     // nombre de fois où ce montant est écrit sur la page
     }
 
     public class PageInfo
@@ -202,21 +205,10 @@ namespace MyDashboard.VeilleApp
 
         public static List<PriceHit> FindPrices(string html, List<string> lines)
         {
-            var hits = new List<PriceHit>();
-            // 1) données produit (JSON-LD, balises meta) : présentes même quand la page s'affiche en JavaScript
-            foreach (Match m in Regex.Matches(html, @"""price""\s*:\s*""?(\d+(?:\.\d{1,2})?)""?"))
-            {
-                double v; if (double.TryParse(m.Groups[1].Value, NumberStyles.Float, Inv, out v) && v > 0) { hits.Add(new PriceHit { Value = v, Text = Money(v), Context = Structured, Structured = true }); break; }
-            }
-            if (hits.Count == 0)
-                foreach (Match m in Regex.Matches(html, @"(?:product:price:amount|itemprop=[""']price[""'])[^>]*content=[""'](\d+(?:[.,]\d{1,2})?)[""']|content=[""'](\d+(?:[.,]\d{1,2})?)[""'][^>]*(?:product:price:amount|itemprop=[""']price[""'])", RegexOptions.IgnoreCase))
-                {
-                    var g = m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value;
-                    double v; if (double.TryParse(g.Replace(',', '.'), NumberStyles.Float, Inv, out v) && v > 0) { hits.Add(new PriceHit { Value = v, Text = Money(v), Context = Structured, Structured = true }); break; }
-                }
-            // 2) les prix écrits dans le texte, avec ce qui est écrit juste avant
+            // 1) les prix écrits dans le texte, avec ce qui est écrit juste avant
+            var text = new List<PriceHit>();
             int idx = 0;
-            for (int i = 0; i < lines.Count && hits.Count < 60; i++)
+            for (int i = 0; i < lines.Count && text.Count < 200; i++)
             {
                 var line = lines[i];
                 foreach (Match m in PriceEuro.Matches(line))
@@ -224,17 +216,109 @@ namespace MyDashboard.VeilleApp
                     string cents = m.Groups[2].Success ? m.Groups[2].Value : m.Groups[3].Success ? m.Groups[3].Value : null;
                     var v = ToNumber(m.Groups[1].Value, cents);
                     if (v <= 0) continue;
-                    hits.Add(new PriceHit { Value = v, Text = Money(v), Context = ContextOf(lines, i, m.Index), Index = idx++ });
+                    text.Add(new PriceHit { Value = v, Text = Money(v), Context = ContextOf(lines, i, m.Index), Index = idx++ });
                 }
                 foreach (Match m in PriceBefore.Matches(line))
                 {
                     var v = ToNumber(m.Groups[1].Value, m.Groups[2].Success ? m.Groups[2].Value : null);
                     if (v <= 0) continue;
-                    hits.Add(new PriceHit { Value = v, Text = line.Substring(m.Index, m.Length), Context = ContextOf(lines, i, m.Index), Index = idx++ });
+                    text.Add(new PriceHit { Value = v, Text = line.Substring(m.Index, m.Length), Context = ContextOf(lines, i, m.Index), Index = idx++ });
                 }
             }
             // doublons (même prix, même contexte)
-            return hits.GroupBy(h => h.Text + "|" + h.Context).Select(g => g.First()).ToList();
+            var hits = text.GroupBy(h => h.Text + "|" + h.Context).Select(g => g.First()).ToList();
+            // 2) le prix du produit lui-même (encadré d'achat, données produit) : en tête de liste
+            var main = MainPrice(html, hits);
+            if (main > 0) hits.Insert(0, new PriceHit { Value = main, Text = Money(main), Context = Structured, Structured = true });
+            return hits;
+        }
+
+        static double ParseLoose(string s)
+        {
+            s = WebUtility.HtmlDecode(s ?? "");
+            var m = PriceEuro.Match(s);
+            if (m.Success) return ToNumber(m.Groups[1].Value, m.Groups[2].Success ? m.Groups[2].Value : m.Groups[3].Success ? m.Groups[3].Value : null);
+            m = PriceBefore.Match(s);
+            if (m.Success) return ToNumber(m.Groups[1].Value, m.Groups[2].Success ? m.Groups[2].Value : null);
+            double v; return double.TryParse(s.Trim().Replace(',', '.'), NumberStyles.Float, Inv, out v) ? v : 0;
+        }
+
+        /// <summary>
+        /// Le prix du produit, pas celui des assurances, de la livraison ou des articles proposés à côté :
+        /// encadré d'achat d'Amazon, puis données produit (JSON-LD), puis balises meta.
+        /// </summary>
+        static double MainPrice(string html, List<PriceHit> text)
+        {
+            // Amazon : le prix à payer de l'encadré d'achat
+            foreach (Match m in Regex.Matches(html, @"(?:priceToPay|apexPriceToPay|corePriceDisplay_desktop_feature_div|corePrice_feature_div|corePrice_desktop)", RegexOptions.IgnoreCase))
+            {
+                var zone = html.Substring(m.Index, Math.Min(3000, html.Length - m.Index));
+                foreach (Match o in Regex.Matches(zone, @"class=[""'][^""']*a-offscreen[^""']*[""'][^>]*>([^<]{1,40})<"))
+                {
+                    var v = ParseLoose(o.Groups[1].Value);
+                    if (v > 0) return v;
+                }
+            }
+            // données produit (JSON-LD)
+            foreach (Match js in Regex.Matches(html, @"<script[^>]*application/ld\+json[^>]*>(.*?)</script>", RegexOptions.IgnoreCase | RegexOptions.Singleline))
+            {
+                var j = js.Groups[1].Value;
+                if (j.IndexOf("offer", StringComparison.OrdinalIgnoreCase) < 0 && j.IndexOf("price", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                foreach (Match m in Regex.Matches(j, @"""(?:price|lowPrice)""\s*:\s*""?(\d+(?:[.,]\d{1,2})?)""?"))
+                {
+                    double v; if (double.TryParse(m.Groups[1].Value.Replace(',', '.'), NumberStyles.Float, Inv, out v) && v > 0) return v;
+                }
+            }
+            // balises meta / microdonnées
+            foreach (Match m in Regex.Matches(html, @"(?:product:price:amount|og:price:amount|itemprop=[""']price[""'])[^>]*content=[""'](\d+(?:[.,]\d{1,2})?)[""']|content=[""'](\d+(?:[.,]\d{1,2})?)[""'][^>]*(?:product:price:amount|og:price:amount|itemprop=[""']price[""'])", RegexOptions.IgnoreCase))
+            {
+                var g = m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value;
+                double v; if (double.TryParse(g.Replace(',', '.'), NumberStyles.Float, Inv, out v) && v > 0) return v;
+            }
+            // dernier recours : un « price » dans les données de la page, seulement s'il est aussi écrit dans le texte
+            foreach (Match m in Regex.Matches(html, @"""price""\s*:\s*""?(\d+(?:\.\d{1,2})?)""?"))
+            {
+                double v; if (double.TryParse(m.Groups[1].Value, NumberStyles.Float, Inv, out v) && v > 0 && (text.Count == 0 || text.Any(h => Math.Abs(h.Value - v) < 0.001))) return v;
+                break;
+            }
+            return 0;
+        }
+
+        static readonly Regex Junk = new Regex(@"moins de|plus de|jusqu|à partir|entre |assurance|protection|garantie|extension|livraison|expédi|frais|retour|application|abonnement|par mois|/ ?mois|mensualit|fois|\b\d+ ?x\b|économ|coupon|remise|cashback|reprise|recycl|éco-?part|d'occasion|reconditionn|filtre|trier|prix conseillé|prix initial|ancien prix|était", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        /// <summary>Ce prix vient-il d'ailleurs que le produit (assurance, livraison, filtre « moins de 10 € », paiement en 4 fois…) ?</summary>
+        public static bool IsSide(PriceHit h)
+        {
+            if (h.Structured) return false;
+            var parts = (h.Context ?? "").Split(new[] { " · " }, StringSplitOptions.None);   // le texte le plus proche du prix seulement
+            return Junk.IsMatch(parts[parts.Length - 1]);
+        }
+
+        /// <summary>
+        /// Les choix montrés à Scotty : le prix du produit d'abord (données produit, sinon le montant qui revient le plus),
+        /// un seul choix par montant, puis les autres prix et en dernier ceux d'à côté (assurance, livraison…).
+        /// </summary>
+        public static List<PriceHit> Choices(List<PriceHit> hits)
+        {
+            var res = new List<PriceHit>();
+            var main = hits.FirstOrDefault(h => h.Structured);
+            var groups = hits.Where(h => !h.Structured).GroupBy(h => Math.Round(h.Value, 2))
+                .Select(g => { var keep = g.FirstOrDefault(x => !IsSide(x)) ?? g.First(); keep.Count = g.Count(); keep.Side = g.All(IsSide); return keep; })
+                .OrderBy(h => h.Index).ToList();
+            if (main != null)
+            {
+                main.Count = hits.Count(h => !h.Structured && Math.Abs(h.Value - main.Value) < 0.001);
+                res.Add(main);
+                groups.RemoveAll(h => Math.Abs(h.Value - main.Value) < 0.001);
+            }
+            else
+            {
+                var best = groups.Where(h => !h.Side).OrderByDescending(h => h.Count).ThenBy(h => h.Index).FirstOrDefault();
+                if (best != null) { best.Likely = true; res.Add(best); groups.Remove(best); }
+            }
+            res.AddRange(groups.Where(h => !h.Side));
+            res.AddRange(groups.Where(h => h.Side));
+            return res;
         }
 
         static string ContextOf(List<string> lines, int i, int pos)

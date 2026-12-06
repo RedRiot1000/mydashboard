@@ -3,6 +3,20 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.3.5 — 6 décembre 2026
+- **Veille de sites**, choix du prix plus clair :
+  - le prix du produit est trouvé tout seul (sur Amazon, le prix affiché à côté du bouton d'achat), proposé en premier et déjà coché ;
+  - sans données produit, le montant écrit le plus souvent sur la page est proposé en premier ;
+  - un seul choix par montant (fini les dix « 549,99 € » les uns sous les autres) ;
+  - les autres prix sont rangés sous « Choisir un autre prix de la page » ;
+  - les assurances, la livraison, les filtres « Moins de 10 € » et le paiement en 4 fois sont marqués « à côté du produit » et mis à la fin ;
+  - un « prix » caché dans le code de la page, absent du texte, n'est plus pris pour le prix du produit.
+- **Trafic réseau › Qualité de connexion** :
+  - nouveau **test de débit** (réception, envoi, temps de réponse) en 20 secondes sur le serveur Cloudflare le plus proche, avec un avis en clair et les tests précédents ;
+  - en Wi-Fi, le verdict le dit : « Le souci vient du Wi-Fi, pas de la ligne », avec la force du signal et la bande (2,4 ou 5 GHz) ;
+  - fini les fausses alertes « le souci est chez toi » : un seul ping perdu pendant le test de 30 secondes ne suffit plus, et une box qui ignore certains pings sans gêner Internet n'est plus comptée comme un problème ;
+  - les mesures en continu sont mises en pause pendant le test de débit.
+
 ## 0.3.4 — 6 décembre 2026
 - Nouveau module **Notes** : un carnet de pages qui s'enregistrent toutes seules.
   - **Notes** : titres, gras, italique, surligneur, listes, cases à cocher (un clic coche et barre la ligne), date du jour.

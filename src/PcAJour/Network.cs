@@ -137,7 +137,7 @@ namespace MyDashboard.PcAJourApp
         }
 
         /// <summary>netsh wlan show interfaces : nom du réseau, signal, bande (textes en français ou en anglais).</summary>
-        static void ReadWifi(NetLink l)
+        internal static void ReadWifi(NetLink l)
         {
             string o;
             try { o = Oem("netsh.exe", "wlan show interfaces", 8000); } catch { return; }

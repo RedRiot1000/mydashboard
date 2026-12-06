@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -36,10 +36,11 @@ namespace MyDashboard.TraficApp
         public string Title, Text;
         public double BoxAvg = -1, NetAvg = -1, BoxLoss, NetLoss, Jitter, NetMax;
         public int Count, Outages, Spikes;
+        public bool BoxIgnores;    // la box laisse des pings sans réponse, mais Internet passe bien à travers elle
     }
 
     /// <summary>Adaptateur réseau utilisé pour sortir (celui qui a la passerelle).</summary>
-    public class QAdapter { public string Name = "", Kind = "", Driver = ""; public long Speed; public string Gateway = ""; public DateTime DriverDate; }
+    public class QAdapter { public string Name = "", Kind = "", Driver = ""; public long Speed; public string Gateway = ""; public DateTime DriverDate; public int Signal = -1; public string Band = ""; }
 
     /// <summary>
     /// « Qualité de connexion » : ping toutes les secondes vers la box et vers Internet (1.1.1.1 et 8.8.8.8),
@@ -172,6 +173,7 @@ namespace MyDashboard.TraficApp
                 while (!stop && DateTime.Now < RunUntil)
                 {
                     var t0 = DateTime.Now;
+                    if (SpeedTest.Busy) { Thread.Sleep(1000); continue; }   // le test de débit sature la ligne : ces secondes-là ne comptent pas
                     if ((t0 - lastAdapter).TotalSeconds > 30) { lastAdapter = t0; var a = ReadAdapter(false); if (a != null && Adapter != null) { a.Driver = Adapter.Driver; a.DriverDate = Adapter.DriverDate; } if (a != null) Adapter = a; }
                     var gw = Adapter != null ? Adapter.Gateway : "";
                     var s = new QSample { T = t0 };
@@ -290,38 +292,54 @@ namespace MyDashboard.TraficApp
         {
             v.Outages = outages;
             bool wifi = a != null && a.Kind == "Wi-Fi";
+            string sig = wifi && a.Signal >= 0 ? " (signal " + a.Signal + " %" + (string.IsNullOrEmpty(a.Band) ? "" : ", " + a.Band) + ")" : "";
             if (v.Count < 20) { v.Level = 0; v.Title = "Pas assez de mesures"; v.Text = "Laisse tourner au moins une minute pour avoir un avis."; return v; }
             if (v.Count > 0 && v.NetAvg < 0 && v.BoxAvg < 0) { v.Level = 2; v.Title = "Pas de connexion"; v.Text = "Ni la box ni Internet ne répondent : câble débranché, Wi-Fi coupé ou carte réseau désactivée."; return v; }
             double boxSlow = wifi ? 25 : 6;
-            bool boxBad = v.BoxLoss >= 1 || v.BoxAvg > boxSlow * 2;
-            bool boxMeh = v.BoxLoss > 0.2 || v.BoxAvg > boxSlow;
-            bool netBad = v.NetLoss >= 1 || outages > 0;
+            double boxLost = v.BoxLoss * v.Count / 100.0, netLost = v.NetLoss * v.Count / 100.0;
+            // Beaucoup de box répondent aux pings « quand elles ont le temps » : une réponse manquante ou lente de la box
+            // n'est un vrai souci que si Internet, qui passe forcément par elle, en souffre aussi.
+            bool lossReal = boxLost >= 1.5 && v.BoxLoss >= 1 && v.NetLoss >= v.BoxLoss * 0.5;
+            bool slowReal = v.BoxAvg > boxSlow * 2 && v.NetAvg >= v.BoxAvg * 0.8;
+            bool boxBad = lossReal || slowReal;
+            bool boxMeh = !boxBad && ((boxLost >= 1 && v.NetLoss > 0 && v.NetLoss >= v.BoxLoss * 0.5) || (v.BoxAvg > boxSlow && v.NetAvg >= v.BoxAvg * 0.8));
+            v.BoxIgnores = !boxBad && !boxMeh && (boxLost >= 1 || v.BoxAvg > boxSlow * 2);
+            bool netBad = (v.NetLoss >= 1 && netLost >= 1.5) || outages > 0;
             bool jittery = v.Jitter >= 15 || v.Spikes * 100.0 / Math.Max(1, v.Count) >= 2;
+            string what = lossReal ? "perd " + Pct(v.BoxLoss) + " des paquets" : "met " + Ms(v.BoxAvg) + " à répondre";
+            if (boxBad && wifi)
+            {
+                v.Level = 2; v.Title = "Le souci vient du Wi-Fi, pas de la ligne";
+                v.Text = "Entre le PC et la box, c'est le Wi-Fi qui fait le lien, et il " + what + (a.Signal >= 0 ? ", avec un signal de " + a.Signal + " %" + (string.IsNullOrEmpty(a.Band) ? "" : " en " + a.Band) : "") + ". En câble, la box répondrait en 1 ms sans rien perdre : Internet n'y est pour rien. "
+                    + (a.Signal >= 0 && a.Signal < 50 ? "Ton signal est faible : rapproche le PC de la box, ou enlève ce qui gêne entre les deux. " : a.Signal >= 0 && a.Signal < 70 ? "Ton signal est moyen : se rapprocher de la box aide déjà. " : "")
+                    + "Le plus efficace : un câble Ethernet, ou un boîtier CPL si la box est loin. Sinon : choisir le réseau 5 GHz de la box, et mettre à jour le pilote Wi-Fi (PC à Jour, onglet Réseau).";
+                return v;
+            }
             if (boxBad)
             {
-                v.Level = 2; v.Title = "Le souci est chez toi, entre le PC et la box";
-                v.Text = "La box elle-même " + (v.BoxLoss >= 1 ? "perd " + Pct(v.BoxLoss) + " des paquets" : "répond lentement (" + Ms(v.BoxAvg) + ")") + ", alors qu'elle est juste à côté : la ligne n'y est pour rien. "
-                    + (wifi ? "Tu es en Wi-Fi : un câble Ethernet, ou se rapprocher de la box, règle presque toujours ça."
-                            : "Tu es en câble : essaie un autre câble ou une autre prise de la box, puis le pilote de la carte réseau" + (a != null && a.DriverDate.Year > 2000 && a.DriverDate < DateTime.Now.AddYears(-2) ? " (il date de " + a.DriverDate.Year + ")" : "") + ".");
+                v.Level = 2; v.Title = "Le souci est chez toi : le câble ou la carte réseau";
+                v.Text = "La box elle-même " + what + ", alors qu'elle est reliée par câble : la ligne n'y est pour rien. "
+                    + "Essaie un autre câble ou une autre prise de la box, puis le pilote de la carte réseau" + (a != null && a.DriverDate.Year > 2000 && a.DriverDate < DateTime.Now.AddYears(-2) ? " (il date de " + a.DriverDate.Year + ")" : "") + ".";
                 return v;
             }
             if (netBad)
             {
                 v.Level = 2; v.Title = "La box va bien, c'est la ligne qui flanche";
-                v.Text = "Ton PC parle sans souci à la box, mais Internet " + (v.NetLoss >= 1 ? "perd " + Pct(v.NetLoss) + " des paquets" : "a coupé " + outages + " fois") + ". "
+                v.Text = "Ton PC parle sans souci à la box" + (wifi ? " (le Wi-Fi tient le coup" + sig + ")" : "") + ", mais Internet " + (v.NetLoss >= 1 ? "perd " + Pct(v.NetLoss) + " des paquets" : "a coupé " + outages + " fois") + ". "
                     + "Ça vient de la ligne ou de l'opérateur : redémarre la box, et si ça continue, montre ce relevé à ton opérateur.";
                 return v;
             }
+            string ignores = v.BoxIgnores ? " Ta box ne répond pas à tous les pings, mais Internet passe à travers elle sans perte : c'est sa façon de faire, pas un souci." : "";
             if (jittery || boxMeh)
             {
                 v.Level = 1; v.Title = "Connexion irrégulière";
                 v.Text = jittery
-                    ? "Rien ne se perd, mais le temps de réponse saute souvent (" + Ms(v.Jitter) + " d'écart en moyenne" + (v.Spikes > 0 ? ", " + v.Spikes + " pics" : "") + "). En jeu, ça donne des petits retours en arrière. Souvent : un téléchargement en cours sur le réseau (regarde l'onglet Programmes), ou le Wi-Fi."
-                    : "Quelques paquets se perdent entre le PC et la box (" + Pct(v.BoxLoss) + "). Rien de grave pour l'instant, à surveiller" + (wifi ? " : le Wi-Fi en est souvent la cause." : ".");
+                    ? "Rien ne se perd, mais le temps de réponse saute souvent (" + Ms(v.Jitter) + " d'écart en moyenne" + (v.Spikes > 0 ? ", " + v.Spikes + " pics" : "") + "). En jeu, ça donne des petits retours en arrière. Souvent : un téléchargement en cours sur le réseau (regarde l'onglet Programmes)" + (wifi ? ", ou le Wi-Fi" + sig + "." : ".") + ignores
+                    : (wifi ? "Le Wi-Fi" + sig + " perd ou retarde quelques paquets entre le PC et la box" : "Quelques paquets se perdent entre le PC et la box") + " (" + Pct(v.BoxLoss) + ", " + Ms(v.BoxAvg) + "). Rien de grave pour l'instant, à surveiller.";
                 return v;
             }
             v.Level = 0; v.Title = "Connexion propre";
-            v.Text = "Aucun paquet perdu, temps de réponse stable (" + Ms(v.NetAvg) + " vers Internet). Si un jeu a des retours en arrière, le souci vient plutôt de son serveur.";
+            v.Text = "Aucun paquet perdu vers Internet, temps de réponse stable (" + Ms(v.NetAvg) + ")" + (wifi ? ", Wi-Fi qui tient le coup" + sig : "") + ". Si un jeu a des retours en arrière, le souci vient plutôt de son serveur." + ignores;
             return v;
         }
 
@@ -345,6 +363,8 @@ namespace MyDashboard.TraficApp
                         Name = ni.Description, Gateway = gw.ToString(), Speed = ni.Speed,
                         Kind = ni.NetworkInterfaceType == NetworkInterfaceType.Wireless80211 ? "Wi-Fi" : ni.NetworkInterfaceType == NetworkInterfaceType.Ethernet || ni.NetworkInterfaceType == NetworkInterfaceType.GigabitEthernet ? "Câble" : ni.NetworkInterfaceType.ToString()
                     };
+                    if (a.Kind == "Wi-Fi")
+                        try { var nl = new PcAJourApp.NetLink(); PcAJourApp.NetCheck.ReadWifi(nl); a.Signal = nl.Signal; a.Band = nl.Band ?? ""; } catch { }
                     if (withDriver)
                         try
                         {

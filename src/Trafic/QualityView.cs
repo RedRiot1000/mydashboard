@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -26,6 +26,8 @@ namespace MyDashboard.TraficApp
         StackPanel cuts, days;
         // rendus de vérification
         List<QSample> demoRecent; List<QMinute> demoMinutes; List<QOutage> demoOutages; QAdapter demoAdapter;
+        // test de débit
+        Button speedBtn; TextBlock downV, downS, upV, upS, pingV, pingS, speedText; StackPanel speedHist; SpeedResult demoSpeed; bool speedRunning;
 
         public QualityView(bool still)
         {
@@ -44,7 +46,7 @@ namespace MyDashboard.TraficApp
             onToggle.IsEnabled = !still; onToggle.VerticalAlignment = VerticalAlignment.Center;
             row.Children.Add(onToggle);
             ctl.Children.Add(row);
-            var why = Ui.Text("Toutes les secondes, MyDashboard envoie un « ping » (quelques octets) à ta box et à Internet. Si la box elle-même répond mal, le souci est chez toi (Wi-Fi, câble, carte réseau) ; "
+            var why = Ui.Text("Toutes les secondes, MyDashboard envoie un « ping » (quelques octets) à ta box et à Internet. Si la box elle-même répond mal et qu'Internet en souffre aussi, le souci est chez toi (Wi-Fi, câble, carte réseau) ; "
                 + "si la box répond bien mais pas Internet, c'est la ligne ou l'opérateur. Les coupures sont notées avec leur heure. Laisse-le tourner pendant que tu joues pour attraper les retours en arrière.", 12, FontWeights.Normal, "FaintText", new Thickness(0, 10, 0, 0));
             ctl.Children.Add(why);
             status = Ui.Text("", 13, FontWeights.SemiBold, "SubText", new Thickness(0, 12, 0, 0));
@@ -53,6 +55,8 @@ namespace MyDashboard.TraficApp
 
             verdictCard = new Border { Margin = new Thickness(0, 12, 0, 0) };
             Children.Add(verdictCard);
+
+            Children.Add(BuildSpeed());
 
             var tiles = new UniformGrid { Rows = 1, Margin = new Thickness(0, 12, -10, 0) };
             tiles.Children.Add(Tile("", "Ta box", BoxC, out boxV, out boxS));
@@ -104,6 +108,92 @@ namespace MyDashboard.TraficApp
             return card;
         }
 
+        UIElement BuildSpeed()
+        {
+            var sp = new StackPanel();
+            var head = new DockPanel();
+            speedBtn = Ui.Button("Primary", Ui.IconLabel("\uE768", "Lancer le test de débit"), StartSpeed);
+            speedBtn.IsEnabled = !still; DockPanel.SetDock(speedBtn, Dock.Right); speedBtn.VerticalAlignment = VerticalAlignment.Center;
+            head.Children.Add(speedBtn);
+            var ht = new StackPanel();
+            ht.Children.Add(Ui.Text("Test de débit", 15, FontWeights.SemiBold, "Text", new Thickness(0)));
+            ht.Children.Add(Ui.Text("Environ 20 secondes, sur le serveur Cloudflare le plus proche. Il utilise toute la connexion pendant ce temps : évite de le lancer en pleine partie.", 11.5, FontWeights.Normal, "FaintText", new Thickness(0, 2, 12, 0)));
+            head.Children.Add(ht);
+            sp.Children.Add(head);
+            var g = new UniformGrid { Rows = 1, Margin = new Thickness(0, 12, 0, 0) };
+            g.Children.Add(SpeedCell("\uE896", "Réception (descendant)", NetC, out downV, out downS));
+            g.Children.Add(SpeedCell("\uE898", "Envoi (montant)", Modules.C("#A78BFA"), out upV, out upS));
+            g.Children.Add(SpeedCell("\uE916", "Temps de réponse", BoxC, out pingV, out pingS));
+            sp.Children.Add(g);
+            speedText = Ui.Text("", 13, FontWeights.Normal, "SubText", new Thickness(0, 10, 0, 0));
+            sp.Children.Add(speedText);
+            speedHist = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
+            sp.Children.Add(speedHist);
+            var c = Ui.Card(sp, new Thickness(18, 14, 18, 14)); c.Margin = new Thickness(0, 12, 0, 0);
+            ShowSpeed(null);
+            return c;
+        }
+
+        UIElement SpeedCell(string glyph, string label, Color col, out TextBlock value, out TextBlock sub)
+        {
+            var p = new StackPanel();
+            var h = new StackPanel { Orientation = Orientation.Horizontal };
+            var ic = Ui.Icon(glyph, 12); ic.Foreground = new SolidColorBrush(col); ic.Margin = new Thickness(0, 1, 7, 0);
+            h.Children.Add(ic);
+            h.Children.Add(Ui.Text(label, 12, FontWeights.Normal, "FaintText", new Thickness(0)));
+            p.Children.Add(h);
+            value = Ui.Text("—", 26, FontWeights.Bold, "Text", new Thickness(0, 4, 0, 0));
+            sub = Ui.Text(" ", 11.5, FontWeights.Normal, "SubText", new Thickness(0, 1, 0, 0));
+            p.Children.Add(value); p.Children.Add(sub);
+            return p;
+        }
+
+        void StartSpeed()
+        {
+            if (still || speedRunning || SpeedTest.Busy) return;
+            speedRunning = true; speedBtn.IsEnabled = false;
+            downV.Text = upV.Text = pingV.Text = "…"; downS.Text = upS.Text = pingS.Text = " ";
+            speedText.Text = "Mesure du temps de réponse…";
+            System.Threading.Tasks.Task.Run(() => SpeedTest.Run((step, val, frac) => Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (step == "ping") { pingV.Text = Quality.Ms(val); speedText.Text = "Mesure du temps de réponse…"; }
+                else if (step == "down") { downV.Text = SpeedTest.Mbps(val); downS.Text = "en cours… " + (int)(frac * 100) + " %"; speedText.Text = "Téléchargement en cours…"; }
+                else { downS.Text = " "; upV.Text = SpeedTest.Mbps(val); upS.Text = "en cours… " + (int)(frac * 100) + " %"; speedText.Text = "Envoi en cours…"; }
+            })))).ContinueWith(t => Dispatcher.BeginInvoke(new Action(() =>
+            {
+                speedRunning = false; speedBtn.IsEnabled = true;
+                ShowSpeed(t.IsFaulted ? new SpeedResult { When = DateTime.Now, Error = t.Exception.InnerException.Message } : t.Result);
+            })));
+        }
+
+        void ShowSpeed(SpeedResult r)
+        {
+            var hist = demoSpeed != null ? new List<SpeedResult> { demoSpeed } : SpeedTest.History;
+            if (r == null) r = hist.FirstOrDefault();
+            if (r == null)
+            {
+                downV.Text = upV.Text = pingV.Text = "—"; downS.Text = upS.Text = pingS.Text = " ";
+                speedText.Text = "Pas encore de test. Lance-le pour voir le débit réel de ta connexion" + (Adapter() != null && Adapter().Kind == "Wi-Fi" ? " en Wi-Fi." : ".");
+            }
+            else
+            {
+                downV.Text = SpeedTest.Mbps(r.Down); upV.Text = SpeedTest.Mbps(r.Up); pingV.Text = Quality.Ms(r.Ping);
+                string when = (r.When.Date == DateTime.Today ? "aujourd'hui" : r.When.Date == DateTime.Today.AddDays(-1) ? "hier" : "le " + r.When.ToString("d MMM", Fr)) + " à " + r.When.ToString("HH:mm") + (r.Kind.Length > 0 ? " · " + r.Kind : "");
+                downS.Text = when;
+                upS.Text = r.Bytes > 0 ? (r.Bytes / 1048576) + " Mo échangés" : " ";
+                pingS.Text = "ping vers Internet (Cloudflare)";
+                speedText.Text = SpeedTest.Explain(r);
+            }
+            speedHist.Children.Clear();
+            var older = hist.Where(h => h != r).Take(4).ToList();
+            if (older.Count > 0)
+            {
+                speedHist.Children.Add(Ui.Text("Tests précédents", 11.5, FontWeights.SemiBold, "FaintText", new Thickness(0, 4, 0, 2)));
+                foreach (var h in older)
+                    speedHist.Children.Add(Ui.Text(h.When.ToString("dd/MM HH:mm") + "   ↓ " + SpeedTest.Mbps(h.Down) + "   ↑ " + SpeedTest.Mbps(h.Up) + "   " + Quality.Ms(h.Ping) + (h.Kind.Length > 0 ? "   · " + h.Kind + (h.Signal >= 0 ? " " + h.Signal + " %" : "") : ""), 12, FontWeights.Normal, "SubText", new Thickness(0, 1, 0, 1)));
+            }
+        }
+
         public void Shown() { Refresh(); if (!still) timer.Start(); }
         public void Hidden() { timer.Stop(); }
 
@@ -119,7 +209,7 @@ namespace MyDashboard.TraficApp
             var a = Adapter();
             quick.IsEnabled = !still && !Quality.Running;
             if (onToggle.IsChecked != Quality.Settings.Enabled && demoRecent == null) onToggle.IsChecked = Quality.Settings.Enabled;
-            string ad = a == null ? "" : "  ·  " + a.Kind + " (" + a.Name + (a.Speed > 0 ? ", " + (a.Speed >= 1000000000 ? (a.Speed / 1e9).ToString("0.#", Fr) + " Gbit/s" : (a.Speed / 1e6).ToString("0") + " Mbit/s") : "") + ")"
+            string ad = a == null ? "" : "  ·  " + a.Kind + (a.Signal >= 0 ? " " + a.Signal + " %" : "") + " (" + a.Name + (a.Speed > 0 ? ", " + (a.Speed >= 1000000000 ? (a.Speed / 1e9).ToString("0.#", Fr) + " Gbit/s" : (a.Speed / 1e6).ToString("0") + " Mbit/s") : "") + ")"
                 + (a.DriverDate.Year > 2000 ? ", pilote du " + a.DriverDate.ToString("d MMMM yyyy", Fr) : "");
             if (run)
             {
@@ -152,7 +242,8 @@ namespace MyDashboard.TraficApp
             jitV.Text = v.Count == 0 ? "—" : Quality.Ms(v.Jitter); jitS.Text = v.Count == 0 ? " " : v.Spikes + " pic" + (v.Spikes > 1 ? "s" : "") + " (+60 ms)";
             cutV.Text = cuts24.ToString(); cutS.Text = cuts24 == 0 ? "aucune" : "la dernière à " + outs.Where(o => o.Start >= day).Max(o => o.Start).ToString("HH:mm");
             foreach (var t in new[] { boxV, netV, jitV, cutV }) t.SetResourceReference(TextBlock.ForegroundProperty, "Text");
-            if (v.BoxLoss >= 1) boxV.Foreground = new SolidColorBrush(Red);
+            if (v.BoxLoss >= 1 && !v.BoxIgnores) boxV.Foreground = new SolidColorBrush(Red);
+            if (v.BoxIgnores) boxS.Text += " (ne répond pas à tout, sans gêne)";
             if (v.NetLoss >= 1) netV.Foreground = new SolidColorBrush(Red);
             if (v.Jitter >= 15) jitV.Foreground = new SolidColorBrush(Amber);
             if (cuts24 > 0) cutV.Foreground = new SolidColorBrush(Red);
@@ -280,7 +371,10 @@ namespace MyDashboard.TraficApp
                 else { s.Box = 1 + rnd.Next(2); s.Net = (k > 200 && k < 214) || (k > 470 && k < 476) ? -1 : 14 + rnd.Next(rnd.Next(100) < 5 ? 70 : 4); }
                 demoRecent.Add(s);
             }
-            demoAdapter = i == 1 ? new QAdapter { Kind = "Wi-Fi", Name = "Wi-Fi 6 AX200", Speed = 866700000 } : new QAdapter { Kind = "Câble", Name = "Realtek PCIe 2.5GbE Family Controller", Speed = 1000000000, DriverDate = new DateTime(2021, 3, 12) };
+            demoSpeed = i == 1 ? new SpeedResult { When = now.AddMinutes(-3), Down = 212.4, Up = 48.7, Ping = 19, Kind = "Wi-Fi", Signal = 52, Link = "866 Mbit/s", Bytes = 412L << 20 }
+                : new SpeedResult { When = now.AddMinutes(-8), Down = 928, Up = 694, Ping = 9, Kind = "Câble", Link = "1 Gbit/s", Bytes = 1800L << 20 };
+            ShowSpeed(null);
+            demoAdapter = i == 1 ? new QAdapter { Kind = "Wi-Fi", Name = "Wi-Fi 6 AX200", Speed = 866700000, Signal = 52, Band = "5 GHz" } : new QAdapter { Kind = "Câble", Name = "Realtek PCIe 2.5GbE Family Controller", Speed = 1000000000, DriverDate = new DateTime(2021, 3, 12) };
             demoOutages = new List<QOutage>();
             if (i == 2)
             {

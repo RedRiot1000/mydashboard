@@ -199,7 +199,7 @@ namespace MyDashboard.VeilleApp
                 info = t.Result;
                 url = u;
                 draft = new Watch { Id = Watcher.NewId(), Url = u, Name = info.Title.Length > 0 ? (info.Title.Length > 70 ? info.Title.Substring(0, 70) + "…" : info.Title) : Host(u), Mode = info.Prices.Count > 0 ? "prix" : "texte" };
-                var first = info.Prices.FirstOrDefault();
+                var first = Watcher.Choices(info.Prices).FirstOrDefault();
                 if (first != null) { draft.PriceContext = first.Context; draft.PriceIndex = first.Index; }
                 BuildAdd();
             })));
@@ -209,7 +209,8 @@ namespace MyDashboard.VeilleApp
         {
             var d = draft;
             var sp = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
-            sp.Children.Add(Small("Page lue : " + info.Lines.Count + " lignes de texte" + (info.Prices.Count > 0 ? ", " + info.Prices.Count + " prix trouvé" + (info.Prices.Count > 1 ? "s" : "") : "") + ".", "SubText"));
+            var choices = Watcher.Choices(info.Prices);
+            sp.Children.Add(Small("Page lue : " + info.Lines.Count + " lignes de texte" + (choices.Count > 0 ? ", " + choices.Count + " montant" + (choices.Count > 1 ? "s différents" : "") : "") + ".", "SubText"));
             sp.Children.Add(new Border { Height = 10 });
             var name = Field("Nom", d.Name, 420, v => d.Name = v);
             sp.Children.Add(Row("Nom", name));
@@ -221,22 +222,48 @@ namespace MyDashboard.VeilleApp
                 modeBody.Children.Clear();
                 if (d.Mode == "prix")
                 {
-                    if (info.Prices.Count == 0) { modeBody.Children.Add(Small("Aucun prix trouvé dans le texte de la page (elle s'affiche peut-être en JavaScript). Essaie « un texte » ou « toute la page ».", "SubText")); return; }
-                    modeBody.Children.Add(Small("Lequel ? (le texte gris est écrit juste avant sur la page)", "SubText"));
+                    if (choices.Count == 0) { modeBody.Children.Add(Small("Aucun prix trouvé dans le texte de la page (elle s'affiche peut-être en JavaScript). Essaie « un texte » ou « toute la page ».", "SubText")); return; }
                     var list = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
-                    foreach (var h in info.Prices.Take(14))
+                    var others = new StackPanel { Visibility = Visibility.Collapsed };
+                    Func<PriceHit, string, UIElement> choice = (h, label) =>
                     {
                         var c = new StackPanel { Orientation = Orientation.Horizontal };
                         c.Children.Add(new TextBlock { Text = h.Text, FontWeight = FontWeights.SemiBold, MinWidth = 90 });
-                        var ctx = new TextBlock { Text = h.Context, Opacity = 0.6, Margin = new Thickness(10, 0, 0, 0), MaxWidth = 520, TextTrimming = TextTrimming.CharacterEllipsis };
+                        var ctx = new TextBlock { Text = label, Opacity = 0.6, Margin = new Thickness(10, 0, 0, 0), MaxWidth = 520, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = h.Structured ? null : h.Context };
                         c.Children.Add(ctx);
-                        var rb = new RadioButton { Content = c, GroupName = "vw-price", IsChecked = h.Context == d.PriceContext && h.Index == d.PriceIndex, Margin = new Thickness(0, 0, 0, 4), HorizontalAlignment = HorizontalAlignment.Left };
+                        var rb = new RadioButton { Content = c, GroupName = "vw-price", IsChecked = h.Context == d.PriceContext && (h.Structured || h.Index == d.PriceIndex), Margin = new Thickness(0, 0, 0, 4), HorizontalAlignment = HorizontalAlignment.Left };
                         rb.SetResourceReference(FrameworkElement.StyleProperty, "Chip");
-                        var hh = h;
-                        rb.Checked += (s, e) => { d.PriceContext = hh.Context; d.PriceIndex = hh.Index; };
-                        list.Children.Add(rb);
+                        rb.Checked += (s, e) => { d.PriceContext = h.Context; d.PriceIndex = h.Index; };
+                        return rb;
+                    };
+                    var top = choices[0];
+                    bool sure = top.Structured || top.Likely;
+                    if (sure)
+                    {
+                        modeBody.Children.Add(Small(top.Structured
+                            ? "Le prix du produit, lu dans les données de la page : c'est celui-là qu'il faut en général."
+                            : "Le prix du produit, sans doute : c'est le montant écrit le plus souvent (" + top.Count + " fois).", "SubText"));
+                        list.Children.Add(choice(top, top.Structured ? "Prix du produit" : "Prix du produit (le plus probable)"));
                     }
+                    else modeBody.Children.Add(Small("Lequel ? (le texte gris est écrit juste avant sur la page)", "SubText"));
+                    foreach (var h in choices.Skip(sure ? 1 : 0).Take(40))
+                        (sure ? others : list).Children.Add(choice(h, (h.Side ? "à côté du produit · " : "") + h.Context + (h.Count > 1 ? "  (" + h.Count + " fois)" : "")));
                     modeBody.Children.Add(list);
+                    if (sure && others.Children.Count > 0)
+                    {
+                        Button more = null; int nOthers = others.Children.Count;
+                        more = Ui.Button("Ghost", "Choisir un autre prix de la page (" + nOthers + ")", () =>
+                        {
+                            bool show = others.Visibility != Visibility.Visible;
+                            others.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+                            more.Content = show ? "Masquer les autres prix" : "Choisir un autre prix de la page (" + nOthers + ")";
+                        });
+                        more.HorizontalAlignment = HorizontalAlignment.Left; more.Margin = new Thickness(0, 2, 0, 4);
+                        modeBody.Children.Add(more);
+                        others.Children.Insert(0, Small("Ceux marqués « à côté du produit » sont des assurances, la livraison, des filtres ou un paiement en plusieurs fois.", "SubText"));
+                        modeBody.Children.Add(others);
+                        if (!(top.Context == d.PriceContext && (top.Structured || top.Index == d.PriceIndex))) { others.Visibility = Visibility.Visible; more.Content = "Masquer les autres prix"; }
+                    }
                     var below = Field("ex. 40", d.Below > 0 ? d.Below.ToString(Fr) : "", 90, v => { double x; d.Below = double.TryParse(v.Replace('.', ','), NumberStyles.Float, Fr, out x) ? x : 0; });
                     var bl = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
                     bl.Children.Add(Small("Prévenir seulement si le prix passe sous", "SubText")); bl.Children.Add(below); bl.Children.Add(Small("€ (vide = à chaque changement)"));
@@ -405,7 +432,7 @@ namespace MyDashboard.VeilleApp
             var e = new Watch { Id = "e", Name = "Annonces RTX 4070 — Leboncoin", Url = "https://www.leboncoin.fr/recherche?text=rtx%204070", Mode = "page", Value = "", Minutes = 60, LastCheck = now.AddMinutes(-40), Added = now.AddDays(-1), Error = "le site répond « 403 Forbidden » (il bloque peut-être les robots)", Paused = false };
             demo = new List<Watch> { a, b, c, e };
             if (i == 0) open.Add("c");
-            if (i == 1)
+            if (i == 1 || i == 2)
             {
                 url = "https://www.ldlc.com/fiche/PB00598765.html";
                 info = new PageInfo { Title = "Clavier Logitech G915 TKL - LDLC", Lines = Enumerable.Range(0, 640).Select(x => "l" + x).ToList() };
@@ -415,6 +442,7 @@ namespace MyDashboard.VeilleApp
                 info.Prices.Add(new PriceHit { Value = 5.99, Text = "5,99 €", Context = "Livraison à domicile", Index = 2 });
                 info.Prices.Add(new PriceHit { Value = 139.99, Text = "139,99 €", Context = "Vous aimerez aussi · Logitech G PRO X TKL", Index = 3 });
                 draft = new Watch { Id = "x", Url = url, Name = "Clavier Logitech G915 TKL", Mode = "prix", PriceContext = Watcher.Structured, Below = 150, Minutes = 180 };
+                if (i == 2) { draft.PriceContext = "Livraison à domicile"; draft.PriceIndex = 2; }
                 BuildAdd();
             }
             Refresh();

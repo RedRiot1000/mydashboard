@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -45,6 +45,24 @@ namespace MyDashboard.VeilleApp
                 check(Watcher.Money(1299.9) == "1 299,90 €".Replace(' ', ' ') || Watcher.Money(1299.9).Replace(' ', ' ').Replace(' ', ' ') == "1 299,90 €", "Format : « " + Watcher.Money(1299.9) + " »");
                 var dollars = Watcher.Parse("<div>Price</div><div>$1,049.50</div>");
                 check(dollars.Prices.Any(h => Math.Abs(h.Value - 1049.5) < 0.001), "Prix en dollars ($1,049.50)");
+
+                // ------------------------------------------------------------------ page type Amazon (31 prix sur la capture de Scotty)
+                var amz = Watcher.Parse(@"<html><head><title>CORSAIR Vengeance DDR5</title></head><body>
+<div>Vêtements</div><div>Moins de 10 €</div><div>Plus de 500 €</div>
+<div id=""corePriceDisplay_desktop_feature_div""><span class=""a-price priceToPay""><span class=""a-offscreen"">549,99&nbsp;€</span><span aria-hidden=""true"">549<sup>99</sup>€</span></span></div>
+<div>Prix : 549,99 €</div><div>Ajouter une protection</div><div>Assurance casse 2 ans 6,69 €</div>
+<div>Payer en 4 fois 137,49 € (Application en ligne)</div><div>Livraison 8,59 €</div><div>Autres vendeurs</div><div>Neuf 549,99 €</div>
+<div>Produits similaires</div><div>Kingston Fury 187,64 €</div></body></html>");
+                var ch = Watcher.Choices(amz.Prices);
+                sb.AppendLine("(info) choix Amazon : " + string.Join(" | ", ch.Select(h => h.Text + (h.Side ? " [à côté]" : "") + " ← " + h.Context)));
+                check(ch.Count > 0 && ch[0].Structured && Math.Abs(ch[0].Value - 549.99) < 0.001, "Amazon : prix de l'encadré d'achat en premier");
+                check(ch.Count(h => Math.Abs(h.Value - 549.99) < 0.001) == 1, "Un seul choix par montant (549,99 € n'apparaît qu'une fois)");
+                check(new[] { 10, 500, 6.69, 137.49, 8.59 }.All(v => ch.Any(h => Math.Abs(h.Value - v) < 0.001 && h.Side)), "Filtres, assurance, 4 fois, livraison marqués « à côté du produit »");
+                check(ch.Any(h => Math.Abs(h.Value - 187.64) < 0.001 && !h.Side) && ch.Last().Side, "Autres produits gardés, les « à côté » à la fin");
+                var noData = Watcher.Choices(Watcher.Parse("<div>Moins de 10 €</div><div>Écran 199 €</div><div>Livraison 5 €</div><div>Total 199 €</div><div>Câble 9 €</div>").Prices);
+                check(noData.Count > 0 && noData[0].Likely && noData[0].Value == 199, "Sans données produit : le montant le plus écrit proposé en premier");
+                var fake = Watcher.Parse(@"<script>var x={""price"":6.69}</script><div>Prix 549,99 €</div>");
+                check(!fake.Prices.Any(h => h.Structured), "Un « price » caché qui n'est pas dans le texte est ignoré");
 
                 // ------------------------------------------------------------------ retrouver le bon prix
                 var conseil = p.Prices.First(h => h.Context.Contains("Prix conseillé"));
