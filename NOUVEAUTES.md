@@ -3,6 +3,9 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.4.6 — 6 décembre 2026
+- Les bulles d'aide des petits boutons ronds (Coffre-fort, accueil…) s'affichaient en carrés : elles sont de nouveau lisibles.
+
 ## 0.4.5 — 6 décembre 2026
 - Après une mise à jour, Windows est prévenu que l'icône de MyDashboard a changé : la barre des tâches et les raccourcis prennent le nouveau logo sans garder l'ancien.
 

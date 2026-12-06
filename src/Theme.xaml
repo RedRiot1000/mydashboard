@@ -417,6 +417,8 @@
         <Setter Property="OverridesDefaultStyle" Value="True"/>
         <Setter Property="HasDropShadow" Value="False"/>
         <Setter Property="Foreground" Value="{StaticResource Text}"/>
+        <!-- sinon la bulle hérite de la police des icônes de son bouton (IconBtn) et le texte sort en carrés -->
+        <Setter Property="FontFamily" Value="{StaticResource Ui}"/>
         <Setter Property="FontSize" Value="12.5"/>
         <Setter Property="Template">
             <Setter.Value>
