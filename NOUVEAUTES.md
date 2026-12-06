@@ -3,6 +3,12 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.4.2 — 6 décembre 2026
+- Capture › Montage : bouton **Couper ici** (ou la touche X). Le morceau se coupe en deux à la tête de lecture : tu peux enlever un passage au milieu d'un clip, pas seulement au début et à la fin. Les autres morceaux pris dans la même vidéo apparaissent sous la frise.
+- Capture : **plus de 60 images par seconde** (75 à 240, selon ce que ton écran affiche). 60 reste le réglage de départ.
+- Capture : **clips plus longs**, jusqu'à 30 minutes. La place prise sur le disque est indiquée avant.
+- Les clips longs s'enregistrent correctement (au-delà de quelques minutes, le clip pouvait échouer).
+
 ## 0.4.1 — 6 décembre 2026
 - **Capture** fait beaucoup plus de choses.
 - **Clips et vidéo**

@@ -106,6 +106,23 @@ namespace MyDashboard.CaptureApp
                 int ca = ci.Count(l => l.Contains("codec_type=audio"));
                 check(ca == audio, "Clip : " + ca + " piste(s) son gardée(s)" + (b.Error != null ? " — " + b.Error : ""));
                 try { Directory.Delete(buf, true); } catch { }
+
+                // ---- au-delà de 60 images/s, si l'écran le permet
+                int hz = Screens.Refresh(o0.Index);
+                sb.AppendLine("(info) fréquence de l'écran 1 : " + hz + " Hz");
+                if (hz > 61)
+                {
+                    int fast = new[] { 240, 200, 165, 144, 120, 100, 90, 75 }.First(f => f <= hz + 1);
+                    var fs = new CapSettings { Fps = fast, Quality = 1, PcSound = true, Mic = false, Source = "screen", Screen = o0.Index, ClipSeconds = 4 };
+                    var fb = Session.Start(fs, enc, true, buf);
+                    Thread.Sleep(6000);
+                    var fclip = Path.Combine(dir, "test-plus-rapide.mp4");
+                    fb.SaveClip(4, fclip);
+                    fb.Stop();
+                    var fi = ColisApp.Video.Probe(fclip);
+                    check(Math.Abs(fi.Fps - fast) < 2, "Clip à " + fast + " i/s : le fichier est à " + fi.Fps.ToString("0.#") + " i/s" + (fb.Error != null ? " — " + fb.Error : ""));
+                    try { File.Delete(fclip); Directory.Delete(buf, true); } catch { }
+                }
             }
             catch (Exception ex) { ko++; sb.AppendLine("EXCEPTION " + ex); }
             finally { foreach (var f in new[] { rec, clip }) if (f != null) try { File.Delete(f); } catch { } }

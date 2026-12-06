@@ -67,6 +67,14 @@ namespace MyDashboard.CaptureApp
                 check(v3.Width == 1280 && v3.Height == 720 && v3.HasAudio, "Bout à bout à la taille du premier, avec le son : " + v3.Width + "×" + v3.Height);
                 check(last >= 0.99, "Progression jusqu'à 100 %");
 
+                // ---- passage enlevé au milieu : deux morceaux de la même vidéo (« Couper ici »)
+                var m1 = Piece.Of(a); m1.Start = 0; m1.End = 3;
+                var m2 = Piece.Of(a); m2.Start = 6; m2.End = 10;
+                var o6 = Montage.OutName(a, "montage", ".mp4");
+                Montage.Join(new List<Piece> { m1, m2 }, o6, null, () => false);
+                var v6 = ColisApp.Video.Probe(o6);
+                check(Math.Abs(v6.Duration - 7) < 0.3, "Passage du milieu enlevé (3 à 6 s) : " + v6.Duration.ToString("0.00") + " s restent sur 10");
+
                 // ---- annulation
                 bool threw = false;
                 var o4 = Montage.OutName(a, "annulé", ".mp4");
@@ -86,7 +94,7 @@ namespace MyDashboard.CaptureApp
                 {
                     s.Folder = dir;
                     var items = Library.List(int.MaxValue);
-                    check(items.Count == 5, "Bibliothèque : " + items.Count + " vidéos dans le dossier de test");
+                    check(items.Count == 6, "Bibliothèque : " + items.Count + " vidéos dans le dossier de test");
                     var it = items.First(x => x.Path == a);
                     check(it.Game == "Testjeu", "Jeu de la vidéo : " + it.Game);
                     Library.MeasureDurations(items);

@@ -405,23 +405,24 @@ namespace MyDashboard.CaptureApp
             Directory.CreateDirectory(tmp);
             try
             {
-                var parts = new List<string>();
-                int i = 0;
-                foreach (var f in pick.Select(x => x.File).Concat(next != null ? new[] { next } : new string[0]))
-                {
-                    var dst = Path.Combine(tmp, (i++).ToString("000") + ".ts");
-                    try
+                // les morceaux MPEG-TS se recollent bout à bout tels quels : un seul fichier, quelle que soit la durée
+                // (une liste « concat:a|b|… » dépasserait la longueur de ligne de commande de Windows au-delà de quelques minutes)
+                var all = Path.Combine(tmp, "tampon.ts");
+                int parts = 0;
+                using (var d = File.Create(all))
+                    foreach (var f in pick.Select(x => x.File).Concat(next != null ? new[] { next } : new string[0]))
                     {
-                        using (var src = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-                        using (var d = File.Create(dst)) src.CopyTo(d);
-                        parts.Add(dst);
+                        try
+                        {
+                            using (var src = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) src.CopyTo(d);
+                            parts++;
+                        }
+                        catch { }
                     }
-                    catch { }
-                }
-                if (parts.Count == 0) throw new Exception("le tampon n'a pas pu être lu");
+                if (parts == 0) throw new Exception("le tampon n'a pas pu être lu");
                 Directory.CreateDirectory(Path.GetDirectoryName(output));
                 string err;
-                int code = Run(FfmpegPath, "-hide_banner -loglevel error -y -i \"concat:" + string.Join("|", parts) + "\" -map 0 -c copy -avoid_negative_ts make_zero -movflags +faststart \"" + output + "\"", 120000, out err);
+                int code = Run(FfmpegPath, "-hide_banner -loglevel error -y -i \"" + all + "\" -map 0 -c copy -avoid_negative_ts make_zero -movflags +faststart \"" + output + "\"", 900000, out err);
                 if (code != 0 || !File.Exists(output)) throw new Exception("le clip n'a pas pu être écrit : " + FirstLine(err));
                 return output;
             }

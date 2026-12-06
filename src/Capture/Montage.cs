@@ -94,7 +94,7 @@ namespace MyDashboard.CaptureApp
         {
             if (parts.Count == 0) throw new Exception("Aucun morceau.");
             int w = parts[0].W - (parts[0].W & 1), h = parts[0].H - (parts[0].H & 1);
-            double fps = Math.Min(60, Math.Round(parts[0].Fps > 0 ? parts[0].Fps : 30));
+            double fps = Math.Min(240, Math.Round(parts[0].Fps > 0 ? parts[0].Fps : 30));
             bool audio = parts.All(x => x.HasAudio);
             var a = new StringBuilder("-hide_banner -y ");
             foreach (var p in parts) a.Append("-ss " + N(p.Start) + " -t " + N(p.Length) + " -i \"" + p.Path + "\" ");

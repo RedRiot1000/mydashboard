@@ -23,6 +23,7 @@ namespace MyDashboard.CaptureApp
         int sel;
         double pos;                              // tête de lecture (secondes dans la vidéo du morceau choisi)
         bool playing, precise;
+        string loadedPath;                       // vidéo déjà dans le lecteur et la frise
         int gifW = 480, gifFps = 15;
         MediaElement player;
         Border previewBox;
@@ -130,9 +131,11 @@ namespace MyDashboard.CaptureApp
             var setA = Ui.Button("Ghost", Ui.IconLabel("", "Début ici"), () => { var c = Cur; if (c == null) return; c.Start = Math.Max(0, Math.Min(pos, c.End - 0.2)); Changed(); });
             var setB = Ui.Button("Ghost", Ui.IconLabel("", "Fin ici"), () => { var c = Cur; if (c == null) return; c.End = Math.Min(c.Duration, Math.Max(pos, c.Start + 0.2)); Changed(); });
             var reset = Ui.Button("Link", "Tout garder", () => { var c = Cur; if (c == null) return; c.Start = 0; c.End = c.Duration; Changed(); });
-            setA.Margin = new Thickness(0, 0, 6, 0); setB.Margin = new Thickness(0, 0, 10, 0); reset.VerticalAlignment = VerticalAlignment.Center;
+            var split = Ui.Button("Ghost", Ui.IconLabel("", "Couper ici"), SplitHere);
+            setA.Margin = new Thickness(0, 0, 6, 0); setB.Margin = new Thickness(0, 0, 6, 0); split.Margin = new Thickness(0, 0, 10, 0); reset.VerticalAlignment = VerticalAlignment.Center;
             setA.ToolTip = "Le passage gardé commence à la tête de lecture"; setB.ToolTip = "Le passage gardé s'arrête à la tête de lecture";
-            foreach (var x in new UIElement[] { playBtn, setA, setB, reset }) left.Children.Add(x);
+            split.ToolTip = "Coupe le morceau en deux à la tête de lecture (X) : tu peux ensuite raccourcir ou retirer l'un des deux";
+            foreach (var x in new UIElement[] { playBtn, setA, setB, split, reset }) left.Children.Add(x);
             DockPanel.SetDock(left, Dock.Left); ctl.Children.Add(left);
             var right = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
             timeText = Ui.Text("", 13, FontWeights.SemiBold, "Text", new Thickness(0)); timeText.HorizontalAlignment = HorizontalAlignment.Right;
@@ -140,12 +143,12 @@ namespace MyDashboard.CaptureApp
             right.Children.Add(timeText); right.Children.Add(rangeText);
             ctl.Children.Add(right);
             sp.Children.Add(ctl);
-            sp.Children.Add(Small("Glisse les deux poignées de la frise (ou « Début ici » / « Fin ici ») pour choisir le passage gardé. Clique dans la frise pour te placer, Espace lit ou met en pause, ← → avancent d'un dixième de seconde."));
+            sp.Children.Add(Small("Glisse les deux poignées de la frise (ou « Début ici » / « Fin ici ») pour choisir le passage gardé. Pour enlever un passage au milieu : « Couper ici » à son début, puis avance la poignée de début du morceau suivant jusqu'à sa fin. Clique dans la frise pour te placer, Espace lit ou met en pause, ← → avancent d'un dixième de seconde, X coupe."));
             editRoot.Children.Add(Section(System.IO.Path.GetFileNameWithoutExtension(p.Path), null, sp));
 
             // ---- morceaux
             piecesBox = new StackPanel();
-            editRoot.Children.Add(Section("Morceaux", "Ajoute d'autres clips pour les mettre bout à bout, dans l'ordre de la liste.", piecesBox));
+            editRoot.Children.Add(Section("Morceaux", "Les morceaux sont mis bout à bout dans l'ordre de la liste. Coupe ce clip en plusieurs, ou ajoute d'autres clips.", piecesBox));
 
             // ---- enregistrer
             outBox = new StackPanel();
@@ -159,6 +162,7 @@ namespace MyDashboard.CaptureApp
                 if (e.Key == Key.Space) { TogglePlay(); e.Handled = true; }
                 else if (e.Key == Key.Left) { StopPlayer(); Seek(Math.Max(0, pos - 0.1)); e.Handled = true; }
                 else if (e.Key == Key.Right) { StopPlayer(); Seek(Math.Min(c.Duration, pos + 0.1)); e.Handled = true; }
+                else if (e.Key == Key.X) { SplitHere(); e.Handled = true; }
             };
             LoadPiece();
         }
@@ -170,6 +174,8 @@ namespace MyDashboard.CaptureApp
             if (p == null) return;
             StopPlayer();
             pos = p.Start;
+            if (p.Path == loadedPath && strip.Children.Count == 12) { Seek(pos); Changed(); return; }   // même vidéo (morceau coupé) : rien à recharger
+            loadedPath = p.Path;
             strip.Children.Clear();
             for (int i = 0; i < 12; i++) strip.Children.Add(new Image { Stretch = Stretch.UniformToFill });
             if (!demo)
@@ -279,6 +285,17 @@ namespace MyDashboard.CaptureApp
                 var r = new Rectangle { Width = x1 - x0, Height = h, Fill = dim }; Canvas.SetLeft(r, x0); overlay.Children.Add(r);
             };
             shade(0, xa); shade(xb, w);
+            // les autres morceaux pris dans la même vidéo : une barre fine en bas de la frise, avec leur numéro
+            for (int i = 0; i < pieces.Count; i++)
+            {
+                var o = pieces[i];
+                if (i == sel || o.Path != p.Path) continue;
+                double x0 = o.Start / p.Duration * w, x1 = o.End / p.Duration * w;
+                var bar = new Rectangle { Width = Math.Max(2, x1 - x0), Height = 5, RadiusX = 2, RadiusY = 2, Fill = new SolidColorBrush(Color.FromArgb(0xC0, 255, 255, 255)) };
+                Canvas.SetLeft(bar, x0); Canvas.SetTop(bar, h - 7); overlay.Children.Add(bar);
+                var num = new TextBlock { Text = (i + 1).ToString(), FontSize = 10, FontWeight = FontWeights.Bold, Foreground = Brushes.White };
+                Canvas.SetLeft(num, x0 + 3); Canvas.SetTop(num, h - 21); overlay.Children.Add(num);
+            }
             var accent = Palette[1];
             var frame = new Rectangle { Width = Math.Max(2, xb - xa), Height = h, Stroke = new SolidColorBrush(accent), StrokeThickness = 2, RadiusX = 4, RadiusY = 4 };
             Canvas.SetLeft(frame, xa); overlay.Children.Add(frame);
@@ -331,6 +348,25 @@ namespace MyDashboard.CaptureApp
             add = Ui.Button("Ghost", Ui.IconLabel("", "Ajouter un clip"), () => AddMenu(add));
             add.HorizontalAlignment = HorizontalAlignment.Left; add.Margin = new Thickness(0, 6, 0, 0); add.IsEnabled = !working && !still;
             piecesBox.Children.Add(add);
+        }
+
+        /// <summary>Coupe le morceau choisi en deux à la tête de lecture ; le second devient le morceau choisi.</summary>
+        void SplitHere()
+        {
+            var c = Cur;
+            if (c == null || working) return;
+            StopPlayer();
+            if (pos <= c.Start + 0.2 || pos >= c.End - 0.2)
+            {
+                Shell.Current.Toast("Place la tête de lecture à l'intérieur du passage gardé", "");
+                return;
+            }
+            var second = new Piece { Path = c.Path, Start = pos, End = c.End, Duration = c.Duration, W = c.W, H = c.H, Fps = c.Fps, HasAudio = c.HasAudio };
+            c.End = pos;
+            pieces.Insert(sel + 1, second);
+            sel++;
+            Changed();
+            editRoot.Focus();
         }
 
         void MovePiece(int i, int d)

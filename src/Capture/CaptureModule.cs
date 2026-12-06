@@ -262,7 +262,17 @@ namespace MyDashboard.CaptureApp
             var st2 = new StackPanel();
             Action changed = () => { s.Save(); Capturer.RestartBuffer(); };
             recView.Children.Add(Section("Ce qui est filmé", "Pour les clips comme pour les vidéos. Un changement relance le tampon de clips.", SourceBlock(s, changed)));
-            st2.Children.Add(Row("Images par seconde", Chips("cap-fps", new[] { new[] { "30", "30" }, new[] { "60", "60" } }, s.Fps.ToString(), v => { s.Fps = int.Parse(v); changed(); })));
+            // au-delà de 60 : seulement jusqu'à la fréquence de l'écran filmé
+            int hz = demo ? 200 : Screens.Refresh(Screens.Resolve(s).Output);
+            var fpsList = new List<string[]> { new[] { "30", "30" }, new[] { "60", "60" } };
+            foreach (var f in new[] { 75, 90, 100, 120, 144, 165, 200, 240 }) if (f <= hz + 1 || f == s.Fps) fpsList.Add(new[] { f.ToString(), f.ToString() });
+            var fpsEls = new List<UIElement> { Chips("cap-fps", fpsList.ToArray(), s.Fps.ToString(), v => { s.Fps = int.Parse(v); changed(); BuildRec(); }) };
+            if (s.Fps > 60)
+                fpsEls.Add(Small("Plus fluide mais plus lourd : environ " + Math.Round(s.Fps / 60.0, 1).ToString(Fr) + " fois la place de 60 i/s, et la carte graphique travaille plus. Discord et beaucoup de lecteurs affichent au plus 60 i/s."
+                    + (s.Encoder == "libx264" ? " Ton encodeur est le processeur : au-delà de 60 i/s, le jeu risque de ralentir." : "")));
+            else if (hz <= 61)
+                fpsEls.Add(Small("Ton écran est à " + hz + " Hz : filmer plus vite ne ferait que doubler les images."));
+            st2.Children.Add(Row("Images par seconde", fpsEls.ToArray()));
             st2.Children.Add(Row("Qualité", Chips("cap-q", new[] { new[] { "0", "Normale (fichiers légers)" }, new[] { "1", "Haute" }, new[] { "2", "Très haute" } }, s.Quality.ToString(), v => { s.Quality = int.Parse(v); changed(); })));
             var pcName = demo ? "Casque (Arctis Nova 3P Wireless)" : AudioTap.DefaultName(true);
             var micName = demo ? "Microphone sur casque (Arctis Nova 3P Wireless)" : AudioTap.DefaultName(false);
@@ -293,7 +303,21 @@ namespace MyDashboard.CaptureApp
                 sound.Add(Indent(Small("Les voix de Discord vont à part, le son du jeu n'en contient plus. Windows 11 ou Windows 10 récent.")));
             }
             st2.Children.Add(Row("Son", sound.ToArray()));
-            st2.Children.Add(Row("Durée des clips", Chips("cap-len", new[] { new[] { "15", "15 s" }, new[] { "30", "30 s" }, new[] { "60", "1 min" }, new[] { "120", "2 min" }, new[] { "300", "5 min" } }, s.ClipSeconds.ToString(), v => { s.ClipSeconds = int.Parse(v); changed(); BuildRec(); })));
+            var lenEls = new List<UIElement> { Chips("cap-len", new[] { new[] { "15", "15 s" }, new[] { "30", "30 s" }, new[] { "60", "1 min" }, new[] { "120", "2 min" }, new[] { "300", "5 min" },
+                new[] { "600", "10 min" }, new[] { "900", "15 min" }, new[] { "1200", "20 min" }, new[] { "1800", "30 min" } }, s.ClipSeconds.ToString(), v => { s.ClipSeconds = int.Parse(v); changed(); BuildRec(); }) };
+            if (s.ClipSeconds > 300)
+            {
+                // place prise par le tampon : une estimation (le débit réel dépend de ce qui bouge à l'écran)
+                var tg = demo ? new Target { OutH = 0 } : Screens.Resolve(s);
+                double px = tg.OutH > 0 ? (double)tg.OutW * tg.OutH : tg.W > 0 ? (double)tg.W * tg.H : 2560.0 * 1440;
+                double mbps = new[] { 12.0, 25.0, 45.0 }[Math.Max(0, Math.Min(2, s.Quality))] * px / (1920.0 * 1080) * Math.Pow(s.Fps / 60.0, 0.8);
+                long need = (long)(mbps / 8 * 1e6 * (s.ClipSeconds + 4));
+                long free = -1;
+                try { free = new DriveInfo(Path.GetPathRoot(CapSettings.Dir)).AvailableFreeSpace; } catch { }
+                lenEls.Add(Small("Le tampon garde tout ce temps sur le disque " + Path.GetPathRoot(CapSettings.Dir).TrimEnd('\\') + " : compte jusqu'à " + Library.Size(need) + " pendant qu'il tourne"
+                    + (free >= 0 ? " (" + Library.Size(free) + " libres)" : "") + ", et chaque clip pèse autant.", free >= 0 && free < need * 2 ? "SubText" : "FaintText"));
+            }
+            st2.Children.Add(Row("Durée des clips", lenEls.ToArray()));
             var folder = new WrapPanel();
             var fl = Ui.Text(s.VideoFolder, 12.5, FontWeights.Normal, "Text", new Thickness(0, 7, 10, 0)); fl.TextTrimming = TextTrimming.CharacterEllipsis; fl.MaxWidth = 420;
             folder.Children.Add(fl);
@@ -598,10 +622,11 @@ namespace MyDashboard.CaptureApp
             {
                 pieces = new List<Piece>
                 {
-                    new Piece { Path = dItems[0].Path, Start = 4.2, End = 21.5, Duration = 30, W = 1920, H = 1080, Fps = 60, HasAudio = true },
+                    new Piece { Path = dItems[0].Path, Start = 2.4, End = 9.8, Duration = 30, W = 1920, H = 1080, Fps = 60, HasAudio = true },
+                    new Piece { Path = dItems[0].Path, Start = 15.2, End = 24.5, Duration = 30, W = 1920, H = 1080, Fps = 60, HasAudio = true },
                     new Piece { Path = dItems[2].Path, Start = 12, End = 48.4, Duration = 60, W = 1920, H = 1080, Fps = 60, HasAudio = true },
                 };
-                sel = 0; pos = 9.8; editing = true; editRoot = null;
+                sel = 1; pos = 15.2; editing = true; editRoot = null;
                 workText = "Prêt : Rust 2026-12-06 21-44-12 (montage).mp4  ·  74 Mo"; donePath = dItems[0].Path;
             }
             SetTab(i == 1 || i == 5 ? 1 : i == 2 || i == 4 ? 2 : i == 6 ? 3 : 0);

@@ -78,6 +78,32 @@ namespace MyDashboard.CaptureApp
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr h, int flags, StringBuilder name, ref int size);
         [StructLayout(LayoutKind.Sequential)] struct RECT { public int L, T, R, B; }
         [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool EnumDisplaySettings(string device, int mode, ref DEVMODE dm);
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        struct DEVMODE
+        {
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmDeviceName;
+            public short dmSpecVersion, dmDriverVersion, dmSize, dmDriverExtra;
+            public int dmFields, dmPositionX, dmPositionY, dmDisplayOrientation, dmDisplayFixedOutput;
+            public short dmColor, dmDuplex, dmYResolution, dmTTOption, dmCollate;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmFormName;
+            public short dmLogPixels;
+            public int dmBitsPerPel, dmPelsWidth, dmPelsHeight, dmDisplayFlags, dmDisplayFrequency;
+            public int dmICMMethod, dmICMIntent, dmMediaType, dmDitherType, dmReserved1, dmReserved2, dmPanningWidth, dmPanningHeight;
+        }
+
+        /// <summary>Fréquence de l'écran (Hz) : filmer plus vite ne ferait que doubler les images. 60 si on ne sait pas.</summary>
+        public static int Refresh(int outputIndex)
+        {
+            try
+            {
+                var o = List().FirstOrDefault(x => x.Index == outputIndex) ?? List().FirstOrDefault();
+                var dm = new DEVMODE { dmSize = (short)Marshal.SizeOf(typeof(DEVMODE)) };
+                if (o != null && EnumDisplaySettings(o.Device, -1, ref dm) && dm.dmDisplayFrequency > 1) return dm.dmDisplayFrequency;
+            }
+            catch { }
+            return 60;
+        }
 
         /// <summary>Les écrans de la carte graphique principale, dans l'ordre de ddagrab.</summary>
         public static List<Output> List()
