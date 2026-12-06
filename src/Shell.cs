@@ -766,6 +766,16 @@ namespace MyDashboard
             Application.Current.Shutdown();
         }
 
+        /// <summary>Relance MyDashboard depuis un autre exe (Formatage : copie sur C:) et ferme celui-ci.</summary>
+        public bool RelaunchFrom(string exe, string args)
+        {
+            if (AllModules.Any(m => m.Built && m.Busy)) { Toast("Attends la fin du travail en cours", ""); return false; }
+            try { Process.Start(exe, "--after-update " + args); } catch { return false; }
+            quitting = true;
+            Application.Current.Shutdown();
+            return true;
+        }
+
         // =============================================================== divers
 
         public void Toast(string text, string glyph)

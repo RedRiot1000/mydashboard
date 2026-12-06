@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -40,7 +40,10 @@ namespace MyDashboard.FormatageApp
         readonly StackPanel beforeView = new StackPanel(), afterView = new StackPanel(), usbView = new StackPanel(), formatView = new StackPanel();
         readonly RadioButton[] tabs = new RadioButton[4];
         int tab;
+        public static int StartTab;      // relancé depuis la copie sur C: : on revient sur « Formater un disque »
         bool cancel;
+        bool winHelp;                    // aide « Réinstaller Windows proprement » ouverte
+        string unblockMsg; bool unblockBusy;
         public bool Working { get { return bWorking || aWorking || uWorking || fWorking; } }
         public void CancelAll() { cancel = true; }
 
@@ -71,7 +74,7 @@ namespace MyDashboard.FormatageApp
             var host = new Grid();
             foreach (var v in new[] { beforeView, afterView, usbView, formatView }) { v.Margin = new Thickness(0, 0, 10, 18); host.Children.Add(v); }
             outer.Children.Add(new ScrollViewer { Content = host, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
-            SetTab(0);
+            SetTab(StartTab); StartTab = 0;
             if (!still)
             {
                 var watch = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
@@ -1189,9 +1192,11 @@ namespace MyDashboard.FormatageApp
                     var tx = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
                     tx.Children.Add(Ui.Text(vol.Letter + "  " + (vol.Label.Length > 0 ? vol.Label : "(sans nom)") + "  ·  " + vol.FileSystem + "  ·  " + Disks.Gb(vol.Size - vol.Free) + " utilisés sur " + Disks.Gb(vol.Size), 13, FontWeights.Normal, "Text", new Thickness(0)));
                     if (whyV != null) tx.Children.Add(Small("Bloqué : " + whyV, "FaintText", 1));
+                    if (whyV != null) { var fix = UnblockRow(vol); if (fix != null) tx.Children.Add(fix); }
                     row.Children.Add(tx);
                     sp.Children.Add(row);
                 }
+                if (winHelp && d.Volumes.Any(x => x.Letter == Disks.SystemLetter)) sp.Children.Add(WindowsHelp());
                 bool sel = fDisk != null && fDisk.Number == d.Number;
                 if (sel) sp.Children.Add(FormatPanel(lv));
                 var c = Ui.Card(sp, new Thickness(18, 14, 18, 14)); c.Margin = new Thickness(0, 0, 0, 10);
@@ -1253,6 +1258,99 @@ namespace MyDashboard.FormatageApp
             if (fWorking) p.Children.Add(Small(fStep, "Text", 10));
             if (fError != null) p.Children.Add(Colored(fError, Red));
             return new Border { Margin = new Thickness(0, 10, 0, 0), Child = line };
+        }
+
+        // =============================================================== DÉBLOQUER
+
+        /// <summary>Ce qu'on peut faire pour un lecteur bloqué (null = rien).</summary>
+        UIElement UnblockRow(PVolume vol)
+        {
+            string me = Path.GetPathRoot(Updater.ExePath).TrimEnd('\\').ToUpperInvariant();
+            bool isWin = vol.Letter == Disks.SystemLetter || vol.Boot;
+            if (vol.System || vol.Esp) return null;
+            var w = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
+            if (isWin)
+            {
+                var b = Ui.Button("Link", Ui.IconLabel("", winHelp ? "Masquer l'aide" : "Réinstaller Windows proprement (efface " + vol.Letter + ")"), () => { winHelp = !winHelp; Redraw(); });
+                w.Children.Add(b);
+                return w;
+            }
+            if (vol.Letter == me)
+            {
+                var b = Ui.Button("Link", Ui.IconLabel("", "Libérer ce lecteur : relancer MyDashboard depuis " + Disks.SystemLetter), MoveHome);
+                b.IsEnabled = !still && !unblockBusy && !Working;
+                b.ToolTip = "MyDashboard se recopie dans " + Path.GetDirectoryName(Unblock.HomeExe) + ", les raccourcis pointent sur la copie, puis il s'y relance. Tes réglages ne bougent pas.";
+                w.Children.Add(b);
+            }
+            if (pagefiles != null && pagefiles.Contains(vol.Letter))
+            {
+                if (Unblock.PagefileMovePending(vol.Letter))
+                    w.Children.Add(Colored("Mémoire virtuelle déplacée : redémarre le PC pour libérer " + vol.Letter + ".", Amber, 12, FontWeights.SemiBold, 0));
+                else
+                {
+                    var b = Ui.Button("Link", Ui.IconLabel("", "Déplacer la mémoire virtuelle sur " + Disks.SystemLetter + " (redémarrage ensuite)"), () => MovePagefile(vol.Letter));
+                    b.IsEnabled = !still && !unblockBusy && !Working;
+                    w.Children.Add(b);
+                }
+            }
+            if (w.Children.Count > 0 && unblockMsg != null) w.Children.Add(Small(unblockMsg, "SubText", 2));
+            return w.Children.Count > 0 ? w : null;
+        }
+
+        void MoveHome()
+        {
+            if (still || unblockBusy) return;
+            unblockBusy = true; unblockMsg = "Copie de MyDashboard sur " + Disks.SystemLetter + "…"; Redraw();
+            Task.Run(() => { int n; var exe = Unblock.CopyHome(out n); return Tuple.Create(exe, n); }).ContinueWith(t => Dispatcher.BeginInvoke(new Action(() =>
+            {
+                unblockBusy = false;
+                if (t.IsFaulted) { unblockMsg = "Copie impossible : " + t.Exception.InnerException.Message; Redraw(); return; }
+                unblockMsg = null;
+                if (!Shell.Current.RelaunchFrom(t.Result.Item1, "--open formatage " + Unblock.OpenFormatFlag)) { unblockMsg = "Copie faite, mais pas de relance (un travail est en cours). Ferme MyDashboard et ouvre " + t.Result.Item1 + "."; Redraw(); }
+            })));
+        }
+
+        void MovePagefile(string letter)
+        {
+            if (still || unblockBusy) return;
+            unblockBusy = true; unblockMsg = "Windows demande l'autorisation…"; Redraw();
+            Admin.RunElevated(new AdminTask { Kind = "memoire-virtuelle", Letter = letter }, s => { })
+                .ContinueWith(r => Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    unblockBusy = false;
+                    unblockMsg = r.Result.Error != null ? "Pas fait : " + r.Result.Error : null;
+                    if (r.Result.Error == null) Shell.Current.Toast("Mémoire virtuelle déplacée : redémarre le PC", "");
+                    Redraw();
+                })));
+        }
+
+        /// <summary>Le lecteur de Windows ne s'efface pas depuis Windows : les deux façons de repartir de zéro.</summary>
+        UIElement WindowsHelp()
+        {
+            var p = new StackPanel { Margin = new Thickness(48, 14, 0, 2) };
+            var line = new Border { BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(0, 12, 0, 0), Child = p, Margin = new Thickness(0, 10, 0, 0) };
+            line.SetResourceReference(Border.BorderBrushProperty, "Line");
+            p.Children.Add(Ui.Text("Réinstaller Windows proprement", 14, FontWeights.SemiBold, "Text", new Thickness(0)));
+            p.Children.Add(Small("Windows ne peut pas effacer le lecteur sur lequel il tourne : aucun logiciel ne le peut. Il faut le faire « de l'extérieur », de l'une de ces deux façons.", "SubText", 4));
+
+            p.Children.Add(Ui.Text("1.  D'abord, tout sauvegarder", 13, FontWeights.SemiBold, "Text", new Thickness(0, 12, 0, 0)));
+            p.Children.Add(Small("Onglet « Avant » : tes fichiers, la liste de tes applis, les pilotes, le Wi-Fi et les réglages de MyDashboard, sur un autre disque. Après la réinstallation, l'onglet « Après » remet tout.", "SubText", 2));
+            var b1 = Ui.Button("Ghost", Ui.IconLabel("", "Ouvrir « Avant »"), () => SetTab(0)); b1.HorizontalAlignment = HorizontalAlignment.Left; b1.Margin = new Thickness(0, 6, 0, 0);
+            p.Children.Add(b1);
+
+            p.Children.Add(Ui.Text("2a.  Sans clé USB : « Réinitialiser ce PC »", 13, FontWeights.SemiBold, "Text", new Thickness(0, 14, 0, 0)));
+            p.Children.Add(Small("Dans la page qui s'ouvre : « Réinitialiser le PC » → « Supprimer tout » → « Téléchargement dans le cloud » → « Modifier les paramètres » → « Nettoyer le lecteur : Oui ». "
+                + "Windows efface " + Disks.SystemLetter + " et se réinstalle tout neuf (environ 1 h, il télécharge environ 4 Go). Les autres disques ne sont pas touchés, sauf si tu choisis « Supprimer les fichiers de tous les lecteurs ».", "SubText", 2));
+            var b2 = Ui.Button("Primary", Ui.IconLabel("", "Ouvrir « Réinitialiser ce PC »"), Unblock.OpenReset); b2.HorizontalAlignment = HorizontalAlignment.Left; b2.Margin = new Thickness(0, 6, 0, 0); b2.IsEnabled = !still;
+            p.Children.Add(b2);
+
+            long winSize = disks.Where(x => x.Volumes.Any(v => v.Letter == Disks.SystemLetter)).Select(x => x.Size).FirstOrDefault();
+            p.Children.Add(Ui.Text("2b.  Avec une clé USB (le plus propre)", 13, FontWeights.SemiBold, "Text", new Thickness(0, 14, 0, 0)));
+            p.Children.Add(Small("Onglet « Clé USB » : une clé d'installation de Windows (8 Go ou plus). Redémarre en appuyant sur la touche du menu de démarrage (F11 sur une carte mère MSI, F8 sur Asus, F12 sur Gigabyte), choisis la clé, "
+                + "puis à « Où voulez-vous installer Windows ? », supprime seulement les partitions du disque de Windows (repère-le à sa taille : " + Disks.Gb(winSize) + ") et installe sur l'espace libre.", "SubText", 2));
+            var b3 = Ui.Button("Ghost", Ui.IconLabel("", "Ouvrir « Clé USB »"), () => SetTab(2)); b3.HorizontalAlignment = HorizontalAlignment.Left; b3.Margin = new Thickness(0, 6, 0, 0);
+            p.Children.Add(b3);
+            return line;
         }
 
         void DoFormat()
@@ -1344,6 +1442,7 @@ namespace MyDashboard.FormatageApp
             }
             else
             {
+                if (i == 7) winHelp = true;   // aide « Réinstaller Windows »
                 if (i == 4)
                 {
                     var d = disks.FirstOrDefault(x => x.Volumes.Any(v => Disks.WhyNotVolume(x, v, pagefiles) == null));

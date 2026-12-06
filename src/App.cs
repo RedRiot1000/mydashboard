@@ -170,6 +170,7 @@ namespace MyDashboard
             };
             app.Resources.MergedDictionaries.Add((ResourceDictionary)LoadXaml("Theme.xaml"));
 
+            if (argList.Contains(FormatageApp.Unblock.OpenFormatFlag)) FormatageApp.FormatagePage.StartTab = 3;
             var shell = new Shell(renderMode);
 
             if (renderMode)

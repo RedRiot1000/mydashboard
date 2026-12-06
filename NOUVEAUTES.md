@@ -3,6 +3,12 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.3.7 — 6 décembre 2026
+- **Formatage › Formater un disque** : les lecteurs bloqués ont maintenant une solution.
+  - **MyDashboard est dessus** : « Libérer ce lecteur » recopie MyDashboard sur C: (dans le dossier des programmes), fait pointer tes raccourcis dessus et le relance directement sur cet onglet. Tes réglages ne bougent pas.
+  - **Windows y garde sa mémoire virtuelle** : « Déplacer la mémoire virtuelle sur C: » (autorisation de Windows, puis un redémarrage), et le lecteur se formate ensuite normalement.
+  - **Le lecteur de Windows** : « Réinstaller Windows proprement » explique les deux façons de faire : « Réinitialiser ce PC » (sans clé USB, avec un bouton qui l'ouvre) ou la clé USB d'installation, après avoir tout sauvegardé dans « Avant ».
+
 ## 0.3.6 — 6 décembre 2026
 - **Qualité de connexion**, **PC à Jour › Réseau** et **Surveille Rust** : la bonne carte réseau est choisie, celle qui sort vraiment vers Internet. Avant, une carte virtuelle comme Radmin VPN, Hamachi ou ZeroTier pouvait être prise à la place du Wi-Fi, et les mesures vers « la box » partaient alors dans le VPN.
 

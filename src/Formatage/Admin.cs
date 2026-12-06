@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -159,6 +159,7 @@ namespace MyDashboard.FormatageApp
                     case "formater-volume": DiskTools.FormatVolume(t, step); break;
                     case "effacer-disque": DiskTools.WipeDisk(t, step); break;
                     case "cle-usb": UsbKey.Make(t, step); st.Result = UsbKey.AdminResult ?? ""; break;
+                    case "memoire-virtuelle": Unblock.MovePagefile(t, step); break;
                     default: throw new Exception("travail inconnu « " + t.Kind + " »");
                 }
             }

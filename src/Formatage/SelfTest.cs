@@ -34,6 +34,16 @@ namespace MyDashboard.FormatageApp
                 var me = Path.GetPathRoot(Updater.ExePath).TrimEnd('\\').ToUpperInvariant();
                 var meDisk = disks.FirstOrDefault(d => d.Volumes.Any(v => v.Letter == me));
                 if (meDisk != null) check(Disks.WhyNotVolume(meDisk, meDisk.Volumes.First(v => v.Letter == me), pf) != null, "Lecteur de MyDashboard (" + me + ") bloqué");
+
+                // ---- débloquer : mémoire virtuelle (calcul seulement, rien n'est écrit)
+                var pg1 = Unblock.WithoutLetter(new[] { @"D:\pagefile.sys 0 0" }, "D:", "C:");
+                check(pg1.Length == 1 && pg1[0] == @"C:\pagefile.sys 0 0", "Mémoire virtuelle seule sur D: → remise sur C: (« " + string.Join(" | ", pg1) + " »)");
+                var pg2 = Unblock.WithoutLetter(new[] { @"C:\pagefile.sys 0 0", @"d:\pagefile.sys 4096 8192" }, "D:", "C:");
+                check(pg2.Length == 1 && pg2[0].StartsWith("C:"), "C: et D: → seulement C: gardé");
+                var pg3 = Unblock.WithoutLetter(new[] { @"?:\pagefile.sys" }, "D:", "C:");
+                check(pg3.Length == 1 && pg3[0] == @"?:\pagefile.sys", "« Gérée par Windows » laissée telle quelle");
+                check(Unblock.HomeExe.StartsWith(Disks.SystemLetter, StringComparison.OrdinalIgnoreCase) && Unblock.HomeExe.EndsWith(@"Programs\MyDashboard\MyDashboard.exe"), "Copie de MyDashboard prévue dans " + Unblock.HomeExe);
+                sb.AppendLine("(info) mémoire virtuelle réglée : " + string.Join(" | ", Unblock.PagingFiles()) + " ; utilisée sur : " + string.Join(" ", pf));
                 check(Disks.UsbKeys(disks).All(d => d.Usb && !d.Boot && !d.System), "Clés USB proposées : " + Disks.UsbKeys(disks).Count + " (jamais un disque interne)");
 
                 // ---- applis
