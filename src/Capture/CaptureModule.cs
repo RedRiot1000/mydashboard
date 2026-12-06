@@ -260,8 +260,8 @@ namespace MyDashboard.CaptureApp
             var op = Ui.Button("Ghost", "Ouvrir", () => { Directory.CreateDirectory(s.VideoFolder); Library.Open(s.VideoFolder); }); op.IsEnabled = !still;
             folder.Children.Add(ch); folder.Children.Add(op);
             st2.Children.Add(Row("Dossier", folder, Small("Les clips vont dans le sous-dossier « Clips ». Ils sont nommés d'après le jeu au premier plan.")));
-            st2.Children.Add(Row("Raccourci clip", Chips("cap-hc", Capturer.ClipKeys, s.HotClip, v => { s.HotClip = v; s.Save(); Capturer.ApplyHotkeys(); BuildRec(); }), Problem("clip")));
-            st2.Children.Add(Row("Raccourci vidéo", Chips("cap-hr", Capturer.RecordKeys, s.HotRecord, v => { s.HotRecord = v; s.Save(); Capturer.ApplyHotkeys(); BuildRec(); }), Problem("record")));
+            st2.Children.Add(Row("Raccourci clip", new HotkeyBox(s.HotClip, Capturer.DefClip, Capturer.IdClip, v => { s.HotClip = v.Length == 0 ? "off" : v; s.Save(); Capturer.ApplyHotkeys(); BuildRec(); }, !still || demo)));
+            st2.Children.Add(Row("Raccourci vidéo", new HotkeyBox(s.HotRecord, Capturer.DefRecord, Capturer.IdRecord, v => { s.HotRecord = v.Length == 0 ? "off" : v; s.Save(); Capturer.ApplyHotkeys(); BuildRec(); }, !still || demo)));
             var enc = Session.Encoder(s);
             var encRow = new WrapPanel();
             encRow.Children.Add(Ui.Text(demo ? "NVIDIA NVENC (carte graphique)" : enc != null ? enc.Label : "pas encore testé (au premier enregistrement)", 12.5, FontWeights.Normal, "Text", new Thickness(0, 7, 10, 0)));
@@ -417,7 +417,7 @@ namespace MyDashboard.CaptureApp
             sp.Children.Add(row);
             sp.Children.Add(Small("L'écran est figé et une loupe suit la souris. Clic : la couleur sous la souris est copiée (code #RRGGBB, prêt à coller). Glisser : mesure la distance et la taille en pixels. Les flèches bougent d'un pixel pour viser juste, Échap ferme.", "SubText"));
             sp.Children.Add(new Border { Height = 8 });
-            sp.Children.Add(Row("Raccourci", Chips("cap-hp", Capturer.PickerKeys, s.HotPicker, v => { s.HotPicker = v; s.Save(); Capturer.ApplyHotkeys(); BuildPick(); }), Problem("picker"),
+            sp.Children.Add(Row("Raccourci", new HotkeyBox(s.HotPicker, Capturer.DefPicker, Capturer.IdPicker, v => { s.HotPicker = v.Length == 0 ? "off" : v; s.Save(); Capturer.ApplyHotkeys(); BuildPick(); }, !still || demo),
                 Small("Depuis n'importe où, sans ouvrir MyDashboard.")));
             pickView.Children.Add(Section("Pipette, loupe et règle", null, sp));
 

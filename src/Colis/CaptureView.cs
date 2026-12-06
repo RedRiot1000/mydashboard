@@ -65,14 +65,8 @@ namespace MyDashboard.ColisApp
             var sep = new Border { Height = 1, Margin = new Thickness(0, 16, 0, 2), Background = new SolidColorBrush(Color.FromArgb(0x14, 255, 255, 255)) };
             top.Children.Add(sep);
             top.Children.Add(Label("RACCOURCI, MÊME QUAND MYDASHBOARD EST EN FOND"));
-            var hk = new WrapPanel();
-            foreach (var k in new[] { "ctrlprint", "ctrlaltc", "off" })
-            {
-                var id = k;
-                var rb = Seg("chotkey", k == "off" ? "Aucun" : Capture.HotkeyName(k), cs.Hotkey == k, () => { cs.Hotkey = id; SaveSettings(); if (!demo) Capture.ApplyHotkey(); RefreshNote(); });
-                rb.Margin = new Thickness(0, 0, 8, 8);
-                hk.Children.Add(rb);
-            }
+            var hk = new HotkeyBox(cs.Hotkey, "Ctrl+Snapshot", Capture.HotId, v => { cs.Hotkey = v.Length == 0 ? "off" : v; SaveSettings(); if (!demo) Capture.ApplyHotkey(); RefreshNote(); }, true);
+            hk.Margin = new Thickness(0, 0, 0, 8);
             top.Children.Add(hk);
             top.Children.Add(Label("APRÈS UNE CAPTURE AU RACCOURCI"));
             var af = new WrapPanel();
@@ -181,8 +175,8 @@ namespace MyDashboard.ColisApp
 
         void RefreshNote()
         {
-            if (cs.Hotkey == "off") { hotkeyNote.Text = "Sans raccourci, capture depuis ici avec les boutons du haut."; hotkeyNote.Foreground = (Brush)Application.Current.FindResource("FaintText"); return; }
-            if (!demo && Capture.HotkeyProblem != null) { hotkeyNote.Text = Capture.HotkeyProblem; hotkeyNote.Foreground = new SolidColorBrush(Modules.C("#FCD34D")); return; }
+            if (Hotkeys.Normalize(cs.Hotkey).Length == 0) { hotkeyNote.Text = "Sans raccourci, capture depuis ici avec les boutons du haut."; hotkeyNote.Foreground = (Brush)Application.Current.FindResource("FaintText"); return; }
+            if (!demo && Capture.HotkeyProblem != null) { hotkeyNote.Text = ""; hotkeyNote.Foreground = new SolidColorBrush(Modules.C("#FCD34D")); return; }
             var what = cs.After == "copy" ? "l'image est copiée, prête à coller" : cs.After == "link" ? "elle est mise en ligne et son lien est copié" : "elle est simplement enregistrée";
             hotkeyNote.Text = "Appuie sur " + Capture.HotkeyName(cs.Hotkey) + " n'importe quand : tu choisis la zone, " + what + ". Tout est gardé dans Images › Captures.";
             hotkeyNote.Foreground = (Brush)Application.Current.FindResource("FaintText");

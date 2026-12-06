@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -17,7 +18,7 @@ namespace MyDashboard
         public override string Glyph { get { return ""; } }
         public override Color[] Colors { get { return new[] { Modules.C("#475569"), Modules.C("#64748B"), Modules.C("#94A3B8") }; } }
 
-        StackPanel pagesList;
+        StackPanel pagesList, keysList;
         TextBlock updateStatus;
         Button checkBtn;
 
@@ -50,10 +51,18 @@ namespace MyDashboard
             win.Children.Add(boot);
             win.Children.Add(Ui.Text("Aucune fenêtre ne s'ouvre au démarrage : il surveille en fond (disques, sites, serveurs, batteries, températures) et te prévient par une bulle près de l'horloge. La croix le range au lieu de le quitter.",
                 12.5, FontWeights.Normal, "FaintText", new Thickness(0, 8, 0, 10)));
-            win.Children.Add(Ui.Text("Raccourcis : Ctrl+1 à Ctrl+9 ouvrent les outils dans l'ordre de la barre latérale, Ctrl+0 ouvre les Réglages. "
-                + "Des fichiers lâchés sur la fenêtre partent dans l'outil affiché s'il sait les prendre, sinon dans Colis.",
+            win.Children.Add(Ui.Text("Des fichiers lâchés sur la fenêtre partent dans l'outil affiché s'il sait les prendre, sinon dans Colis.",
                 12.5, FontWeights.Normal, "FaintText", new Thickness(0)));
             root.Children.Add(Spaced(Ui.Card(win, new Thickness(22, 18, 22, 18))));
+
+            // --- Raccourcis clavier ---
+            var keys = new StackPanel();
+            keys.Children.Add(Section("", "Raccourcis clavier"));
+            keys.Children.Add(Ui.Text("Clique sur une touche, puis appuie sur la combinaison que tu veux (Échap annule, Retour arrière n'en met aucune). Ceux-là marchent même en jeu ou quand MyDashboard est rangé.",
+                12.5, FontWeights.Normal, "FaintText", new Thickness(0, 0, 0, 10)));
+            keysList = new StackPanel();
+            keys.Children.Add(keysList);
+            root.Children.Add(Spaced(Ui.Card(keys, new Thickness(22, 18, 22, 18))));
 
             // --- Mises à jour ---
             var up = new StackPanel();
@@ -163,7 +172,57 @@ namespace MyDashboard
                 line.Children.Add(txt);
                 pagesList.Children.Add(line);
             }
+            FillKeys();
             if (shell.UpdatedTo != null) updateStatus.Text = "Version " + shell.UpdatedTo + " installée : elle démarre au prochain lancement.";
+        }
+
+        void FillKeys()
+        {
+            var shell = Shell.Current;
+            keysList.Children.Clear();
+            Func<string, bool> shown = id => shell.VisibleModules.Any(m => m.Id == id);
+            bool live = !shell.Still;
+            if (shown("colis"))
+            {
+                var cs = ColisApp.CaptureSettings.Load();
+                KeyRow("Colis", "Capture d'écran (choisir une zone)", new HotkeyBox(cs.Hotkey, "Ctrl+Snapshot", ColisApp.Capture.HotId, v => { var c = ColisApp.CaptureSettings.Load(); c.Hotkey = v.Length == 0 ? "off" : v; c.Save(); ColisApp.Capture.ApplyHotkey(); }, live));
+            }
+            if (shown("capture"))
+            {
+                var s = CaptureApp.CapSettings.Get();
+                KeyRow("Capture", "Garder un clip des dernières secondes", new HotkeyBox(s.HotClip, CaptureApp.Capturer.DefClip, CaptureApp.Capturer.IdClip, v => { s.HotClip = v.Length == 0 ? "off" : v; s.Save(); CaptureApp.Capturer.ApplyHotkeys(); }, live));
+                KeyRow("Capture", "Lancer / arrêter une vidéo de l'écran", new HotkeyBox(s.HotRecord, CaptureApp.Capturer.DefRecord, CaptureApp.Capturer.IdRecord, v => { s.HotRecord = v.Length == 0 ? "off" : v; s.Save(); CaptureApp.Capturer.ApplyHotkeys(); }, live));
+                KeyRow("Capture", "Pipette, loupe et règle", new HotkeyBox(s.HotPicker, CaptureApp.Capturer.DefPicker, CaptureApp.Capturer.IdPicker, v => { s.HotPicker = v.Length == 0 ? "off" : v; s.Save(); CaptureApp.Capturer.ApplyHotkeys(); }, live));
+            }
+            if (shown("notes"))
+                KeyRow("Notes", "Note rapide", new HotkeyBox(NotesApp.NotesModule.HotkeyCombo, NotesApp.NotesModule.DefaultKey, NotesApp.NotesModule.HotId, v => NotesApp.NotesModule.SetHotkey(v), live));
+            if (shown("rustdiag"))
+                KeyRow("Surveille Rust", "Marquer un problème (pendant une partie)", new HotkeyBox(RustDiagApp.RustDiagPage.KeyCombo, RustDiagApp.RustDiagPage.DefaultKey, RustDiagApp.RustDiagPage.HotkeyId, v => RustDiagApp.RustDiagPage.SetKey(v), live));
+
+            // dans la fenêtre
+            var nav = new WrapPanel();
+            var cur = shell.Settings.NavKeys ?? "ctrl";
+            foreach (var o in new[] { new[] { "ctrl", "Ctrl + 1 à 9" }, new[] { "alt", "Alt + 1 à 9" }, new[] { "off", "Aucun" } })
+            {
+                var id = o[0];
+                var b = Ui.Button(cur == id ? "Primary" : "Ghost", o[1], () => { shell.Settings.NavKeys = id == "ctrl" ? null : id; shell.Settings.Save(); FillKeys(); });
+                b.Margin = new Thickness(0, 0, 8, 0); b.Padding = new Thickness(12, 5, 12, 6); b.FontSize = 12.5;
+                nav.Children.Add(b);
+            }
+            KeyRow("Dans la fenêtre", "Ouvrir les outils dans l'ordre de la barre (0 = Réglages)", nav);
+        }
+
+        void KeyRow(string module, string what, UIElement box)
+        {
+            var g = new Grid { Margin = new Thickness(0, 6, 0, 6) };
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(300) });
+            g.ColumnDefinitions.Add(new ColumnDefinition());
+            var t = new StackPanel { VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 4, 12, 0) };
+            t.Children.Add(Ui.Text(what, 13.5, FontWeights.SemiBold, "Text", new Thickness(0)));
+            t.Children.Add(Ui.Text(module, 11.5, FontWeights.Normal, "FaintText", new Thickness(0, 1, 0, 0)));
+            g.Children.Add(t);
+            Grid.SetColumn(box, 1); g.Children.Add(box);
+            keysList.Children.Add(g);
         }
 
         async void CheckNow()

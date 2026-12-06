@@ -144,7 +144,7 @@ namespace MyDashboard.RustDiagApp
 
         public override string Id { get { return "rustdiag"; } }
         public override string Title { get { return "Surveille Rust"; } }
-        public override string Blurb { get { return "Enregistre le PC et la connexion pendant tes parties de Rust ; Ctrl+F9 marque un lag."; } }
+        public override string Blurb { get { return "Enregistre le PC et la connexion pendant tes parties de Rust ; un raccourci (Ctrl+F9 au départ) marque un lag."; } }
         public override string Glyph { get { return ""; } }
         public override Color[] Colors { get { return new[] { Modules.C("#C2410C"), Modules.C("#EA580C"), Modules.C("#FB923C") }; } }
         public override bool HiddenByDefault { get { return true; } }
@@ -254,10 +254,24 @@ namespace MyDashboard.RustDiagApp
     /// <summary>La page : mesures en direct, courbes, et un bilan par problème marqué.</summary>
     public class RustDiagPage : Grid
     {
-        [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr hwnd, int id, uint mods, uint key);
-        [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr hwnd, int id);
-        const int WmHotkey = 0x312, HotkeyId = 0x5253;
-        const uint ModControl = 2, ModNoRepeat = 0x4000, KeyF9 = 0x78;
+        public const int HotkeyId = 0x5253;
+        public const string DefaultKey = "Ctrl+F9";
+        public static string KeyCombo { get { return Hotkeys.Stored("rust", DefaultKey); } }
+        /// <summary>« Ctrl + F9 », ou « » sans raccourci.</summary>
+        static string KeyText { get { var c = KeyCombo; return c.Length == 0 ? "" : Hotkeys.Display(c); } }
+        static string WithKey(string t) { return KeyText.Length == 0 ? t : t + "   " + KeyText; }
+        public static RustDiagPage Live;
+
+        /// <summary>Nouveau raccourci choisi (ici ou dans les Réglages).</summary>
+        public static void SetKey(string combo)
+        {
+            Hotkeys.Store("rust", combo);
+            var p = Live;
+            if (p == null) return;
+            if (p.recording) { p.UnregisterKey(); p.RegisterKey(); }
+            p.markText.Text = WithKey(p.open != null ? "C'est revenu" : "Marquer un problème");
+            p.RenderDrops();
+        }
         const string Game = "RustClient";
 
         readonly bool still;
@@ -288,6 +302,7 @@ namespace MyDashboard.RustDiagApp
         public RustDiagPage(bool still)
         {
             this.still = still;
+            if (!still) Live = this;
             TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
             try { Resources.Add(typeof(ScrollBar), new Style(typeof(ScrollBar), (Style)Application.Current.FindResource("ThinScroll"))); } catch { }
             if (!still) CopyOldRecordings();
@@ -319,7 +334,11 @@ namespace MyDashboard.RustDiagApp
                 Directory.CreateDirectory(Recorder.Folder);
                 try { Process.Start("explorer.exe", "\"" + Recorder.Folder + "\""); } catch { }
             }));
-            markText = new TextBlock { Text = "Marquer un problème   Ctrl+F9" };
+            markText = new TextBlock { Text = WithKey("Marquer un problème") };
+            var keyBox = new HotkeyBox(KeyCombo, DefaultKey, HotkeyId, v => { if (!still) SetKey(v); }, true, true);
+            keyBox.VerticalAlignment = VerticalAlignment.Center; keyBox.Margin = new Thickness(12, 0, 0, 0);
+            keyBox.ToolTip = "Touche pour marquer un problème sans quitter le jeu";
+            right.Children.Add(keyBox);
             markBtn = MyDashboard.Ui.Button("Primary", markText, ToggleDrop);
             markBtn.Margin = new Thickness(10, 0, 0, 0);
             markBtn.IsEnabled = false;
@@ -427,35 +446,21 @@ namespace MyDashboard.RustDiagApp
             if (net != null) net.Stop();
             UnregisterKey();
             markBtn.IsEnabled = false;
-            markText.Text = "Marquer un problème   Ctrl+F9";
+            markText.Text = WithKey("Marquer un problème");
             UpdateHeader();
         }
 
-        // Ctrl+F9 n'est pris que pendant une partie, sur la fenêtre de MyDashboard
+        // le raccourci n'est pris que pendant une partie
         void RegisterKey()
         {
-            try
-            {
-                var h = new WindowInteropHelper(Shell.Current).Handle;
-                if (h == IntPtr.Zero) return;
-                hotkeyTried = true;
-                hotkey = RegisterHotKey(h, HotkeyId, ModControl | ModNoRepeat, KeyF9);
-                if (hotkey && hookSource == null) { hookSource = HwndSource.FromHwnd(h); hookSource.AddHook(Hook); }
-            }
-            catch { hotkey = false; }
+            hotkeyTried = true;
+            hotkey = KeyCombo.Length > 0 && Hotkeys.Set(HotkeyId, "Surveille Rust : marquer un problème", KeyCombo, () => { if (recording) ToggleDrop(); }) == null;
         }
 
         void UnregisterKey()
         {
-            if (!hotkey) return;
-            try { UnregisterHotKey(new WindowInteropHelper(Shell.Current).Handle, HotkeyId); } catch { }
+            Hotkeys.Remove(HotkeyId);
             hotkey = false;
-        }
-
-        IntPtr Hook(IntPtr hwnd, int msg, IntPtr w, IntPtr l, ref bool handled)
-        {
-            if (msg == WmHotkey && w.ToInt32() == HotkeyId && recording) { ToggleDrop(); handled = true; }
-            return IntPtr.Zero;
         }
 
         void UpdateHeader()
@@ -465,7 +470,7 @@ namespace MyDashboard.RustDiagApp
                 title.Text = open != null ? "Problème en cours" : "Enregistrement en cours";
                 var t = DateTime.Now - (open != null ? open.Start : started);
                 status.Text = open != null
-                    ? string.Format("Depuis {0:0}:{1:00}. Rappuie sur Ctrl+F9 quand tout est revenu.", Math.Floor(t.TotalMinutes), t.Seconds)
+                    ? string.Format("Depuis {0:0}:{1:00}. " + (KeyText.Length > 0 ? "Rappuie sur " + KeyText : "Reclique sur le bouton") + " quand tout est revenu.", Math.Floor(t.TotalMinutes), t.Seconds)
                     : string.Format("Depuis {0:0} min. Tu peux rester en jeu, tout est noté toutes les 3 secondes.", Math.Floor(t.TotalMinutes));
             }
             else if (recorder != null)
@@ -503,14 +508,14 @@ namespace MyDashboard.RustDiagApp
                 open = new Drop { Start = DateTime.Now };
                 drops.Add(open);
                 pendingMark = "debut";
-                markText.Text = "C'est revenu   Ctrl+F9";
+                markText.Text = WithKey("C'est revenu");
                 Beep(880);
             }
             else
             {
                 pendingMark = "fin";
                 CloseDrop();
-                markText.Text = "Marquer un problème   Ctrl+F9";
+                markText.Text = WithKey("Marquer un problème");
                 Beep(520);
             }
             UpdateHeader();
@@ -534,9 +539,11 @@ namespace MyDashboard.RustDiagApp
             {
                 var p = new StackPanel();
                 p.Children.Add(RUi.Text("Chute de FPS, lag ou rollback ?", 15, "Text", FontWeights.SemiBold));
-                var help = RUi.Text(!hotkeyTried || hotkey
-                    ? "Appuie sur Ctrl+F9 sans quitter le jeu : un bip confirme. Rappuie quand tout est revenu. MyDashboard compare alors ce moment aux deux minutes d'avant, côté PC et côté connexion. Pour un rollback, appuie juste après : il regarde aussi les 20 secondes d'avant."
-                    : "Le raccourci Ctrl+F9 est déjà pris par un autre logiciel (l'ancienne Surveille Rust est peut-être ouverte). Utilise le bouton en haut.", 13, "SubText");
+                var help = RUi.Text(KeyText.Length == 0
+                    ? "Clique sur « Marquer un problème » en haut quand ça arrive, puis quand tout est revenu (aucune touche choisie). MyDashboard compare alors ce moment aux deux minutes d'avant, côté PC et côté connexion."
+                    : !hotkeyTried || hotkey
+                    ? "Appuie sur " + KeyText + " sans quitter le jeu : un bip confirme. Rappuie quand tout est revenu. MyDashboard compare alors ce moment aux deux minutes d'avant, côté PC et côté connexion. Pour un rollback, appuie juste après : il regarde aussi les 20 secondes d'avant."
+                    : "Le raccourci " + KeyText + " est déjà pris (" + (Hotkeys.Problem(HotkeyId) ?? "par un autre logiciel") + "). Choisis-en un autre en haut, ou utilise le bouton.", 13, "SubText");
                 help.Margin = new Thickness(0, 4, 0, 0);
                 p.Children.Add(help);
                 dropList.Children.Add(RUi.Card(p, new Thickness(0, 0, 0, 10)));

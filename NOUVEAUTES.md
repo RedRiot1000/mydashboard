@@ -3,6 +3,14 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.4.0 — 6 décembre 2026
+- Tous les raccourcis clavier se choisissent librement : clique sur la touche affichée, puis appuie sur la combinaison que tu veux (Échap annule, Retour arrière n'en met aucune, « Par défaut » remet celle d'origine).
+  - Capture d'écran de Colis, clip, vidéo et pipette de Capture, note rapide de Notes, « marquer un problème » de Surveille Rust.
+  - Nouvelle section **Raccourcis clavier** dans les Réglages qui les regroupe tous.
+  - Ctrl + 1 à 9 pour ouvrir les outils peut passer en Alt + 1 à 9, ou être coupé.
+  - Si une combinaison est déjà prise par un autre logiciel ou par un autre raccourci de MyDashboard, c'est dit juste en dessous.
+  - Une touche seule (une lettre, un chiffre) est refusée pour ne pas gêner quand tu écris ; F1 à F24, Impr. écran et Pause restent permises seules.
+
 ## 0.3.9 — 6 décembre 2026
 - Suggestions : le bouton « Je suis l'admin » est maintenant en haut, à côté d'« Actualiser », et ses réglages s'ouvrent juste en dessous.
 

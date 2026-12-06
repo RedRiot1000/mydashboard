@@ -24,7 +24,8 @@ namespace MyDashboard
         public bool StartWithWindows { get; set; }    // lancé avec Windows, directement rangé près de l'horloge
         public List<string> Order { get; set; }       // ordre choisi des outils (accueil et barre latérale)
         public List<string> Favorites { get; set; }   // outils en favori : en haut de la barre et de l'accueil
-        public List<string> OffBar { get; set; }      // outils actifs mais pas dans la barre latérale (seulement à l'accueil)
+        public List<string> OffBar { get; set; }
+        public string NavKeys { get; set; }           // touche des raccourcis 1…9 / 0 dans la fenêtre : null ou "ctrl", "alt", "off"      // outils actifs mais pas dans la barre latérale (seulement à l'accueil)
 
         public Settings()
         {

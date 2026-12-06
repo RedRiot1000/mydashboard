@@ -43,32 +43,25 @@ namespace MyDashboard.NotesApp
 
         // =============================================================== note rapide (Ctrl+Alt+N)
 
-        [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h, int id, uint mods, uint vk);
-        [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h, int id);
-        const int HotId = 0xC0DE;
-        static IntPtr hwnd;
-        static bool registered;
+        public const int HotId = 0xC0DE;
+        public const string DefaultKey = "Ctrl+Alt+N";
         public static string HotkeyProblem;
-        public const string HotkeyName = "Ctrl + Alt + N";
+        public static string HotkeyCombo { get { return Hotkeys.Stored("notes", DefaultKey); } }
+        /// <summary>Nom du raccourci, « » s'il n'y en a pas.</summary>
+        public static string HotkeyName { get { var c = HotkeyCombo; return c.Length == 0 ? "" : Hotkeys.Display(c); } }
 
         public static void AtStartup(Shell shell)
         {
             if (shell.Still || !shell.VisibleModules.Any(m => m.Id == "notes")) return;
-            try
-            {
-                hwnd = new WindowInteropHelper(shell).EnsureHandle();
-                HwndSource.FromHwnd(hwnd).AddHook(Hook);
-                registered = RegisterHotKey(hwnd, HotId, 0x4000 | 0x2 | 0x1, 0x4E);     // MOD_NOREPEAT | Ctrl | Alt, N
-                if (!registered) HotkeyProblem = HotkeyName + " est déjà pris par un autre logiciel : la note rapide reste dans le menu de l'icône près de l'horloge.";
-            }
-            catch { }
+            ApplyHotkey();
         }
 
-        static IntPtr Hook(IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled)
+        public static void ApplyHotkey()
         {
-            if (msg == 0x0312 && w.ToInt32() == HotId) { handled = true; QuickNote.ShowIt(); }
-            return IntPtr.Zero;
+            HotkeyProblem = Hotkeys.Set(HotId, "Notes : note rapide", HotkeyCombo, QuickNote.ShowIt);
         }
+
+        public static void SetHotkey(string combo) { Hotkeys.Store("notes", combo); ApplyHotkey(); }
     }
 
     /// <summary>La page du carnet : la liste à gauche, la page ouverte à droite.</summary>
@@ -110,7 +103,11 @@ namespace MyDashboard.NotesApp
             head.Children.Add(Ui.GlyphTile("", 42, 20, 13, NotesModule.Palette));
             var ht = new StackPanel { Margin = new Thickness(13, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             ht.Children.Add(Ui.Text("Notes", 22, FontWeights.Bold, "Text", new Thickness(0)));
-            ht.Children.Add(Ui.Text("Note rapide : " + NotesModule.HotkeyName, 12, FontWeights.Normal, "FaintText", new Thickness(0, -2, 0, 0)));
+            var hkRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 0) };
+            var hkLbl = Ui.Text("Note rapide", 12, FontWeights.Normal, "FaintText", new Thickness(0, 0, 8, 0)); hkLbl.VerticalAlignment = VerticalAlignment.Top; hkLbl.Margin = new Thickness(0, 5, 8, 0);
+            hkRow.Children.Add(hkLbl);
+            hkRow.Children.Add(new HotkeyBox(NotesModule.HotkeyCombo, NotesModule.DefaultKey, NotesModule.HotId, v => { if (!demo) NotesModule.SetHotkey(v); }, true, true));
+            ht.Children.Add(hkRow);
             head.Children.Add(ht);
             left.Children.Add(head);
 
@@ -434,8 +431,7 @@ namespace MyDashboard.NotesApp
             row.Children.Add(a);
             row.Children.Add(Ui.Button("Ghost", Ui.IconLabel("", "Nouveau tableau blanc"), () => New("board")));
             st.Children.Add(row);
-            st.Children.Add(Ui.Text("Astuce : " + NotesModule.HotkeyName + " ouvre une note rapide de n'importe où.", 12, FontWeights.Normal, "FaintText", new Thickness(0, 18, 0, 0), TextAlignment.Center));
-            if (NotesModule.HotkeyProblem != null) st.Children.Add(Ui.Text(NotesModule.HotkeyProblem, 12, FontWeights.Normal, "FaintText", new Thickness(0, 6, 0, 0), TextAlignment.Center));
+            if (NotesModule.HotkeyName.Length > 0) st.Children.Add(Ui.Text("Astuce : " + NotesModule.HotkeyName + " ouvre une note rapide de n'importe où.", 12, FontWeights.Normal, "FaintText", new Thickness(0, 18, 0, 0), TextAlignment.Center));
             right.Children.Add(st);
             RenderList();
         }

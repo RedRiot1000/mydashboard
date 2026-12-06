@@ -244,16 +244,13 @@ namespace MyDashboard.ColisApp
 
         // =============================================================== raccourci global
 
-        [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h, int id, uint mods, uint vk);
-        [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h, int id);
-        const int HotId = 0xC011;
-        static IntPtr hwnd;
-        static bool hooked, registered;
+        public const int HotId = 0xC011;
         public static string HotkeyProblem;      // null si tout va bien
 
         public static string HotkeyName(string id)
         {
-            return id == "ctrlaltc" ? "Ctrl + Alt + C" : id == "off" ? "désactivé" : "Ctrl + Impr. écran";
+            var c = Hotkeys.Normalize(id);
+            return c.Length == 0 ? "désactivé" : Hotkeys.Display(c);
         }
 
         public static void AtStartup(Shell shell)
@@ -263,36 +260,16 @@ namespace MyDashboard.ColisApp
             ApplyHotkey();
         }
 
-        /// <summary>(Ré)enregistre le raccourci selon les réglages. Renvoie faux s'il est pris par un autre logiciel.</summary>
+        /// <summary>(Ré)enregistre le raccourci selon les réglages. Renvoie faux s'il est pris.</summary>
         public static bool ApplyHotkey()
         {
             var shell = Shell.Current;
             if (shell == null || shell.Still) return true;
-            if (hwnd == IntPtr.Zero) hwnd = new WindowInteropHelper(shell).EnsureHandle();
-            if (!hooked) { HwndSource.FromHwnd(hwnd).AddHook(Hook); hooked = true; }
-            RemoveHotkey();
-            HotkeyProblem = null;
-            var id = CaptureSettings.Load().Hotkey;
-            if (id == "off") return true;
-            uint mods = 0x4000 | 0x2;            // MOD_NOREPEAT | MOD_CONTROL
-            uint vk = 0x2C;                      // Impr. écran
-            if (id == "ctrlaltc") { mods |= 0x1; vk = 0x43; }
-            registered = RegisterHotKey(hwnd, HotId, mods, vk);
-            if (!registered) HotkeyProblem = HotkeyName(id) + " est déjà utilisé par un autre logiciel : choisis l'autre raccourci.";
-            return registered;
+            HotkeyProblem = Hotkeys.Set(HotId, "Colis : capture d'écran", CaptureSettings.Load().Hotkey, () => Start(false, true));
+            return HotkeyProblem == null;
         }
 
-        public static void RemoveHotkey()
-        {
-            if (registered && hwnd != IntPtr.Zero) UnregisterHotKey(hwnd, HotId);
-            registered = false;
-        }
-
-        static IntPtr Hook(IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled)
-        {
-            if (msg == 0x0312 && w.ToInt32() == HotId) { handled = true; Start(false, true); }
-            return IntPtr.Zero;
-        }
+        public static void RemoveHotkey() { Hotkeys.Remove(HotId); }
 
         // =============================================================== test sans fenêtre
 

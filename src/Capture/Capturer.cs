@@ -175,22 +175,14 @@ namespace MyDashboard.CaptureApp
 
         // ================================================================== raccourcis
 
-        [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h, int id, uint mods, uint vk);
-        [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h, int id);
-        const int IdClip = 0xCA01, IdRecord = 0xCA02, IdPicker = 0xCA03;
-        static IntPtr hwnd;
-        static bool hooked;
-        static readonly HashSet<int> registered = new HashSet<int>();
+        public const int IdClip = 0xCA01, IdRecord = 0xCA02, IdPicker = 0xCA03;
         public static readonly Dictionary<string, string> HotkeyProblems = new Dictionary<string, string>();
-
-        public static readonly string[][] ClipKeys = { new[] { "altf10", "Alt + F10" }, new[] { "ctrlaltf10", "Ctrl + Alt + F10" }, new[] { "off", "Aucun" } };
-        public static readonly string[][] RecordKeys = { new[] { "altf9", "Alt + F9" }, new[] { "ctrlaltf9", "Ctrl + Alt + F9" }, new[] { "off", "Aucun" } };
-        public static readonly string[][] PickerKeys = { new[] { "ctrlaltp", "Ctrl + Alt + P" }, new[] { "off", "Aucun" } };
+        public const string DefClip = "Alt+F10", DefRecord = "Alt+F9", DefPicker = "Ctrl+Alt+P";
 
         public static string HotName(string id, bool any)
         {
-            foreach (var l in new[] { ClipKeys, RecordKeys, PickerKeys }) foreach (var k in l) if (k[0] == id) return k[1];
-            return any ? "le raccourci" : "Aucun";
+            var c = Hotkeys.Normalize(id);
+            return c.Length == 0 ? (any ? "le raccourci" : "Aucun") : Hotkeys.Display(c);
         }
 
         public static void AtStartup(Shell shell)
@@ -208,42 +200,14 @@ namespace MyDashboard.CaptureApp
         {
             var shell = Shell.Current;
             if (shell == null || shell.Still) return;
-            if (hwnd == IntPtr.Zero) hwnd = new WindowInteropHelper(shell).EnsureHandle();
-            if (!hooked) { HwndSource.FromHwnd(hwnd).AddHook(Hook); hooked = true; }
-            foreach (var id in registered) UnregisterHotKey(hwnd, id);
-            registered.Clear(); HotkeyProblems.Clear();
+            HotkeyProblems.Clear();
             var s = CapSettings.Get();
-            Register(IdClip, s.HotClip, "clip");
-            Register(IdRecord, s.HotRecord, "record");
-            Register(IdPicker, s.HotPicker, "picker");
+            Note("clip", Hotkeys.Set(IdClip, "Capture : garder un clip", s.HotClip, SaveClip));
+            Note("record", Hotkeys.Set(IdRecord, "Capture : lancer ou arrêter la vidéo", s.HotRecord, () => { var t = ToggleRecord(); }));
+            Note("picker", Hotkeys.Set(IdPicker, "Capture : pipette et règle", s.HotPicker, () => Picker.Open(false)));
         }
 
-        static void Register(int id, string key, string what)
-        {
-            if (key == "off" || string.IsNullOrEmpty(key)) return;
-            uint mods = 0x4000, vk;
-            switch (key)
-            {
-                case "altf10": mods |= 1; vk = 0x79; break;
-                case "ctrlaltf10": mods |= 3; vk = 0x79; break;
-                case "altf9": mods |= 1; vk = 0x78; break;
-                case "ctrlaltf9": mods |= 3; vk = 0x78; break;
-                case "ctrlaltp": mods |= 3; vk = 0x50; break;
-                default: return;
-            }
-            if (RegisterHotKey(hwnd, id, mods, vk)) registered.Add(id);
-            else HotkeyProblems[what] = HotName(key, true) + " est déjà pris par un autre logiciel (souvent l'appli NVIDIA ou la Xbox Game Bar) : choisis l'autre.";
-        }
-
-        static IntPtr Hook(IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled)
-        {
-            if (msg != 0x0312) return IntPtr.Zero;
-            int id = w.ToInt32();
-            if (id == IdClip) { handled = true; SaveClip(); }
-            else if (id == IdRecord) { handled = true; ToggleRecord(); }
-            else if (id == IdPicker) { handled = true; Picker.Open(false); }
-            return IntPtr.Zero;
-        }
+        static void Note(string what, string problem) { if (problem != null) HotkeyProblems[what] = problem; }
     }
 
     /// <summary>Les vidéos enregistrées (dossier Vidéos › MyDashboard et son sous-dossier Clips).</summary>

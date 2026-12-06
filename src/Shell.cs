@@ -649,10 +649,12 @@ namespace MyDashboard
             return colis != null && IsShown(colis) && colis.Ready ? colis : null;
         }
 
-        /// <summary>Ctrl+1…9 : outils de la barre latérale dans l'ordre ; Ctrl+0 : Réglages.</summary>
+        /// <summary>Ctrl+1…9 (ou Alt, au choix dans les Réglages) : outils de la barre latérale dans l'ordre ; Ctrl+0 : Réglages.</summary>
         void OnShortcut(object sender, System.Windows.Input.KeyEventArgs e)
         {
-            if ((System.Windows.Input.Keyboard.Modifiers & ~System.Windows.Input.ModifierKeys.Shift) != System.Windows.Input.ModifierKeys.Control) return;
+            if (HotkeyBox.AnyListening || Settings.NavKeys == "off") return;
+            var want = Settings.NavKeys == "alt" ? System.Windows.Input.ModifierKeys.Alt : System.Windows.Input.ModifierKeys.Control;
+            if ((System.Windows.Input.Keyboard.Modifiers & ~System.Windows.Input.ModifierKeys.Shift) != want) return;
             var k = e.Key == System.Windows.Input.Key.System ? e.SystemKey : e.Key;
             int n = -1;
             if (k >= System.Windows.Input.Key.D0 && k <= System.Windows.Input.Key.D9) n = k - System.Windows.Input.Key.D0;
@@ -702,7 +704,7 @@ namespace MyDashboard
             open.Font = new System.Drawing.Font(open.Font, System.Drawing.FontStyle.Bold);
             int unread = Alerts.Unread;
             menu.Items.Add(unread > 0 ? "Alertes (" + unread + ")" : "Alertes", null, (s, e) => { BringToFront(); Dispatcher.BeginInvoke(new Action(ToggleAlerts), DispatcherPriority.ApplicationIdle); });
-            if (VisibleModules.Any(x => x.Id == "notes")) menu.Items.Add("Note rapide (" + NotesApp.NotesModule.HotkeyName + ")", null, (s, e) => Dispatcher.BeginInvoke(new Action(NotesApp.QuickNote.ShowIt)));
+            if (VisibleModules.Any(x => x.Id == "notes")) menu.Items.Add("Note rapide" + (NotesApp.NotesModule.HotkeyName.Length > 0 ? " (" + NotesApp.NotesModule.HotkeyName + ")" : ""), null, (s, e) => Dispatcher.BeginInvoke(new Action(NotesApp.QuickNote.ShowIt)));
             menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
             foreach (var m in VisibleModules.Where(x => x.Id != "home" && x.Ready).ToList())
             {
