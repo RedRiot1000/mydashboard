@@ -76,6 +76,8 @@ namespace MyDashboard
             if (dbt >= 0 && dbt + 1 < args.Length) { TraficApp.QualityTest.RunSpeed(args[dbt + 1]); return; }
             int qut = Array.IndexOf(args, "--qualite-test");
             if (qut >= 0 && qut + 1 < args.Length) { TraficApp.QualityTest.Run(args[qut + 1]); return; }
+            int gnt = Array.IndexOf(args, "--gamenet-test");
+            if (gnt >= 0 && gnt + 1 < args.Length) { TraficApp.GameNetTest.Run(args[gnt + 1]); return; }
             int sat = Array.IndexOf(args, "--sante-test");
             if (sat >= 0 && sat + 1 < args.Length) { SanteApp.SelfTest.Run(args[sat + 1]); return; }
             int vet = Array.IndexOf(args, "--veille-test");

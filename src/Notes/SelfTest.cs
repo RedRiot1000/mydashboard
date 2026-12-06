@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -76,8 +76,51 @@ namespace MyDashboard.NotesApp
                 var img = Export.Render(el, r, 1, System.Windows.Media.Brushes.Black);
                 check(img.PixelWidth > 0, "Tableau exporté en image");
 
-                Store.Delete(p);
-                check(!Store.Pages.Contains(p) && !File.Exists(Store.ContentFile(p)), "Page supprimée (corbeille)");
+                // ---- images collées : gardées dans la note
+                var pi = Store.Create("note", "");
+                var edi = new NoteEditor(pi, false);
+                edi.Box.Document.Blocks.Clear();
+                edi.Box.Document.Blocks.Add(new Paragraph(new Run("Avec une image")));
+                edi.Box.CaretPosition = edi.Box.Document.ContentEnd;
+                var bmp = BitmapSource.Create(64, 32, 96, 96, System.Windows.Media.PixelFormats.Bgra32, null, Enumerable.Repeat((byte)200, 64 * 32 * 4).ToArray(), 64 * 4);
+                edi.InsertImage(bmp);
+                edi.Box.CaretPosition.InsertTextInRun(NoteEditor.Checked + " fait");
+                edi.Save(); Store.Save();
+                var back = new NoteEditor(pi, false).Box.Document;
+                var imgBlock = back.Blocks.OfType<BlockUIContainer>().FirstOrDefault();
+                var bi = imgBlock != null ? imgBlock.Child as System.Windows.Controls.Image : null;
+                check(bi != null && bi.Source is BitmapSource && ((BitmapSource)bi.Source).PixelWidth == 64, "Image collée enregistrée et relue (" + new FileInfo(Store.ContentFile(pi)).Length / 1024 + " Ko)");
+
+                // ---- page du téléphone
+                string type; byte[] body;
+                check(NotesWeb.Route("/notes", "", out type, out body) && body != null && System.Text.Encoding.UTF8.GetString(body).Contains("1/1 faites") && System.Text.Encoding.UTF8.GetString(body).Contains("Notes rapides"), "Téléphone : liste des notes");
+                check(NotesWeb.Route("/notes/" + pi.Id, "", out type, out body) && System.Text.Encoding.UTF8.GetString(body).Contains("<img src=\"" + pi.Id + "/img/0\"") && System.Text.Encoding.UTF8.GetString(body).Contains("class=\"done\""), "Téléphone : une note, avec son image et sa case cochée");
+                check(NotesWeb.Route("/notes/" + pi.Id + "/img/0", "", out type, out body) && type == "image/png" && body.Length > 50, "Téléphone : l'image servie en PNG");
+                check(NotesWeb.Route("/notes/" + b.Id + "/tableau.png", "", out type, out body) && type == "image/png" && body.Length > 200, "Téléphone : tableau blanc en image");
+                check(NotesWeb.Route("/notes/inconnue", "", out type, out body) && body == null && !NotesWeb.Route("/autre", "", out type, out body), "Téléphone : page inconnue → introuvable ; autre adresse laissée à Colis");
+                check(pi.Checks()[0] == 1 && pi.Checks()[1] == 1, "Cases comptées (1/1)");
+                check(Store.Snippet(pi, "image") != null && Store.Snippet(pi, "image").Contains("Avec une image"), "Extrait autour du mot cherché");
+
+                // ---- rappels
+                var now = new DateTime(2026, 12, 6, 15, 0, 0);   // dimanche
+                Func<string, DateTime?> parse = x => Reminders.Parse(x, now);
+                check(parse("18h") == new DateTime(2026, 12, 6, 18, 0, 0) && parse("9h") == new DateTime(2026, 12, 7, 9, 0, 0), "« 18h » = ce soir ; « 9h » déjà passée = demain");
+                check(parse("demain 18:30") == new DateTime(2026, 12, 7, 18, 30, 0) && parse("demain à 7h") == new DateTime(2026, 12, 7, 7, 0, 0), "« demain 18:30 », « demain à 7h »");
+                check(parse("lundi 14h") == new DateTime(2026, 12, 7, 14, 0, 0) && parse("dimanche 10h") == new DateTime(2026, 12, 13, 10, 0, 0), "Jour de la semaine (« dimanche » un dimanche = le suivant)");
+                check(parse("25/12 10h") == new DateTime(2026, 12, 25, 10, 0, 0) && parse("3/1") == new DateTime(2027, 1, 3, 9, 0, 0), "Date « 25/12 10h » ; « 3/1 » passée → l'an prochain à 9h");
+                check(parse("dans 2 h") == now.AddHours(2) && parse("dans 30 min") == now.AddMinutes(30), "« dans 2 h », « dans 30 min »");
+                check(parse("n'importe quoi") == null && parse("25h") == null && parse("") == null, "Phrases pas comprises refusées");
+                Reminders.Set(pi, now.AddMinutes(-1));
+                Reminders.Set(q, now.AddHours(3));
+                var fired = Reminders.Check(now);
+                check(fired.Count == 1 && fired[0] == pi && string.IsNullOrEmpty(pi.Remind) && q.RemindTime() == now.AddHours(3), "Rappel échu déclenché une seule fois, l'autre attend");
+                check(Reminders.Check(now).Count == 0, "Pas de second déclenchement");
+                check(Reminders.Presets(now).Count == 5 && Reminders.Presets(now)[1].Value == new DateTime(2026, 12, 6, 20, 0, 0), "Choix tout faits (ce soir 20:00…)");
+                Store.Reset();
+                check(Store.Pages.First(x => x.Id == q.Id).RemindTime() == now.AddHours(3), "Rappel enregistré dans l'index");
+
+                Store.Delete(Store.Pages.First(x => x.Id == p.Id));
+                check(!Store.Pages.Any(x => x.Id == p.Id) && !File.Exists(Store.ContentFile(p)), "Page supprimée (corbeille)");
                 check(Export.SafeName("a/b:c?") == "a-b-c-", "Nom de fichier propre");
             }
             catch (Exception e) { check(false, "Exception : " + e); }

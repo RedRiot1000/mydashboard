@@ -84,6 +84,25 @@ namespace MyDashboard.VeilleApp
                 var c1 = Watcher.Apply(wb, Watcher.Parse(Page("159.99", "159,99", "", 1)), false);
                 var c2 = Watcher.Apply(wb, p2, false);
                 check(c1 != null && !c1.Alert && c2 != null && c2.Alert, "Seuil 150 € : 159,99 noté sans alerte, 149,99 alerte");
+                check(wb.Prices.Count == 3 && wb.Prices[0].V == 169.99 && wb.Prices[2].V == 149.99, "Courbe : 3 relevés (départ, 159,99, 149,99)");
+                check(Watcher.PriceAlert(150, 149.99, 145) && !Watcher.PriceAlert(150, 145, 148) && !Watcher.PriceAlert(150, 148, 160) && Watcher.PriceAlert(150, 160, 140), "Seuil : rebaisse dessous → alerte ; remonte en restant dessous → rien ; repasse dessous → alerte");
+                check(Watcher.PriceAlert(0, 100, 120) && Watcher.PriceAlert(150, 151, 150), "Sans seuil : chaque changement ; pile au seuil compte");
+                var wr = new Watch { Mode = "prix" };
+                var d0 = new DateTime(2026, 12, 1, 10, 0, 0);
+                Watcher.RecordPrice(wr, 99, d0); Watcher.RecordPrice(wr, 99, d0.AddHours(5)); Watcher.RecordPrice(wr, 99, d0.AddHours(25)); Watcher.RecordPrice(wr, 89, d0.AddHours(26));
+                check(wr.Prices.Count == 3, "Courbe : même prix pas répété, sauf un point par jour");
+                for (int i = 0; i < 600; i++) Watcher.RecordPrice(wr, 100 + i % 2, d0.AddDays(2).AddMinutes(i));
+                check(wr.Prices.Count == Watcher.MaxPrices && wr.Prices[wr.Prices.Count - 1].V == 101, "Courbe limitée à " + Watcher.MaxPrices + " points (les plus anciens partent)");
+                var old = new Watch { Mode = "prix", Number = 219.99, Value = "219,99 €", Added = d0 };
+                old.Prices = null;
+                old.History.Add(new WatchChange { When = d0.AddDays(5), Before = "249,99 €", After = "219,99 €" });
+                old.History.Add(new WatchChange { When = d0.AddDays(2), Before = "1 259,99 €", After = "249,99 €" });
+                var ser = Watcher.PriceSeries(old);
+                check(ser.Count == 3 && ser[0].V == 1259.99 && ser[0].T == d0 && ser[2].V == 219.99, "Veille d'avant la courbe : refaite depuis l'historique (" + string.Join(" → ", ser.Select(x => x.V)) + ")");
+                var js = new System.Web.Script.Serialization.JavaScriptSerializer();
+                var back = js.Deserialize<Watch>(js.Serialize(wb));
+                check(back.Prices.Count == 3 && Math.Abs(back.Prices[1].V - 159.99) < 0.001 && back.Below == 150, "Relevés et seuil enregistrés (JSON)");
+                check(PriceChart.NiceStep(37) == 10 && PriceChart.NiceStep(180) == 50 && PriceChart.NiceStep(3) == 1, "Axe des prix : pas ronds (10, 50, 1)");
                 var gone = Watcher.Apply(wb, Watcher.Parse("<div>Produit retiré</div>"), false);
                 check(gone == null && wb.Error != null, "Prix disparu → erreur affichée, pas d'alerte");
 

@@ -22,26 +22,33 @@ namespace MyDashboard.SystemeApp
         public override Color[] Colors { get { return SystemePage.Palette; } }
         protected override FrameworkElement Build() { page = new SystemePage(Shell.Current.Still); return page; }
         public override void OnShown() { page.Shown(); }
+        public override void OnHidden() { if (page != null) page.Hidden(); }
+        public SystemeModule()
+        {
+            if (Application.Current != null)
+                Application.Current.Dispatcher.BeginInvoke(new Action(() => { if (Shell.Current != null && !Shell.Current.Still) GameMode.Init(); }), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        }
         public override bool Busy { get { return Planner.Current != null; } }
         public override string BusyText { get { return "Une " + Planner.ActionName(Planner.Current != null ? Planner.Current.Action : PowerAction.Shutdown, false) + " est programmée : fermer MyDashboard l'annule."; } }
         public override void Cancel() { Planner.Disarm(); }
         public override HomeStatus GetHomeStatus()
         {
             var p = Planner.Current;
+            if (p == null && GameMode.Active) return new HomeStatus("Mode jeu : " + GameMode.Closed.Count + " appli" + (GameMode.Closed.Count > 1 ? "s" : "") + " coupée" + (GameMode.Closed.Count > 1 ? "s" : ""), HomeStatus.Tone.Live);
             return p == null ? null : new HomeStatus(Planner.Describe(p, DateTime.Now), HomeStatus.Tone.Live);
         }
-        /// <summary>Rendus : 0 extinction (formulaire), 1 extinction programmée, 2 plantages (vrais journaux), 3 plantages d'exemple, 4 compte à rebours.</summary>
+        /// <summary>Rendus : 0 extinction (formulaire), 1 extinction programmée, 2 plantages (vrais journaux), 3 plantages d'exemple, 4 compte à rebours, 5 programmes (réels), 6 mode jeu (exemple), 7 extinction « quand Steam a fini ».</summary>
         public override void SelectTab(int i) { var v = View; page.Demo(i); }
     }
 
-    public class SystemePage : Grid
+    public partial class SystemePage : Grid
     {
         public static readonly Color[] Palette = { Modules.C("#BE123C"), Modules.C("#F43F5E"), Modules.C("#FB7185") };
         static readonly Color Green = Modules.C("#34D399"), Red = Modules.C("#F87171"), Amber = Modules.C("#FBBF24"), Grey = Modules.C("#9AA0B4");
         static readonly CultureInfo Fr = CultureInfo.GetCultureInfo("fr-FR");
         readonly bool still;
-        readonly StackPanel offView = new StackPanel(), crashView = new StackPanel();
-        readonly RadioButton tabOff, tabCrash;
+        readonly StackPanel offView = new StackPanel(), crashView = new StackPanel(), taskView = new StackPanel(), gameView = new StackPanel();
+        readonly RadioButton tabOff, tabCrash, tabTasks, tabGame;
         int tab;
 
         public SystemePage(bool still)
@@ -53,8 +60,9 @@ namespace MyDashboard.SystemeApp
             var head = new DockPanel { Margin = new Thickness(0, 0, 10, 14) };
             var tabs = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             tabOff = Seg("\uE7E8", "Extinction programmée", true); tabCrash = Seg("\uE7BA", "Plantages", false);
-            tabs.Children.Add(tabOff); tabs.Children.Add(tabCrash);
-            tabOff.Checked += (s, e) => SetTab(0); tabCrash.Checked += (s, e) => SetTab(1);
+            tabTasks = Seg("", "Programmes", false); tabGame = Seg("", "Mode jeu", false);
+            tabs.Children.Add(tabOff); tabs.Children.Add(tabTasks); tabs.Children.Add(tabGame); tabs.Children.Add(tabCrash);
+            tabOff.Checked += (s, e) => SetTab(0); tabCrash.Checked += (s, e) => SetTab(1); tabTasks.Checked += (s, e) => SetTab(2); tabGame.Checked += (s, e) => SetTab(3);
             DockPanel.SetDock(tabs, Dock.Right); head.Children.Add(tabs);
             var titleRow = new StackPanel { Orientation = Orientation.Horizontal };
             titleRow.Children.Add(Ui.GlyphTile("\uE7E8", 42, 20, 13, Palette));
@@ -65,11 +73,13 @@ namespace MyDashboard.SystemeApp
             head.Children.Add(titleRow);
             DockPanel.SetDock(head, Dock.Top); outer.Children.Add(head);
             var host = new Grid();
-            foreach (var v in new[] { offView, crashView }) { v.Margin = new Thickness(0, 0, 10, 18); host.Children.Add(v); }
+            foreach (var v in new[] { offView, crashView, taskView, gameView }) { v.Margin = new Thickness(0, 0, 10, 18); host.Children.Add(v); }
             outer.Children.Add(new ScrollViewer { Content = host, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
             timer.Tick += (s, e) => Tick();
             BuildOff();
             BuildCrash();
+            BuildTasks();
+            BuildGame();
             SetTab(0);
         }
 
@@ -88,12 +98,17 @@ namespace MyDashboard.SystemeApp
             tab = t;
             offView.Visibility = t == 0 ? Visibility.Visible : Visibility.Collapsed;
             crashView.Visibility = t == 1 ? Visibility.Visible : Visibility.Collapsed;
-            var rb = t == 0 ? tabOff : tabCrash;
+            taskView.Visibility = t == 2 ? Visibility.Visible : Visibility.Collapsed;
+            gameView.Visibility = t == 3 ? Visibility.Visible : Visibility.Collapsed;
+            var rb = t == 0 ? tabOff : t == 1 ? tabCrash : t == 2 ? tabTasks : tabGame;
             if (rb.IsChecked != true) rb.IsChecked = true;
             if (t == 1 && !crashLoaded && !still) LoadCrashes();
+            if (t == 2) TasksShown(); else TasksHidden();
+            if (t == 3) GameShown();
         }
 
-        public void Shown() { if (tab == 1 && !crashLoaded && !still) LoadCrashes(); }
+        public void Shown() { if (tab == 1 && !crashLoaded && !still) LoadCrashes(); if (tab == 2) TasksShown(); if (tab == 3) GameShown(); }
+        public void Hidden() { TasksHidden(); }
 
         // =============================================================== petits outils
 
@@ -171,7 +186,7 @@ namespace MyDashboard.SystemeApp
             offForm.Children.Add(Section("Que faire", null, a));
 
             var w = new StackPanel();
-            w.Children.Add(Chips("off-trig", new[] { new[] { "Delay", "Dans un moment" }, new[] { "AtTime", "À une heure précise" }, new[] { "NetworkCalm", "Quand les téléchargements sont finis" }, new[] { "ProcessGone", "Quand un programme se ferme" } },
+            w.Children.Add(Chips("off-trig", new[] { new[] { "Delay", "Dans un moment" }, new[] { "AtTime", "À une heure précise" }, new[] { "NetworkCalm", "Quand les téléchargements sont finis" }, new[] { "SteamDone", "Quand Steam a fini" }, new[] { "WorkDone", "Quand une compression est finie" }, new[] { "ProcessGone", "Quand un programme se ferme" }, new[] { "Idle", "Quand je ne touche plus au PC" } },
                 draft.Trigger.ToString(), v => { draft.Trigger = (Trigger)Enum.Parse(typeof(Trigger), v); BuildWhen(); }));
             whenBox = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
             w.Children.Add(whenBox);
@@ -226,6 +241,21 @@ namespace MyDashboard.SystemeApp
                     whenBox.Children.Add(Small("Pratique pour un jeu Steam qui se télécharge la nuit. Si rien ne télécharge, l'action a lieu au bout de ce temps."));
                     if (!timer.IsEnabled && !still) timer.Start();
                     break;
+                case Trigger.SteamDone:
+                    calmLive = Small(""); whenBox.Children.Add(calmLive);
+                    whenBox.Children.Add(Small("MyDashboard lit dans Steam quels jeux se téléchargent ou se mettent à jour. Quand il n'y en a plus aucun pendant une minute, l'action a lieu. Plus fiable que de regarder le débit : une pause de Steam ne compte pas comme une fin."));
+                    if (!timer.IsEnabled && !still) timer.Start();
+                    break;
+                case Trigger.WorkDone:
+                    calmLive = Small(""); whenBox.Children.Add(calmLive);
+                    whenBox.Children.Add(Small("Attend la fin de ce que MyDashboard est en train de faire : compression ou envoi dans Colis, vidéo réduite ou envoyée depuis Capture, conversion dans Fichiers."));
+                    if (!timer.IsEnabled && !still) timer.Start();
+                    break;
+                case Trigger.Idle:
+                    whenBox.Children.Add(Small("Sans clavier ni souris pendant", "SubText"));
+                    whenBox.Children.Add(Chips("off-idle", new[] { new[] { "10", "10 min" }, new[] { "20", "20 min" }, new[] { "30", "30 min" }, new[] { "60", "1 h" }, new[] { "120", "2 h" } }, draft.IdleMinutes.ToString(), v => draft.IdleMinutes = int.Parse(v)));
+                    whenBox.Children.Add(Small("Pour un PC qu'on oublie allumé. Une manette ou une vidéo plein écran ne comptent pas comme une action : évite-le si tu regardes un film."));
+                    break;
                 default:
                     var top = new DockPanel();
                     var rf = Ui.Button("Link", Ui.IconLabel("\uE72C", "Actualiser"), () => FillPrograms()); rf.IsEnabled = !still;
@@ -253,7 +283,7 @@ namespace MyDashboard.SystemeApp
         void Arm()
         {
             if (still) return;
-            var p = new Plan { Action = draft.Action, Trigger = draft.Trigger, Force = draft.Force, CalmKBps = draft.CalmKBps, CalmMinutes = draft.CalmMinutes, ProcessName = draft.ProcessName, ProcessLabel = draft.ProcessLabel };
+            var p = new Plan { Action = draft.Action, Trigger = draft.Trigger, Force = draft.Force, CalmKBps = draft.CalmKBps, CalmMinutes = draft.CalmMinutes, ProcessName = draft.ProcessName, ProcessLabel = draft.ProcessLabel, IdleMinutes = draft.IdleMinutes };
             var now = DateTime.Now;
             if (p.Trigger == Trigger.Delay) p.Due = now.AddMinutes(delayMin);
             else if (p.Trigger == Trigger.AtTime)
@@ -267,6 +297,8 @@ namespace MyDashboard.SystemeApp
                 if (p.ProcessName == null) { formError.Text = "Choisis le programme à attendre."; return; }
                 if (!Planner.Running(p.ProcessName)) { formError.Text = "« " + p.ProcessLabel + " » n'est plus ouvert."; return; }
             }
+            else if (p.Trigger == Trigger.SteamDone && Planner.SteamDownloading().Count == 0) { formError.Text = "Steam ne télécharge rien en ce moment."; return; }
+            else if (p.Trigger == Trigger.WorkDone && !Planner.WorkBusy()) { formError.Text = "MyDashboard ne compresse ni n'envoie rien en ce moment."; return; }
             formError.Text = "";
             Planner.Arm(p);
             Planner.DownloadKBps();
@@ -324,11 +356,24 @@ namespace MyDashboard.SystemeApp
                 case Trigger.ProcessGone:
                     activeLive.Text = "« " + p.ProcessLabel + " » est encore ouvert. L'action aura lieu dès qu'il se ferme.";
                     break;
+                case Trigger.SteamDone:
+                    activeLive.Text = steamNow.Count > 0 ? "En cours dans Steam : " + string.Join(", ", steamNow) + "." : Planner.CalmSince != null ? "Plus rien ne se télécharge depuis " + Planner.Left(now - Planner.CalmSince.Value) + " (il faut 1 min)." : "En attente…";
+                    break;
+                case Trigger.WorkDone:
+                    activeLive.Text = workNow ? "MyDashboard travaille encore." : Planner.CalmSince != null ? "Travail fini, encore quelques secondes…" : "En attente…";
+                    break;
+                case Trigger.Idle:
+                    double idle = Planner.IdleSeconds();
+                    activeLive.Text = idle < 60 ? "Tu utilises le PC en ce moment : le compte repart de zéro à chaque action." : "Personne n'a touché au PC depuis " + Planner.Left(TimeSpan.FromSeconds(idle)) + " (il faut " + p.IdleMinutes + " min).";
+                    break;
                 default:
                     activeLive.Text = "Programmé à " + p.Armed.ToString("HH:mm") + ".";
                     break;
             }
         }
+
+        List<string> steamNow = new List<string>();
+        bool workNow;
 
         static string Rate(double kbps) { return kbps >= 1024 ? (kbps / 1024).ToString("0.0", Fr) + " Mo/s" : ((int)kbps) + " Ko/s"; }
 
@@ -336,10 +381,15 @@ namespace MyDashboard.SystemeApp
         {
             var now = DateTime.Now;
             double kbps = Planner.DownloadKBps();
-            if (calmLive != null && Planner.Current == null) calmLive.Text = "En ce moment : " + Rate(kbps) + " reçus.";
+            if (calmLive != null && Planner.Current == null && draft.Trigger == Trigger.NetworkCalm) calmLive.Text = "En ce moment : " + Rate(kbps) + " reçus.";
             var p = Planner.Current;
-            if (p == null) { if (draft.Trigger != Trigger.NetworkCalm || tab != 0) timer.Stop(); return; }
-            bool running = p.Trigger == Trigger.ProcessGone && Planner.Running(p.ProcessName);
+            var trig = p != null ? p.Trigger : draft.Trigger;
+            steamNow = trig == Trigger.SteamDone ? Planner.SteamDownloading() : new List<string>();
+            workNow = trig == Trigger.WorkDone && Planner.WorkBusy();
+            if (calmLive != null && p == null && trig == Trigger.SteamDone) calmLive.Text = steamNow.Count > 0 ? "En ce moment dans Steam : " + string.Join(", ", steamNow) + "." : "Steam ne télécharge rien en ce moment.";
+            if (calmLive != null && p == null && trig == Trigger.WorkDone) calmLive.Text = workNow ? "En ce moment : MyDashboard travaille." : "En ce moment : MyDashboard ne fait rien.";
+            if (p == null) { if ((draft.Trigger != Trigger.NetworkCalm && draft.Trigger != Trigger.SteamDone && draft.Trigger != Trigger.WorkDone) || tab != 0) timer.Stop(); return; }
+            bool running = p.Trigger == Trigger.ProcessGone ? Planner.Running(p.ProcessName) : p.Trigger == Trigger.SteamDone ? steamNow.Count > 0 : p.Trigger == Trigger.WorkDone && workNow;
             if (countdown == null && Planner.IsDue(p, now, kbps, running))
             {
                 countdown = new CountdownWindow(p, 60);
@@ -533,6 +583,7 @@ namespace MyDashboard.SystemeApp
 
         public void Demo(int i)
         {
+            if (i >= 5) { DemoTabs(i); return; }
             if (i == 0) { SetTab(0); draft = new Plan { Trigger = Trigger.NetworkCalm }; BuildForm(); }
             else if (i == 1)
             {

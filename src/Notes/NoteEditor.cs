@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -40,6 +40,7 @@ namespace MyDashboard.NotesApp
             bar.Children.Add(Tool("", "Liste", "Liste à puces", () => EditingCommands.ToggleBullets.Execute(null, box)));
             bar.Children.Add(Tool("", "Numéros", "Liste numérotée", () => EditingCommands.ToggleNumbering.Execute(null, box)));
             bar.Children.Add(Tool("", "Case à cocher", "Ajoute une case à cocher au début de la ligne (clic dessus pour cocher)", AddCheckbox));
+            bar.Children.Add(Tool("", "Image", "Insère une image (tu peux aussi la coller avec Ctrl+V ou la glisser ici)", PickImage));
             bar.Children.Add(Tool("", "Date", "Insère la date et l'heure", () => box.Selection.Text = DateTime.Now.ToString("dd/MM/yyyy HH:mm") + " "));
             Children.Add(bar);
 
@@ -57,6 +58,9 @@ namespace MyDashboard.NotesApp
             box.TextChanged += (s, e) => { if (!loading) { var h = Changed; if (h != null) h(); } };
             box.PreviewMouseLeftButtonUp += ToggleCheckbox;
             box.PreviewKeyDown += KeyEnter;
+            DataObject.AddPastingHandler(box, OnPaste);
+            box.AddHandler(DragOverEvent, new DragEventHandler((s, e) => { if (DroppedImage(e.Data) != null) { e.Effects = DragDropEffects.Copy; e.Handled = true; } }), true);
+            box.AddHandler(DropEvent, new DragEventHandler((s, e) => { var f = DroppedImage(e.Data); if (f != null) { e.Handled = true; var img = LoadImage(f); if (img != null) InsertImage(img); } }), true);
             var card = Ui.Card(box, new Thickness(18, 12, 10, 4));
             SetRow(card, 1);
             Children.Add(card);
@@ -64,6 +68,74 @@ namespace MyDashboard.NotesApp
         }
 
         public RichTextBox Box { get { return box; } }
+
+        // =============================================================== images
+
+        static readonly string[] ImageExt = { ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".tif", ".tiff" };
+
+        static string DroppedImage(IDataObject d)
+        {
+            if (!d.GetDataPresent(DataFormats.FileDrop)) return null;
+            var files = d.GetData(DataFormats.FileDrop) as string[];
+            return files == null ? null : files.FirstOrDefault(f => ImageExt.Contains(Path.GetExtension(f).ToLowerInvariant()));
+        }
+
+        static BitmapSource LoadImage(string file)
+        {
+            try
+            {
+                var bi = new BitmapImage();
+                bi.BeginInit(); bi.CacheOption = BitmapCacheOption.OnLoad; bi.UriSource = new Uri(file); bi.EndInit(); bi.Freeze();
+                return bi;
+            }
+            catch { return null; }
+        }
+
+        void OnPaste(object sender, DataObjectPastingEventArgs e)
+        {
+            var d = e.DataObject;
+            BitmapSource img = null;
+            var file = DroppedImage(d);
+            if (file != null) img = LoadImage(file);
+            else if (d.GetDataPresent(DataFormats.UnicodeText) || d.GetDataPresent(DataFormats.Rtf)) return;   // du texte : collage normal
+            else if (d.GetDataPresent("PNG"))
+            {
+                try { var s = d.GetData("PNG") as Stream; if (s != null) img = BitmapDecoder.Create(s, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad).Frames[0]; } catch { }
+            }
+            if (img == null && d.GetDataPresent(DataFormats.Bitmap)) try { img = d.GetData(DataFormats.Bitmap) as BitmapSource; } catch { }
+            if (img == null) return;
+            e.CancelCommand();
+            InsertImage(img);
+        }
+
+        void PickImage()
+        {
+            var dlg = new Microsoft.Win32.OpenFileDialog { Filter = "Images|*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.webp;*.tif;*.tiff", Title = "Insérer une image" };
+            if (dlg.ShowDialog(Window.GetWindow(this)) != true) return;
+            var img = LoadImage(dlg.FileName);
+            if (img != null) InsertImage(img);
+        }
+
+        /// <summary>Insère une image sous la ligne du curseur (réduite à 1600 px de large au plus, gardée dans la note).</summary>
+        public void InsertImage(BitmapSource src)
+        {
+            if (src.PixelWidth > 1600) { double k = 1600.0 / src.PixelWidth; src = new TransformedBitmap(src, new ScaleTransform(k, k)); }
+            var enc = new PngBitmapEncoder();
+            enc.Frames.Add(BitmapFrame.Create(src));
+            var ms = new MemoryStream();
+            enc.Save(ms); ms.Position = 0;
+            var bi = new BitmapImage();
+            bi.BeginInit(); bi.CacheOption = BitmapCacheOption.OnLoad; bi.StreamSource = ms; bi.EndInit(); bi.Freeze();
+            var img = new Image { Source = bi, Stretch = Stretch.Uniform, MaxWidth = Math.Min(bi.PixelWidth, 640), HorizontalAlignment = HorizontalAlignment.Left };
+            var block = new BlockUIContainer(img) { Margin = new Thickness(0, 6, 0, 6) };
+            var cur = box.CaretPosition.Paragraph;
+            if (cur != null) cur.SiblingBlocks.InsertAfter(cur, block); else box.Document.Blocks.Add(block);
+            var next = new Paragraph();
+            block.SiblingBlocks.InsertAfter(block, next);
+            box.CaretPosition = next.ContentStart;
+            box.Focus();
+            var h = Changed; if (h != null) h();
+        }
 
         static Button Tool(string glyph, string text, string tip, Action a)
         {

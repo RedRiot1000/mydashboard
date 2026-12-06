@@ -52,6 +52,62 @@ namespace MyDashboard.SystemeApp
                 check(Planner.Running(System.Diagnostics.Process.GetCurrentProcess().ProcessName) && !Planner.Running("programme-qui-n-existe-pas"), "Repérer si un programme tourne");
                 sb.AppendLine("(info) veille prolongée possible : " + Planner.HibernateAvailable);
 
+                // ------------------------------------------------------------------ nouvelles conditions
+                var st = new Plan { Trigger = Trigger.SteamDone };
+                Planner.Arm(st);
+                bool s1 = Planner.IsDue(st, now, 0, false), s2 = Planner.IsDue(st, now, 0, true), s3 = Planner.IsDue(st, now.AddSeconds(30), 0, false), s4 = Planner.IsDue(st, now.AddSeconds(40), 0, true),
+                    s5 = Planner.IsDue(st, now.AddSeconds(50), 0, false), s6 = Planner.IsDue(st, now.AddSeconds(111), 0, false);
+                check(!s1 && !s2 && !s3 && !s4 && !s5 && s6, "Steam : rien tant qu'il n'a pas téléchargé, puis 1 min sans téléchargement (le compteur repart s'il enchaîne)");
+                check(Planner.Describe(st, now) == "Extinction quand Steam a fini de télécharger", "Phrase : « " + Planner.Describe(st, now) + " »");
+                var steam = Planner.SteamDownloading();
+                sb.AppendLine("(info) Steam télécharge en ce moment : " + (steam.Count == 0 ? "rien" : string.Join(", ", steam)));
+                var wd = new Plan { Trigger = Trigger.WorkDone };
+                Planner.Arm(wd);
+                bool w1 = Planner.IsDue(wd, now, 0, true), w2 = Planner.IsDue(wd, now.AddSeconds(5), 0, false), w3 = Planner.IsDue(wd, now.AddSeconds(21), 0, false);
+                check(!w1 && !w2 && w3, "Compression finie : 15 s après la fin du travail");
+                var oldIdle = Planner.IdleSeconds;
+                Planner.IdleSeconds = () => 1799;
+                var id = new Plan { Trigger = Trigger.Idle, IdleMinutes = 30 };
+                bool i1 = Planner.IsDue(id, now, 0, false);
+                Planner.IdleSeconds = () => 1800;
+                bool i2 = Planner.IsDue(id, now, 0, false);
+                Planner.IdleSeconds = oldIdle;
+                check(!i1 && i2 && Planner.IdleSeconds() >= 0, "Inactivité : au bout de 30 min sans clavier ni souris (là : " + Planner.IdleSeconds().ToString("0") + " s)");
+                Planner.Disarm();
+
+                // ------------------------------------------------------------------ gestionnaire des tâches
+                TaskSampler.Sample(); Thread.Sleep(1200);
+                var rows = TaskSampler.Sample();
+                var mine = rows.FirstOrDefault(r => r.Pids.Contains(System.Diagnostics.Process.GetCurrentProcess().Id));
+                check(rows.Count > 20 && rows.Sum(r => r.Ram) > 500L << 20, "Programmes lus : " + rows.Count + ", mémoire " + TaskSampler.Size(rows.Sum(r => r.Ram)) + ", processeur " + rows.Sum(r => r.Cpu).ToString("0") + " %");
+                check(mine != null && mine.Protected && rows.Where(r => r.Name.Equals("csrss", StringComparison.OrdinalIgnoreCase)).All(r => r.Protected), "MyDashboard et Windows protégés (pas de bouton Fermer)");
+                foreach (var r in rows.OrderByDescending(x => x.Ram).Take(5)) sb.AppendLine("   " + r.Label.PadRight(40) + TaskSampler.Size(r.Ram).PadRight(9) + r.Cpu.ToString("0.0").PadLeft(5) + " %   disque " + TaskSampler.Rate(r.Disk));
+                // fermer : un vrai petit programme lancé pour l'occasion (ping long), arrêté de force car sans fenêtre
+                var dummy = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ping", "-n 30 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true });
+                Thread.Sleep(300);
+                int gentle = TaskSampler.CloseGently(new[] { dummy.Id });
+                int killed = TaskSampler.Kill(new[] { dummy.Id });
+                Thread.Sleep(300);
+                check(gentle == 0 && killed == 1 && !TaskSampler.AnyAlive(new[] { dummy.Id }), "Fermer : sans fenêtre rien à fermer proprement, « Forcer » l'arrête");
+
+                // ------------------------------------------------------------------ mode jeu (sur un programme de test)
+                GameMode.NoSave = true;
+                var keep = GameMode.Settings.Apps.ToList(); var keepForce = GameMode.Settings.Force;
+                var dummy2 = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ping", "-n 60 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true });
+                Thread.Sleep(300);
+                GameMode.Settings.Apps = new List<GmApp> { new GmApp { Name = "PING", Label = "Ping de test" } };
+                GameMode.Settings.Force = true;
+                var msg = GameMode.Activate();
+                bool gone = !TaskSampler.AnyAlive(new[] { dummy2.Id });
+                check(gone && GameMode.Active && GameMode.Closed[0].Path.EndsWith("PING.EXE", StringComparison.OrdinalIgnoreCase), "Mode jeu : l'appli est coupée et son chemin retenu (" + msg + ")");
+                string launched = null;
+                var oldLaunch = GameMode.Launch;
+                GameMode.Launch = path => launched = path;   // pas de vraie relance : ping ouvrirait une fenêtre
+                var back = GameMode.Restore();
+                GameMode.Launch = oldLaunch;
+                check(!GameMode.Active && launched != null && launched.EndsWith("PING.EXE", StringComparison.OrdinalIgnoreCase) && back.StartsWith("1 appli relancée"), "Mode jeu : tout relancé (" + back + ")");
+                GameMode.Settings.Apps = keep; GameMode.Settings.Force = keepForce;
+
                 // ------------------------------------------------------------------ plantages
                 var b = Crashes.Parse("Microsoft-Windows-WER-SystemErrorReporting", 1001, new[] { "0x00000116 (0xffffe00b, 0xfffff80, 0x0, 0x0)", @"C:\Windows\Minidump\120526-01.dmp", "abc" }, null);
                 check(b.Cat == "bsod" && b.Title.Contains("VIDEO_TDR_FAILURE") && b.Detail.Contains("Minidump"), "Écran bleu lu : " + b.Title);

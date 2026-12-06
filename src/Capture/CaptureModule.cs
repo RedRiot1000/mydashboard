@@ -23,6 +23,7 @@ namespace MyDashboard.CaptureApp
         public override Color[] Colors { get { return CapturePage.Palette; } }
         protected override FrameworkElement Build() { page = new CapturePage(Shell.Current.Still); return page; }
         public override void OnShown() { page.Refresh(); }
+        public override void OnHidden() { if (page != null) page.PausePreview(); }
         public override void SelectTab(int i) { var v = View; page.Demo(i); }
 
         /// <summary>Ouvre Capture › Images (depuis Colis ou la vignette d'une capture). Faux si la page Capture est masquée.</summary>
@@ -620,13 +621,8 @@ namespace MyDashboard.CaptureApp
             };
             if (i == 5)
             {
-                pieces = new List<Piece>
-                {
-                    new Piece { Path = dItems[0].Path, Start = 2.4, End = 9.8, Duration = 30, W = 1920, H = 1080, Fps = 60, HasAudio = true },
-                    new Piece { Path = dItems[0].Path, Start = 15.2, End = 24.5, Duration = 30, W = 1920, H = 1080, Fps = 60, HasAudio = true },
-                    new Piece { Path = dItems[2].Path, Start = 12, End = 48.4, Duration = 60, W = 1920, H = 1080, Fps = 60, HasAudio = true },
-                };
-                sel = 1; pos = 15.2; editing = true; editRoot = null;
+                DemoTimeline(dItems[0].Path, dItems[2].Path);
+                editing = true; editRoot = null;
                 workText = "Prêt : Rust 2026-12-06 21-44-12 (montage).mp4  ·  74 Mo"; donePath = dItems[0].Path;
             }
             SetTab(i == 1 || i == 5 ? 1 : i == 2 || i == 4 ? 2 : i == 6 ? 3 : 0);

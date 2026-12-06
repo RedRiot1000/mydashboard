@@ -33,7 +33,9 @@ namespace MyDashboard.VeilleApp
             Watcher.Changed += (w, c) => d.BeginInvoke(new Action(() =>
             {
                 if (Shell.Current == null) return;
-                Shell.Current.Notify(w.Name, Watcher.Describe(w, c), Id);
+                var text = Watcher.Describe(w, c);
+                if (w.Mode == "prix" && w.Below > 0) text += " · sous ton seuil de " + Watcher.Money(w.Below);
+                Shell.Current.Notify(w.Name, text, Id);
                 if (page != null) page.Refresh();
             }));
             Watcher.Refreshed += () => d.BeginInvoke(new Action(() => { if (page != null) page.Refresh(); }));
@@ -58,6 +60,7 @@ namespace MyDashboard.VeilleApp
         readonly StackPanel content = new StackPanel { Margin = new Thickness(0, 0, 10, 18) };
         readonly StackPanel addBox = new StackPanel(), listBox = new StackPanel();
         List<Watch> demo;
+        DateTime demoNow;
         readonly HashSet<string> open = new HashSet<string>();
 
         public VeillePage(bool still)
@@ -367,6 +370,46 @@ namespace MyDashboard.VeilleApp
             sp.Children.Add(val);
             if (w.Error != null) { var er = Small("Dernière vérification ratée : " + w.Error); er.Foreground = new SolidColorBrush(Amber); er.Margin = new Thickness(50, 6, 0, 0); sp.Children.Add(er); }
 
+            // courbe du prix + seuil modifiable
+            if (w.Mode == "prix")
+            {
+                var series = Watcher.PriceSeries(w);
+                if (series.Count > 0)
+                {
+                    var chart = new PriceChart { Margin = new Thickness(36, 12, 0, 0) };
+                    chart.SetData(series, w.Below, demo != null ? demoNow : DateTime.Now);
+                    sp.Children.Add(chart);
+                    if (series.Count > 1)
+                    {
+                        var lo = series.OrderBy(x => x.V).First(); var hi = series.OrderByDescending(x => x.V).First();
+                        var sum = Small("Depuis le " + series[0].T.ToString("d MMM", Fr) + " : le plus bas " + Watcher.Money(lo.V) + " (" + lo.T.ToString("d MMM", Fr) + "), le plus haut " + Watcher.Money(hi.V) + " (" + hi.T.ToString("d MMM", Fr) + ")", "SubText");
+                        sum.Margin = new Thickness(50, 2, 0, 0); sp.Children.Add(sum);
+                    }
+                }
+                var tr = new WrapPanel { Margin = new Thickness(50, 6, 0, 0) };
+                tr.Children.Add(Small("Prévenir quand le prix passe sous", "SubText"));
+                var bf = Field("aucun", w.Below > 0 ? w.Below.ToString(Fr) : "", 90, v => { });
+                bf.IsEnabled = !still;
+                Action saveBelow = () =>
+                {
+                    double x; var txt = bf.Text.Trim();
+                    double nb = txt.Length == 0 ? 0 : double.TryParse(txt.Replace('.', ',').Replace("€", "").Trim(), NumberStyles.Float, Fr, out x) && x > 0 ? x : -1;
+                    if (nb < 0) { Shell.Current.Toast("Seuil pas compris : écris un prix, par exemple 149,99", ""); return; }
+                    if (Math.Abs(nb - w.Below) < 0.004) return;
+                    w.Below = nb;
+                    if (demo == null) Watcher.Save();
+                    Shell.Current.Toast(nb > 0 ? "« " + w.Name + " » : alerte quand le prix passe sous " + Watcher.Money(nb) : "« " + w.Name + " » : alerte à chaque changement de prix", "");
+                    Dispatcher.BeginInvoke(new Action(Refresh));
+                };
+                bf.KeyDown += (s, e) => { if (e.Key == System.Windows.Input.Key.Enter) saveBelow(); };
+                bf.LostFocus += (s, e) => saveBelow();
+                bf.Margin = new Thickness(0, 0, 8, 0);
+                tr.Children.Add(bf);
+                tr.Children.Add(Small("€  (vide = prévenir à chaque changement ; Entrée pour enregistrer)"));
+                foreach (FrameworkElement el in tr.Children) { el.VerticalAlignment = VerticalAlignment.Center; if (el is TextBlock) el.Margin = new Thickness(0, 0, 8, 0); }
+                sp.Children.Add(tr);
+            }
+
             // historique
             if (w.History.Count > 0)
             {
@@ -420,8 +463,10 @@ namespace MyDashboard.VeilleApp
 
         public void Demo(int i)
         {
-            var now = DateTime.Now;
-            var a = new Watch { Id = "a", Name = "Écran Samsung Odyssey G5 27\"", Url = "https://www.ldlc.com/fiche/PB00512345.html", Mode = "prix", Value = "219,99 €", Number = 219.99, Below = 0, Minutes = 180, LastCheck = now.AddMinutes(-12), Added = now.AddDays(-9), Unseen = true };
+            var now = DateTime.Now; demoNow = now;
+            var a = new Watch { Id = "a", Name = "Écran Samsung Odyssey G5 27\"", Url = "https://www.ldlc.com/fiche/PB00512345.html", Mode = "prix", Value = "219,99 €", Number = 219.99, Below = 220, Minutes = 180, LastCheck = now.AddMinutes(-12), Added = now.AddDays(-28), Unseen = true };
+            foreach (var pp in new[] { new[] { -28.0, 269.99 }, new[] { -21.0, 259.99 }, new[] { -15.0, 264.99 }, new[] { -11.0, 259.99 }, new[] { -4.0, 249.99 }, new[] { -5 / 24.0, 219.99 } })
+                a.Prices.Add(new PricePoint { T = now.AddDays(pp[0]), V = pp[1] });
             a.History.Add(new WatchChange { When = now.AddHours(-5), Before = "249,99 €", After = "219,99 €", Alert = true });
             a.History.Add(new WatchChange { When = now.AddDays(-4), Before = "259,99 €", After = "249,99 €", Alert = true });
             var b = new Watch { Id = "b", Name = "Steam Deck OLED 1 To — reconditionné", Url = "https://store.steampowered.com/sale/steamdeckrefurbished", Mode = "texte", Text = "Ajouter au panier", WhenAppears = true, Value = "absent", Minutes = 15, LastCheck = now.AddMinutes(-3), Added = now.AddDays(-2) };

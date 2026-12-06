@@ -3,6 +3,30 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.4.3 — 6 décembre 2026
+- Capture › **Montage refait comme un vrai logiciel de montage** : une frise avec une piste pour l'image et une piste par son (son du PC, micro, Discord, musique), avec la forme d'onde.
+  - **Ciseaux** : clique sur un morceau pour le couper à cet endroit (ou S pour couper à la tête de lecture).
+  - Clique sur un morceau pour le choisir, **Suppr** pour le supprimer : la suite se recolle toute seule. **Glisse** un morceau pour changer l'ordre, **tire ses bords** pour le raccourcir.
+  - **Détacher le son** : la bande son ne suit plus l'image, tu peux la déplacer, la couper ou la supprimer seule. Supprimer un seul son (le micro par exemple) laisse l'image.
+  - **Ajouter** une autre vidéo au bout, ou une **musique** à la tête de lecture.
+  - **Volume par morceau** (muet à 200 %, clic droit ou « Morceau choisi ») et une piste entière coupée d'un clic.
+  - **Annuler / Rétablir** (Ctrl+Z / Ctrl+Y), zoom (Ctrl + molette), aimant sur la tête de lecture et les bords des morceaux.
+  - À l'enregistrement, tous les sons sont mélangés en une piste. Le GIF prend tout le montage.
+- Trafic réseau › **En partie** (nouvel onglet) : pendant que tu joues, MyDashboard mesure le ping vers ta box, vers Internet et vers le serveur du jeu, chaque seconde.
+  - À la fin de la partie, un **rapport** : le ping moyen, les pertes, et chaque pic de lag avec **où il vient** (ta box, ta ligne ou le serveur du jeu) et ce qui chargeait la connexion à ce moment-là. Une notification te prévient si la partie a eu des soucis.
+  - **Tracer le trajet** jusqu'au serveur : chaque étape (ta box, ton opérateur, le trajet, près du serveur) avec son ping et ses pertes, et un verdict sur l'endroit où ça coince.
+  - L'adresse du serveur est trouvée toute seule ; tu peux aussi l'écrire et l'enregistrer pour ce jeu.
+- Système › **Programmes** (nouvel onglet) : ce qui tourne, trié par processeur, mémoire, disque ou réseau, avec un bouton **Fermer** (puis **Forcer** s'il ne répond pas). Windows et MyDashboard ne peuvent pas être fermés par erreur.
+- Système › **Éteindre quand c'est fini** : trois nouveaux moments pour l'extinction programmée : quand **Steam a fini de télécharger**, quand **une compression ou un envoi est fini** (Colis, Fichiers, Capture), ou après **un temps sans toucher au PC**.
+- Système › **Mode jeu** (nouvel onglet) : coche les applis à couper pendant que tu joues (navigateur, Spotify, OneDrive…), un clic pour les fermer et libérer la mémoire, et elles se **relancent toutes seules** à la fin de la partie.
+- Notes › **Rappels** : la cloche en haut d'une note, puis « dans 1 heure », « ce soir », « demain à 9:00 »… ou écris le moment toi-même (« demain 18h », « lundi 14h », « 25/12 10h », « dans 2 h »). Une notification arrive à l'heure. Filtre « Rappels » dans la liste.
+- Notes › **Listes à cocher** suivies : la liste montre « 2/4 » à côté de chaque note, et un filtre « À faire » garde celles qui ont encore des cases vides.
+- Notes › **Recherche** : la liste montre le bout de texte où le mot a été trouvé.
+- Notes › **Images dans les notes** : colle une image (Ctrl+V), glisse-la, ou bouton « Image ». Elle est gardée dans la note.
+- Notes › **Lire mes notes sur le téléphone** : un QR code à viser, et tes notes s'ouvrent sur le téléphone (même Wi-Fi), avec les cases, les images et les tableaux blancs.
+- Veille de sites › **Courbe des prix** : chaque prix surveillé a sa courbe dans le temps, avec le plus bas et le plus haut.
+- Veille de sites › **Seuil d'alerte modifiable** sur une page déjà surveillée (« Prévenir quand le prix passe sous… »). Tu es prévenu quand le prix passe sous ton seuil, et à chaque nouvelle baisse en dessous, mais plus quand il remonte un peu tout en restant dessous.
+
 ## 0.4.2 — 6 décembre 2026
 - Capture › Montage : bouton **Couper ici** (ou la touche X). Le morceau se coupe en deux à la tête de lecture : tu peux enlever un passage au milieu d'un clip, pas seulement au début et à la fin. Les autres morceaux pris dans la même vidéo apparaissent sous la frise.
 - Capture : **plus de 60 images par seconde** (75 à 240, selon ce que ton écran affiche). 60 reste le réglage de départ.

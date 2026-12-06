@@ -18,6 +18,23 @@ namespace MyDashboard.NotesApp
         public string Created { get; set; }     // ISO
         public string Modified { get; set; }    // ISO
         public string Preview { get; set; }     // texte brut, pour la recherche et l'aperçu dans la liste
+        public string Remind { get; set; }      // rappel : ISO, vide ou null = aucun
+
+        public DateTime? RemindTime()
+        {
+            DateTime d;
+            if (string.IsNullOrEmpty(Remind)) return null;
+            return DateTime.TryParse(Remind, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out d) ? d : (DateTime?)null;
+        }
+
+        /// <summary>Cases cochées / total dans la note (d'après l'aperçu).</summary>
+        public int[] Checks()
+        {
+            var s = Preview ?? "";
+            int done = 0, all = 0;
+            foreach (var c in s) { if (c == '☑') { done++; all++; } else if (c == '☐') all++; }
+            return new[] { done, all };
+        }
 
         public bool IsBoard { get { return Kind == "board"; } }
 
@@ -127,6 +144,19 @@ namespace MyDashboard.NotesApp
         public static List<NotePage> Sorted(IEnumerable<NotePage> l)
         {
             return l.OrderByDescending(p => p.Pinned).ThenByDescending(p => p.ModifiedTime()).ToList();
+        }
+
+        /// <summary>Un bout du texte autour du premier mot cherché (pour la liste), ou null.</summary>
+        public static string Snippet(NotePage p, string q)
+        {
+            if (string.IsNullOrWhiteSpace(q)) return null;
+            var text = (p.Preview ?? "").Replace("\n", " ");
+            var w = Fold(q.Trim().Split(' ')[0]);
+            var hay = Fold(text);
+            int i = hay.IndexOf(w, StringComparison.Ordinal);
+            if (i < 0 || hay.Length != text.Length) return null;
+            int a = Math.Max(0, i - 30), b = Math.Min(text.Length, i + w.Length + 50);
+            return (a > 0 ? "…" : "") + text.Substring(a, b - a).Trim() + (b < text.Length ? "…" : "");
         }
 
         public static bool Matches(NotePage p, string q)

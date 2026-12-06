@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -28,13 +28,15 @@ namespace MyDashboard.NotesApp
         protected override FrameworkElement Build() { page = new NotesPage(Shell.Current.Still); return page; }
         public override void OnShown() { page.Shown(); }
         public override void OnHidden() { if (page != null) page.Flush(); }
-        /// <summary>Rendus : 0 = carnet avec une note ouverte, 10 = carnet vide, 20 = tableau blanc d'exemple, 30 = note rapide.</summary>
+        /// <summary>Rendus : 0 = carnet avec une note ouverte, 10 = carnet vide, 20 = tableau blanc d'exemple, 30 = note rapide, 40 = recherche + rappels, 50 = lecture sur le téléphone.</summary>
         public override void SelectTab(int i) { var v = View; page.Demo(i); }
 
         public override HomeStatus GetHomeStatus()
         {
             var n = Store.Pages.Count;
             if (n == 0) return new HomeStatus("Carnet vide", HomeStatus.Tone.Neutral);
+            var next = Store.Pages.Where(p => p.RemindTime() != null).OrderBy(p => p.RemindTime().Value).FirstOrDefault();
+            if (next != null) return new HomeStatus("Rappel " + Reminders.Label(next.RemindTime().Value, DateTime.Now) + " : " + next.Title, HomeStatus.Tone.Live);
             var last = Store.Pages.OrderByDescending(p => p.ModifiedTime()).First();
             return new HomeStatus(n + " page" + (n > 1 ? "s" : "") + "  ·  dernière : " + last.Title, HomeStatus.Tone.Neutral);
         }
@@ -54,6 +56,7 @@ namespace MyDashboard.NotesApp
         {
             if (shell.Still || !shell.VisibleModules.Any(m => m.Id == "notes")) return;
             ApplyHotkey();
+            Reminders.Init();
         }
 
         public static void ApplyHotkey()
@@ -99,6 +102,10 @@ namespace MyDashboard.NotesApp
             left.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             left.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             left.RowDefinitions.Add(new RowDefinition());
+            left.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var phone = Ui.Button("Link", Ui.IconLabel("\uE8EA", "Lire mes notes sur le téléphone"), ShowPhone);
+            phone.HorizontalAlignment = HorizontalAlignment.Left; phone.Margin = new Thickness(0, 8, 0, 0);
+            Grid.SetRow(phone, 4); left.Children.Add(phone);
             var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 14) };
             head.Children.Add(Ui.GlyphTile("", 42, 20, 13, NotesModule.Palette));
             var ht = new StackPanel { Margin = new Thickness(13, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
@@ -156,6 +163,8 @@ namespace MyDashboard.NotesApp
             filters.Children.Clear();
             filters.Children.Add(Chip("Tout", "*"));
             if (Store.Pages.Any(p => p.Pinned)) filters.Children.Add(Chip("Épinglées", "!"));
+            if (Store.Pages.Any(p => p.RemindTime() != null)) filters.Children.Add(Chip("Rappels", "@"));
+            if (Store.Pages.Any(p => p.Checks()[1] > p.Checks()[0])) filters.Children.Add(Chip("À faire", "?"));
             foreach (var f in Store.Folders.OrderBy(x => x, StringComparer.CurrentCultureIgnoreCase)) filters.Children.Add(Chip(f, f));
             var add = new Button { Content = new TextBlock { Text = "+ Dossier", FontSize = 12 }, ToolTip = "Créer un dossier", Margin = new Thickness(0, 0, 6, 6), Padding = new Thickness(9, 3, 9, 4) };
             add.SetResourceReference(FrameworkElement.StyleProperty, "Ghost");
@@ -176,7 +185,7 @@ namespace MyDashboard.NotesApp
             var rb = new RadioButton { GroupName = "notesfilter", Content = text, IsChecked = filter == key, Margin = new Thickness(0, 0, 6, 6) };
             rb.SetResourceReference(FrameworkElement.StyleProperty, "Chip");
             rb.Checked += (s, e) => { if (filter != key) { filter = key; RenderList(); } };
-            if (key != "*" && key != "!")
+            if (key != "*" && key != "!" && key != "@" && key != "?")
             {
                 var cm = new ContextMenu();
                 cm.Items.Add(Menu("Renommer le dossier", () =>
@@ -210,7 +219,9 @@ namespace MyDashboard.NotesApp
         {
             list.Children.Clear();
             var q = search.Text;
-            var pages = Store.Sorted(Store.Pages.Where(p => (filter == "*" || (filter == "!" ? p.Pinned : p.Folder == filter)) && Store.Matches(p, q)));
+            Func<NotePage, bool> inFilter = p => filter == "*" || (filter == "!" ? p.Pinned : filter == "@" ? p.RemindTime() != null : filter == "?" ? p.Checks()[1] > p.Checks()[0] : p.Folder == filter);
+            var pages = Store.Sorted(Store.Pages.Where(p => inFilter(p) && Store.Matches(p, q)));
+            if (filter == "@") pages = pages.OrderBy(p => p.RemindTime().Value).ToList();
             if (pages.Count == 0)
             {
                 list.Children.Add(Ui.Text(Store.Pages.Count == 0 ? "Aucune page pour l'instant." : "Rien ne correspond.", 12.5, FontWeights.Normal, "FaintText", new Thickness(4, 10, 0, 0)));
@@ -236,16 +247,27 @@ namespace MyDashboard.NotesApp
             var st = new StackPanel();
             var top = new DockPanel();
             if (p.Pinned) { var pin = Ui.Icon("", 11, "FaintText"); pin.Margin = new Thickness(6, 2, 0, 0); DockPanel.SetDock(pin, Dock.Right); top.Children.Add(pin); }
+            if (p.RemindTime() != null) { var bell = Ui.Icon("\uEA8F", 11); bell.Foreground = new SolidColorBrush(Modules.C("#F472B6")); bell.Margin = new Thickness(6, 2, 0, 0); bell.ToolTip = "Rappel " + Reminders.Label(p.RemindTime().Value, DateTime.Now); DockPanel.SetDock(bell, Dock.Right); top.Children.Add(bell); }
             var t = Ui.Text(string.IsNullOrWhiteSpace(p.Title) ? "Sans titre" : p.Title, 13.5, FontWeights.SemiBold, "Text", new Thickness(0));
             t.TextTrimming = TextTrimming.CharacterEllipsis;
             top.Children.Add(t);
             st.Children.Add(top);
             var pv = (p.Preview ?? "").Replace("\n", "  ").Replace(NoteEditor.Unchecked, "").Replace(NoteEditor.Checked, "").Trim();
             if (pv.StartsWith(p.Title ?? "\u0001")) pv = pv.Substring((p.Title ?? "").Length).Trim();
-            var meta = When(p.ModifiedTime()) + (p.Folder != "" && filter == "*" ? "  ·  " + p.Folder : "") + (pv.Length > 0 ? "  ·  " + pv : "");
+            var ck = p.Checks();
+            var snip = Store.Snippet(p, search.Text);
+            var meta = (p.RemindTime() != null ? "⏰ " + Reminders.Label(p.RemindTime().Value, DateTime.Now) : When(p.ModifiedTime())) + (ck[1] > 0 ? "  ·  ☑ " + ck[0] + "/" + ck[1] : "")
+                + (p.Folder != "" && filter == "*" ? "  ·  " + p.Folder : "") + (snip == null && pv.Length > 0 ? "  ·  " + pv : "");
             var m = Ui.Text(meta, 11.5, FontWeights.Normal, "FaintText", new Thickness(0, 2, 0, 0));
             m.TextTrimming = TextTrimming.CharacterEllipsis;
             st.Children.Add(m);
+            if (snip != null)
+            {
+                var sn = Ui.Text(snip, 11.5, FontWeights.Normal, "SubText", new Thickness(0, 3, 0, 0));
+                sn.TextWrapping = TextWrapping.Wrap; sn.MaxHeight = 34; sn.TextTrimming = TextTrimming.CharacterEllipsis;
+                sn.Foreground = new SolidColorBrush(Modules.C("#FCD34D"));
+                st.Children.Add(sn);
+            }
             g.Children.Add(st);
             b.Child = g;
             b.MouseLeftButtonUp += (s, e) => Open(p);
@@ -349,6 +371,10 @@ namespace MyDashboard.NotesApp
             var tools = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
             DockPanel.SetDock(tools, Dock.Right);
             var pin = IconButton(p.Pinned ? "" : "", p.Pinned ? "Désépingler" : "Épingler en haut de la liste", () => { p.Pinned = !p.Pinned; Store.Save(); RenderFilters(); RenderList(); RefreshHeader(); });
+            var bellBtn = IconButton(p.RemindTime() != null ? "\uEA8F" : "\uEA8F", p.RemindTime() != null ? "Rappel " + Reminders.Label(p.RemindTime().Value, DateTime.Now) + " : changer ou retirer" : "Me le rappeler à une heure choisie", null);
+            if (p.RemindTime() != null) bellBtn.Foreground = new SolidColorBrush(Modules.C("#F472B6"));
+            bellBtn.Click += (s, e) => { var cm = RemindMenu(p); cm.PlacementTarget = bellBtn; cm.IsOpen = true; };
+            tools.Children.Add(bellBtn);
             tools.Children.Add(pin);
             var more = IconButton("", "Couleur, dossier, dupliquer, supprimer", null);
             more.Click += (s, e) => { var cm = PageMenu(p); cm.PlacementTarget = more; cm.IsOpen = true; };
@@ -406,11 +432,105 @@ namespace MyDashboard.NotesApp
             parts.Add(current.IsBoard ? "Tableau blanc" : "Note");
             if (current.Folder != "") parts.Add("dossier " + current.Folder);
             if (current.Pinned) parts.Add("épinglée");
+            if (current.RemindTime() != null) parts.Add("rappel " + Reminders.Label(current.RemindTime().Value, DateTime.Now));
+            var cks = current.Checks();
+            if (cks[1] > 0) parts.Add(cks[0] + " case" + (cks[0] > 1 ? "s" : "") + " cochée" + (cks[0] > 1 ? "s" : "") + " sur " + cks[1]);
             var t = current.ModifiedTime();
             if (t != DateTime.MinValue) parts.Add("modifiée " + (t.Date == DateTime.Today ? "à " + t.ToString("HH:mm") : "le " + t.ToString("dd/MM à HH:mm")));
             metaText.Text = string.Join("  ·  ", parts);
             if (!string.IsNullOrEmpty(current.Color)) metaText.Foreground = new SolidColorBrush(Modules.C(current.Color));
             else metaText.SetResourceReference(TextBlock.ForegroundProperty, "FaintText");
+        }
+
+        ContextMenu RemindMenu(NotePage p)
+        {
+            var cm = new ContextMenu();
+            var now = DateTime.Now;
+            foreach (var kv in Reminders.Presets(now))
+            {
+                var when = kv.Value;
+                cm.Items.Add(Menu(kv.Key + "  (" + Reminders.Label(when, now) + ")", () => SetRemind(p, when)));
+            }
+            cm.Items.Add(Menu("Autre moment…", () =>
+            {
+                var s = Prompt.Ask(Window.GetWindow(this), "Rappel", "Quand ? (ex. « demain 18h », « vendredi 14:30 », « 25/12 10h », « dans 2 h »)", "");
+                if (s == null) return;
+                var t = Reminders.Parse(s, DateTime.Now);
+                if (t == null || t.Value <= DateTime.Now) { MessageBox.Show(Window.GetWindow(this), "Pas compris : « " + s + " ». Essaie par exemple « demain 18h » ou « 25/12 10h ».", "Rappel", MessageBoxButton.OK, MessageBoxImage.Information); return; }
+                SetRemind(p, t);
+            }));
+            if (p.RemindTime() != null) { cm.Items.Add(new Separator()); cm.Items.Add(Menu("Retirer le rappel", () => SetRemind(p, null))); }
+            return cm;
+        }
+
+        void SetRemind(NotePage p, DateTime? when)
+        {
+            Reminders.Set(p, when);
+            if (!demo && when != null) Shell.Current.Toast("Rappel " + Reminders.Label(when.Value, DateTime.Now), "\uEA8F");
+            var keep = current; current = null; Open(keep);
+            RenderFilters(); RenderList();
+        }
+
+        // =============================================================== téléphone
+
+        void ShowPhone()
+        {
+            Flush();
+            current = null; note = null; board = null;
+            right.Children.Clear();
+            right.RowDefinitions.Clear();
+            var st = new StackPanel { MaxWidth = 640, HorizontalAlignment = HorizontalAlignment.Left };
+            var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 14) };
+            head.Children.Add(Ui.GlyphTile("\uE8EA", 42, 20, 13, NotesModule.Palette));
+            var ht = new StackPanel { Margin = new Thickness(13, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            ht.Children.Add(Ui.Text("Mes notes sur le téléphone", 22, FontWeights.Bold, "Text", new Thickness(0)));
+            ht.Children.Add(Ui.Text("En lecture, sur le même Wi-Fi que le PC", 12, FontWeights.Normal, "FaintText", new Thickness(0, -2, 0, 0)));
+            head.Children.Add(ht);
+            st.Children.Add(head);
+            var body = new StackPanel();
+            bool on = demo || NotesWeb.On;
+            if (on)
+            {
+                string url = demo ? "http://192.168.1.23:8765/k7Hq2mXa9pLw/notes" : NotesWeb.Url;
+                var row = new StackPanel { Orientation = Orientation.Horizontal };
+                var qr = new Border { Background = Brushes.White, Padding = new Thickness(10), CornerRadius = new CornerRadius(10), Child = new Image { Source = ColisApp.Qr.Image(ColisApp.Qr.Encode(url), 6), Width = 200, Height = 200, SnapsToDevicePixels = true } };
+                RenderOptions.SetBitmapScalingMode(qr.Child, BitmapScalingMode.NearestNeighbor);
+                row.Children.Add(qr);
+                var tx = new StackPanel { Margin = new Thickness(20, 4, 0, 0), MaxWidth = 340 };
+                tx.Children.Add(Ui.Text("Vise ce code avec l'appareil photo du téléphone.", 14, FontWeights.SemiBold, "Text", new Thickness(0)));
+                var exp = Ui.Text("Tu verras la liste de tes notes, rangées par dossier, avec les cases à cocher, les images et les tableaux blancs. C'est une page de lecture : les changements se font sur le PC. Recharge la page pour voir les dernières modifications.", 12.5, FontWeights.Normal, "SubText", new Thickness(0, 8, 0, 0));
+                exp.TextWrapping = TextWrapping.Wrap;
+                tx.Children.Add(exp);
+                var u = new TextBox { Text = url, IsReadOnly = true, Margin = new Thickness(0, 12, 0, 0) };
+                u.SetResourceReference(FrameworkElement.StyleProperty, "Field");
+                tx.Children.Add(u);
+                var stop = Ui.Button("Ghost", Ui.IconLabel("\uE71A", "Arrêter"), () => { NotesWeb.Stop(); ShowPhone(); });
+                stop.HorizontalAlignment = HorizontalAlignment.Left; stop.Margin = new Thickness(0, 12, 0, 0); stop.IsEnabled = !demo;
+                tx.Children.Add(stop);
+                row.Children.Add(tx);
+                body.Children.Add(row);
+                body.Children.Add(Ui.Text("Seuls les appareils de ton réseau peuvent l'ouvrir, avec l'adresse secrète du QR code. Ça s'arrête tout seul après 30 minutes sans visite.", 11.5, FontWeights.Normal, "FaintText", new Thickness(0, 14, 0, 0)));
+            }
+            else
+            {
+                var exp = Ui.Text("MyDashboard affiche un QR code : vise-le avec le téléphone (même Wi-Fi que le PC) et tu lis tes notes, avec leurs cases à cocher, leurs images et les tableaux blancs. Rien ne passe par Internet.", 13, FontWeights.Normal, "SubText", new Thickness(0, 0, 0, 12));
+                exp.TextWrapping = TextWrapping.Wrap;
+                body.Children.Add(exp);
+                var err = Ui.Text("", 12.5, FontWeights.Normal, "SubText", new Thickness(0, 10, 0, 0)); err.TextWrapping = TextWrapping.Wrap; err.Foreground = new SolidColorBrush(Modules.C("#F87171"));
+                var go = Ui.Button("Primary", Ui.IconLabel("\uE8EA", "Afficher le QR code"), () =>
+                {
+                    try { NotesWeb.Start(); ShowPhone(); }
+                    catch (Exception ex) { err.Text = "Impossible : " + ex.Message; }
+                });
+                go.HorizontalAlignment = HorizontalAlignment.Left;
+                body.Children.Add(go);
+                body.Children.Add(err);
+                if (!ColisApp.PhoneShare.FirewallReady())
+                    body.Children.Add(Ui.Text("Si le téléphone n'arrive pas à ouvrir la page : autorise une fois MyDashboard dans le pare-feu, depuis Colis › Téléphone (même réglage).", 11.5, FontWeights.Normal, "FaintText", new Thickness(0, 10, 0, 0)));
+            }
+            st.Children.Add(Ui.Card(body, new Thickness(20, 16, 20, 16)));
+            right.Children.Add(st);
+            RenderList();
         }
 
         void ShowEmpty()
@@ -562,6 +682,18 @@ namespace MyDashboard.NotesApp
             if (tab == 30) { RenderFilters(); RenderList(); Open(Store.Pages[0]); QuickNote.ShowDemo(this); return; }
             RenderFilters();
             if (tab == 10) { RenderList(); ShowEmpty(); return; }
+            if (tab == 40)
+            {
+                Store.Pages[0].Remind = n.Date.AddDays(1).AddHours(18).ToString("o");
+                Store.Pages[3].Remind = n.Date.AddDays(3).AddHours(9).ToString("o");
+                Store.Pages[0].Preview = "Wipe à 20h sur le serveur onegrid. " + NoteEditor.Checked + " Mettre à jour le serveur " + NoteEditor.Unchecked + " Prévenir les 7 sur Discord " + NoteEditor.Unchecked + " Tester la nouvelle rad avec le Banc d'Essai";
+                Store.Pages[5].Preview = "Clé USB 32 Go pour le BIOS, ventilateurs 140 mm, pâte thermique Arctic MX-6 pour le serveur";
+                RenderFilters();
+                search.Text = "serveur";
+                Open(Store.Pages[0]);
+                return;
+            }
+            if (tab == 50) { RenderList(); ShowPhone(); return; }
             Open(tab == 20 ? Store.Pages[1] : Store.Pages[0]);
         }
     }

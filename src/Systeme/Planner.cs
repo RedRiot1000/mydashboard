@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -8,7 +8,7 @@ using System.Runtime.InteropServices;
 namespace MyDashboard.SystemeApp
 {
     public enum PowerAction { Shutdown, Restart, Sleep, Hibernate }
-    public enum Trigger { Delay, AtTime, NetworkCalm, ProcessGone }
+    public enum Trigger { Delay, AtTime, NetworkCalm, ProcessGone, SteamDone, WorkDone, Idle }
 
     /// <summary>Ce qui est programmé (une seule chose à la fois).</summary>
     public class Plan
@@ -20,6 +20,7 @@ namespace MyDashboard.SystemeApp
         public double CalmKBps = 150;               // NetworkCalm : sous ce débit…
         public int CalmMinutes = 5;                 // … pendant ce temps
         public bool Force;                          // fermer les programmes sans attendre (pour éteindre / redémarrer)
+        public int IdleMinutes = 30;                // Idle : sans clavier ni souris pendant ce temps
     }
 
     /// <summary>Programmateur d'extinction : surveille la condition, puis laisse 60 s pour annuler avant d'agir.</summary>
@@ -54,6 +55,12 @@ namespace MyDashboard.SystemeApp
                     return a + " à " + p.Due.ToString("HH:mm") + (p.Due.Date != now.Date ? " (demain)" : "") + " · dans " + Left(left);
                 case Trigger.NetworkCalm:
                     return a + " quand les téléchargements sont finis";
+                case Trigger.SteamDone:
+                    return a + " quand Steam a fini de télécharger";
+                case Trigger.WorkDone:
+                    return a + " quand MyDashboard a fini son travail";
+                case Trigger.Idle:
+                    return a + " après " + p.IdleMinutes + " min sans toucher au PC";
                 default:
                     return a + " quand « " + (p.ProcessLabel ?? p.ProcessName) + " » se ferme";
             }
@@ -101,6 +108,15 @@ namespace MyDashboard.SystemeApp
                     if (kbps >= p.CalmKBps) { CalmSince = null; return false; }
                     if (CalmSince == null) CalmSince = now;
                     return (now - CalmSince.Value).TotalMinutes >= p.CalmMinutes;
+                case Trigger.SteamDone:
+                case Trigger.WorkDone:
+                    // running = ça travaille encore ; on attend un petit moment de calme (Steam enchaîne les jeux, Colis les étapes)
+                    if (running) { ProcessSeen = true; CalmSince = null; return false; }
+                    if (!ProcessSeen) return false;
+                    if (CalmSince == null) CalmSince = now;
+                    return (now - CalmSince.Value).TotalSeconds >= (p.Trigger == Trigger.SteamDone ? 60 : 15);
+                case Trigger.Idle:
+                    return IdleSeconds() >= p.IdleMinutes * 60;
                 default:
                     if (running) { ProcessSeen = true; return false; }
                     return ProcessSeen;   // fermé après avoir été vu (pas s'il n'a jamais tourné)
@@ -140,6 +156,52 @@ namespace MyDashboard.SystemeApp
             lastBytes = total; lastAt = now;
             return r;
         }
+
+        [StructLayout(LayoutKind.Sequential)] struct LASTINPUTINFO { public uint cbSize, dwTime; }
+        [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LASTINPUTINFO plii);
+
+        /// <summary>Secondes depuis la dernière action au clavier ou à la souris (remplaçable pour les tests).</summary>
+        public static Func<double> IdleSeconds = () =>
+        {
+            var li = new LASTINPUTINFO { cbSize = (uint)Marshal.SizeOf(typeof(LASTINPUTINFO)) };
+            if (!GetLastInputInfo(ref li)) return 0;
+            return unchecked((uint)Environment.TickCount - li.dwTime) / 1000.0;
+        };
+
+        /// <summary>Jeux que Steam télécharge ou met à jour en ce moment (nom ou numéro), lus dans le registre de Steam.</summary>
+        public static List<string> SteamDownloading()
+        {
+            var l = new List<string>();
+            try
+            {
+                using (var apps = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam\Apps"))
+                {
+                    if (apps == null) return l;
+                    foreach (var id in apps.GetSubKeyNames())
+                        using (var k = apps.OpenSubKey(id))
+                        {
+                            if (k == null) continue;
+                            var u = k.GetValue("Updating");
+                            if (u is int && (int)u != 0) { var n = k.GetValue("Name") as string; l.Add(string.IsNullOrEmpty(n) ? "jeu n° " + id : n); }
+                        }
+                }
+            }
+            catch { }
+            return l;
+        }
+
+        /// <summary>Un travail de MyDashboard en cours (compression ou envoi Colis, conversion Fichiers, partage d'une vidéo de Capture).</summary>
+        public static Func<bool> WorkBusy = () =>
+        {
+            try
+            {
+                var sh = Shell.Current;
+                if (sh != null && sh.AllModules.Any(m => (m.Id == "colis" || m.Id == "fichiers") && m.Busy)) return true;
+                lock (CaptureApp.ShareJob.Jobs) if (CaptureApp.ShareJob.Jobs.Values.Any(j => !j.Done)) return true;
+            }
+            catch { }
+            return false;
+        };
 
         public static bool Running(string processName)
         {

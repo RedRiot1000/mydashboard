@@ -21,6 +21,13 @@ namespace MyDashboard.VeilleApp
         public bool Alert;                    // a déclenché une alerte
     }
 
+    /// <summary>Un relevé de prix (pour la courbe).</summary>
+    public class PricePoint
+    {
+        public DateTime T;
+        public double V;
+    }
+
     /// <summary>Une page surveillée.</summary>
     public class Watch
     {
@@ -43,6 +50,7 @@ namespace MyDashboard.VeilleApp
         public int Fails;
         public bool Unseen;                   // un changement pas encore regardé
         public List<WatchChange> History = new List<WatchChange>();
+        public List<PricePoint> Prices = new List<PricePoint>();   // prix : un point à chaque changement (et au moins un par jour)
     }
 
     public class PriceHit
@@ -87,6 +95,8 @@ namespace MyDashboard.VeilleApp
                 {
                     w.LastCheck = w.LastCheck.ToLocalTime(); w.LastChange = w.LastChange.ToLocalTime(); w.Added = w.Added.ToLocalTime();
                     foreach (var h in w.History) h.When = h.When.ToLocalTime();
+                    if (w.Prices == null) w.Prices = new List<PricePoint>();
+                    foreach (var q in w.Prices) q.T = q.T.ToLocalTime();
                 }
             }
             catch { }
@@ -407,8 +417,9 @@ namespace MyDashboard.VeilleApp
                         if (!first && Math.Abs(h.Value - w.Number) > 0.004)
                         {
                             ch = new WatchChange { When = DateTime.Now, Before = w.Value, After = h.Text };
-                            ch.Alert = w.Below <= 0 || h.Value <= w.Below;
+                            ch.Alert = PriceAlert(w.Below, w.Number, h.Value);
                         }
+                        RecordPrice(w, h.Value, DateTime.Now);
                         w.Number = h.Value; w.Value = h.Text; w.PriceIndex = h.Index;
                         break;
                     }
@@ -451,6 +462,45 @@ namespace MyDashboard.VeilleApp
                 if (w.History.Count > 50) w.History.RemoveRange(50, w.History.Count - 50);
             }
             return ch;
+        }
+
+        /// <summary>
+        /// Faut-il prévenir ? Sans seuil : à chaque changement. Avec un seuil : quand le prix passe dessous,
+        /// ou baisse encore une fois dessous (pas quand il remonte tout en restant dessous).
+        /// </summary>
+        public static bool PriceAlert(double below, double before, double now)
+        {
+            if (below <= 0) return true;
+            if (now > below + 0.004) return false;
+            return before > below + 0.004 || now < before - 0.004;
+        }
+
+        public const int MaxPrices = 500;
+
+        /// <summary>Note un prix pour la courbe : à chaque changement, et au moins un point par jour.</summary>
+        public static void RecordPrice(Watch w, double v, DateTime t)
+        {
+            if (w.Prices == null) w.Prices = new List<PricePoint>();
+            var last = w.Prices.Count > 0 ? w.Prices[w.Prices.Count - 1] : null;
+            if (last != null && Math.Abs(last.V - v) < 0.004 && (t - last.T).TotalHours < 24) return;
+            w.Prices.Add(new PricePoint { T = t, V = v });
+            if (w.Prices.Count > MaxPrices) w.Prices.RemoveRange(0, w.Prices.Count - MaxPrices);
+        }
+
+        /// <summary>Les points de la courbe ; pour une veille d'avant la courbe, refaits depuis l'historique.</summary>
+        public static List<PricePoint> PriceSeries(Watch w)
+        {
+            var l = new List<PricePoint>();
+            if (w.Prices != null && w.Prices.Count > 0) l.AddRange(w.Prices);
+            else
+            {
+                var hist = w.History.Where(c => c.After != null).OrderBy(c => c.When).ToList();
+                double a, b;
+                if (hist.Count > 0 && TryMoney(hist[0].Before, out a)) l.Add(new PricePoint { T = w.Added != DateTime.MinValue && w.Added < hist[0].When ? w.Added : hist[0].When.AddHours(-1), V = a });
+                foreach (var c in hist) if (TryMoney(c.After, out b)) l.Add(new PricePoint { T = c.When, V = b });
+                if (l.Count == 0 && w.Number > 0) l.Add(new PricePoint { T = w.Added != DateTime.MinValue ? w.Added : w.LastCheck, V = w.Number });
+            }
+            return l.OrderBy(x => x.T).ToList();
         }
 
         /// <summary>Ce qui s'affiche dans l'alerte.</summary>

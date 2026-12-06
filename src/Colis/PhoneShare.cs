@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -37,6 +37,10 @@ namespace MyDashboard.ColisApp
         static Thread acceptor;
         static readonly object gate = new object();
         public static TimeSpan IdleStop = TimeSpan.FromMinutes(30);
+
+        /// <summary>Pages en plus servies sous la même adresse (ex. Notes : « /notes »). Renvoie vrai si l'adresse est la sienne ; body null = introuvable.</summary>
+        public delegate bool ExtraRoute(string sub, string query, out string type, out byte[] body);
+        public static ExtraRoute Extra;
 
         public static bool Running { get { return listener != null; } }
         public static string ReceiveDir { get { return ReceiveDirOverride ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "MyDashboard"); } }
@@ -156,6 +160,12 @@ namespace MyDashboard.ColisApp
                     if (method == "GET" && (sub == "" || sub == "/")) { Send(s, 200, "text/html; charset=utf-8", Encoding.UTF8.GetBytes(Page(query))); return; }
                     if (method == "GET" && sub.StartsWith("/f/")) { int idx; if (int.TryParse(sub.Substring(3), out idx)) { ServeFile(s, idx, headers); return; } }
                     if (method == "POST" && sub == "/up") { Upload(s, rd, headers); return; }
+                    var extra = Extra;
+                    if (method == "GET" && extra != null)
+                    {
+                        string type; byte[] body;
+                        if (extra(sub, query, out type, out body)) { Send(s, body == null ? 404 : 200, body == null ? "text/plain; charset=utf-8" : type, body ?? Encoding.UTF8.GetBytes("Introuvable")); return; }
+                    }
                     Send(s, 404, "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("Introuvable"));
                 }
                 catch (Exception ex) { Debug.WriteLine(ex); }

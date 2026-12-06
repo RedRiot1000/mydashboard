@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -26,8 +26,8 @@ namespace MyDashboard.TraficApp
         protected override FrameworkElement Build() { page = new TraficPage(Shell.Current.Still); return page; }
         public override void OnShown() { page.Shown(); }
         public override void OnHidden() { if (page != null) page.Hidden(); }
-        /// <summary>Rendus : 0 programmes, 1 qualité (état réel), 2 qualité exemple Wi-Fi, 3 qualité exemple ligne qui coupe.</summary>
-        public override void SelectTab(int i) { var v = View; page.Select(i == 0 ? 0 : 1); if (i > 0) page.QualTab.Demo(i - 1); }
+        /// <summary>Rendus : 0 programmes, 1 qualité (état réel), 2 qualité exemple Wi-Fi, 3 qualité exemple ligne qui coupe, 4 en partie (réel), 5 en partie (exemple).</summary>
+        public override void SelectTab(int i) { var v = View; if (i >= 4) { page.Select(2); page.GameTab.Demo(i - 4); return; } page.Select(i == 0 ? 0 : 1); if (i > 0) page.QualTab.Demo(i - 1); }
 
         public TraficModule()
         {
@@ -36,6 +36,8 @@ namespace MyDashboard.TraficApp
                 Application.Current.Dispatcher.BeginInvoke(new Action(() => { if (Shell.Current != null && !Shell.Current.Still) Traffic.Start(); }), DispatcherPriority.ApplicationIdle);
             if (Quality.Settings.Enabled && Application.Current != null)
                 Application.Current.Dispatcher.BeginInvoke(new Action(() => { if (Shell.Current != null && !Shell.Current.Still) Quality.Start(); }), DispatcherPriority.ApplicationIdle);
+            if (GameNet.Settings.Enabled && Application.Current != null)
+                Application.Current.Dispatcher.BeginInvoke(new Action(() => { if (Shell.Current != null && !Shell.Current.Still) GameNet.Start(); }), DispatcherPriority.ApplicationIdle);
         }
 
         public override HomeStatus GetHomeStatus()
@@ -58,7 +60,8 @@ namespace MyDashboard.TraficApp
         readonly StackPanel content = new StackPanel { Margin = new Thickness(0, 0, 10, 16) };
         readonly StackPanel progView = new StackPanel();
         public QualityView QualTab;
-        RadioButton tabProg, tabQual;
+        public GameView GameTab;
+        RadioButton tabProg, tabQual, tabGame;
         int tab;
         readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         bool working;
@@ -77,15 +80,17 @@ namespace MyDashboard.TraficApp
             Children.Add(outer);
             QualTab = new QualityView(still) { Margin = new Thickness(0, 0, 10, 16), Visibility = Visibility.Collapsed };
             var host = new Grid();
-            host.Children.Add(content); host.Children.Add(QualTab);
+            GameTab = new GameView(still) { Margin = new Thickness(0, 0, 10, 16), Visibility = Visibility.Collapsed };
+            host.Children.Add(content); host.Children.Add(QualTab); host.Children.Add(GameTab);
             var scroll = new ScrollViewer { Content = host, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
 
             // ---------- en-tête
             var head = new DockPanel { Margin = new Thickness(0, 0, 10, 16) };
             var tabs = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             tabProg = Seg("", "Programmes", true); tabQual = Seg("", "Qualité de connexion", false);
-            tabs.Children.Add(tabProg); tabs.Children.Add(tabQual);
-            tabProg.Checked += (s, e) => Select(0); tabQual.Checked += (s, e) => Select(1);
+            tabGame = Seg("", "En partie", false);
+            tabs.Children.Add(tabProg); tabs.Children.Add(tabQual); tabs.Children.Add(tabGame);
+            tabProg.Checked += (s, e) => Select(0); tabQual.Checked += (s, e) => Select(1); tabGame.Checked += (s, e) => Select(2);
             DockPanel.SetDock(tabs, Dock.Right); head.Children.Add(tabs);
             var titleRow = new StackPanel { Orientation = Orientation.Horizontal };
             titleRow.Children.Add(Ui.GlyphTile("", 42, 20, 13, new[] { Modules.C("#0EA5E9"), Modules.C("#6366F1"), Modules.C("#22D3EE") }));
@@ -184,14 +189,17 @@ namespace MyDashboard.TraficApp
             tab = t;
             content.Visibility = t == 0 ? Visibility.Visible : Visibility.Collapsed;
             QualTab.Visibility = t == 1 ? Visibility.Visible : Visibility.Collapsed;
-            var rb = t == 0 ? tabProg : tabQual;
+            GameTab.Visibility = t == 2 ? Visibility.Visible : Visibility.Collapsed;
+            var rb = t == 0 ? tabProg : t == 1 ? tabQual : tabGame;
             if (rb.IsChecked != true) rb.IsChecked = true;
             if (t == 1) QualTab.Shown(); else QualTab.Hidden();
+            if (t == 2) GameTab.Shown(); else GameTab.Hidden();
         }
 
         public void Shown()
         {
             if (tab == 1) QualTab.Shown();
+            if (tab == 2) GameTab.Shown();
             if (still)
             {
                 // rendu de vérification : une lecture directe si le lecteur est autorisé
@@ -209,7 +217,7 @@ namespace MyDashboard.TraficApp
             timer.Start();
         }
 
-        public void Hidden() { timer.Stop(); QualTab.Hidden(); }
+        public void Hidden() { timer.Stop(); QualTab.Hidden(); GameTab.Hidden(); }
 
         void SetEnabled(bool on)
         {
