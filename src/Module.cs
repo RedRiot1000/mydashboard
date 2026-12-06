@@ -114,6 +114,7 @@ namespace MyDashboard
                 new ColisApp.ColisModule(),
                 new MasqueApp.MasqueModule(),
                 new DisqueApp.DisqueModule(),
+                new SanteApp.SanteModule(),
                 new FichiersApp.FichiersModule(),
                 new SystemeApp.SystemeModule(),
                 new VeilleApp.VeilleModule(),

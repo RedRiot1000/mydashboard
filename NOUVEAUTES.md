@@ -3,6 +3,12 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.2.7 — 6 décembre 2026
+- Nouvelle page « Santé des disques » : pour chaque disque, un verdict clair (en bonne santé, à surveiller, va lâcher), ce qu'il faut faire, et le détail (secteurs abîmés, usure des SSD, heures d'allumage, température, erreurs de câble, erreurs du journal de Windows).
+- « Vérification détaillée » : lit ce que chaque disque sait de lui-même (demande l'autorisation administrateur). Chaque lecture est gardée pour voir si un disque empire d'un jour à l'autre.
+- MyDashboard prévient tout seul quand de nouvelles erreurs de disque apparaissent.
+- Fichiers, onglet Convertir : refait en trois étapes numérotées (1. choisis les fichiers, 2. choisis le format, 3. lance la conversion), avec une grande zone où glisser ses fichiers, le nom que prendra chaque fichier, une phrase qui résume ce qui va se passer et un bouton pour ouvrir le résultat. Les réglages de taille et de qualité sont rangés dans « Plus de réglages ».
+
 ## 0.2.6 — 6 décembre 2026
 - Nouvelle page « Fichiers », avec trois outils.
 - Renommer : des dizaines de fichiers d'un coup. Remplacer un mot (ou une expression régulière), ajouter au début ou à la fin, changer les majuscules, numéroter, ajouter la date de prise de vue des photos (ou de modification), changer l'extension. Un aperçu montre chaque nouveau nom avant de valider, les soucis (nom déjà pris, caractère interdit) sont en rouge, et le dernier renommage peut être annulé.

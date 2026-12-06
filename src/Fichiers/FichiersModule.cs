@@ -367,34 +367,6 @@ namespace MyDashboard.FichiersApp
         volatile bool stopFlag;
         public bool Converting { get; private set; }
 
-        void BuildConvert()
-        {
-            var fb = new StackPanel();
-            var btns = new WrapPanel();
-            var add = Ui.Button("Ghost", Ui.IconLabel("\uE8E5", "Ajouter des fichiers"), () => { var f = PickFiles("Fichiers à convertir"); if (f != null) AddConvert(f); });
-            var addDir = Ui.Button("Ghost", Ui.IconLabel("\uE8B7", "Tout un dossier"), () => { var d = FolderPicker.Pick(Owner, "Dossier à convertir", null); if (d != null) AddConvert(new[] { d }); });
-            var clear = Ui.Button("Link", "Vider la liste", () => { if (Converting) return; jobs.Clear(); RefreshConvert(); });
-            add.Margin = new Thickness(0, 0, 8, 0); addDir.Margin = new Thickness(0, 0, 8, 0); clear.VerticalAlignment = VerticalAlignment.Center;
-            foreach (var b in new[] { add, addDir }) b.IsEnabled = !still;
-            btns.Children.Add(add); btns.Children.Add(addDir); btns.Children.Add(clear);
-            fb.Children.Add(btns);
-            convList = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
-            fb.Children.Add(convList);
-            convertView.Children.Add(Section("Fichiers à convertir", "Images, vidéos et sons. Le fichier converti est rangé à côté de l'original, qui n'est pas touché.", fb));
-
-            convOptions = new StackPanel();
-            convertView.Children.Add(Section("Convertir en", null, convOptions));
-
-            var act = new WrapPanel();
-            convGo = Ui.Button("Primary", Ui.IconLabel("\uE8AB", "Convertir"), StartConvert); convGo.Margin = new Thickness(0, 0, 8, 0);
-            convStop = Ui.Button("Ghost", Ui.IconLabel("\uE71A", "Arrêter"), StopConvert); convStop.Margin = new Thickness(0, 0, 8, 0);
-            convOpen = Ui.Button("Ghost", Ui.IconLabel("\uE838", "Ouvrir le dossier"), () => { var j = jobs.LastOrDefault(x => x.State == "fini"); if (j != null) ShowInExplorer(j.Output); }); convOpen.Margin = new Thickness(0, 0, 12, 0);
-            act.Children.Add(convGo); act.Children.Add(convStop); act.Children.Add(convOpen);
-            convStatus = Small(""); act.Children.Add(convStatus);
-            var ac = Ui.Card(act, new Thickness(20, 14, 20, 14)); convertView.Children.Add(ac);
-            RefreshConvert();
-        }
-
         void AddConvert(IEnumerable<string> paths)
         {
             if (Converting) { Shell.Current.Toast("Une conversion est en cours : attends la fin pour en ajouter d'autres", ""); return; }
@@ -416,27 +388,136 @@ namespace MyDashboard.FichiersApp
 
         static string Size(long b) { return b >= 1L << 30 ? (b / 1073741824.0).ToString("0.0", Fr) + " Go" : b >= 1 << 20 ? (b / 1048576.0).ToString("0.0", Fr) + " Mo" : Math.Max(1, b / 1024) + " Ko"; }
 
+        Border convStep2, convStep3;
+        TextBlock convSummary;
+        bool convMore;
+
+        static readonly Dictionary<string, string> ConvHints = new Dictionary<string, string>
+        {
+            { "img:jpg", "photo légère, s'ouvre partout" }, { "img:png", "sans perte, garde la transparence" }, { "img:webp", "très léger, pour le web" },
+            { "img:ico", "icône Windows" }, { "img:bmp", "brut, sans compression" }, { "img:gif", "ancien format, 256 couleurs" }, { "img:tiff", "impression, sans perte" },
+            { "vid:mp4", "lisible partout (conseillé)" }, { "vid:mkv", "garde toutes les pistes" }, { "vid:webm", "pour le web" }, { "vid:gif", "petite animation sans son" },
+            { "vid:mp3", "garder juste le son" }, { "vid:wav", "le son, sans perte" },
+            { "aud:mp3", "lisible partout (conseillé)" }, { "aud:wav", "sans perte, gros fichier" }, { "aud:flac", "sans perte, plus léger" }, { "aud:ogg", "léger, jeux et web" },
+            { "aud:m4a", "Apple, iPhone" }, { "aud:opus", "très léger, idéal pour la voix" },
+        };
+
+        void BuildConvert()
+        {
+            // 1. les fichiers
+            var fb = new StackPanel();
+            fb.Children.Add(ConvDropZone());
+            convList = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
+            fb.Children.Add(convList);
+            convertView.Children.Add(Section("1.  Choisis les fichiers", "Des images, des vidéos ou des sons, tu peux mélanger.", fb));
+
+            // 2. le format
+            convOptions = new StackPanel();
+            convStep2 = Section("2.  Choisis le format voulu", null, convOptions);
+            convertView.Children.Add(convStep2);
+
+            // 3. convertir
+            var act = new StackPanel();
+            convSummary = Ui.Text("", 13, FontWeights.Normal, "SubText", new Thickness(0, 0, 0, 12)); convSummary.TextWrapping = TextWrapping.Wrap;
+            act.Children.Add(convSummary);
+            var btns = new WrapPanel();
+            convGo = Ui.Button("Primary", Ui.IconLabel("", "Convertir"), StartConvert); convGo.Margin = new Thickness(0, 0, 8, 0);
+            convStop = Ui.Button("Ghost", Ui.IconLabel("", "Arrêter"), StopConvert); convStop.Margin = new Thickness(0, 0, 8, 0);
+            convOpen = Ui.Button("Ghost", Ui.IconLabel("", "Voir les fichiers convertis"), () => { var j = jobs.LastOrDefault(x => x.State == "fini"); if (j != null) ShowInExplorer(j.Output); }); convOpen.Margin = new Thickness(0, 0, 12, 0);
+            btns.Children.Add(convGo); btns.Children.Add(convStop); btns.Children.Add(convOpen);
+            convStatus = Small(""); convStatus.VerticalAlignment = VerticalAlignment.Center; btns.Children.Add(convStatus);
+            act.Children.Add(btns);
+            convStep3 = Section("3.  Lance la conversion", null, act);
+            convertView.Children.Add(convStep3);
+            RefreshConvert();
+        }
+
+        UIElement ConvDropZone()
+        {
+            var g = new Grid { MinHeight = 120 };
+            var rect = new System.Windows.Shapes.Rectangle { RadiusX = 12, RadiusY = 12, StrokeThickness = 1.5, StrokeDashArray = new DoubleCollection { 5, 4 }, Stroke = Ui.Res("FaintText"), Opacity = 0.7,
+                Fill = new SolidColorBrush(Color.FromArgb(0x0C, 255, 255, 255)) };
+            g.Children.Add(rect);
+            var sp = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16) };
+            var ic = Ui.Icon("", 26, "SubText"); ic.HorizontalAlignment = HorizontalAlignment.Center;
+            sp.Children.Add(ic);
+            sp.Children.Add(Ui.Text("Glisse tes fichiers ici, sur la fenêtre", 15, FontWeights.SemiBold, "Text", new Thickness(0, 8, 0, 0), TextAlignment.Center));
+            sp.Children.Add(Ui.Text("ou choisis-les :", 12, FontWeights.Normal, "FaintText", new Thickness(0, 2, 0, 0), TextAlignment.Center));
+            var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 10, 0, 0) };
+            var add = Ui.Button("Ghost", Ui.IconLabel("", "Choisir des fichiers"), () => { var f = PickFiles("Fichiers à convertir"); if (f != null) AddConvert(f); });
+            var addDir = Ui.Button("Ghost", Ui.IconLabel("", "Tout un dossier"), () => { var d = FolderPicker.Pick(Owner, "Dossier à convertir", null); if (d != null) AddConvert(new[] { d }); });
+            add.Margin = new Thickness(0, 0, 8, 0);
+            add.IsEnabled = addDir.IsEnabled = !still;
+            row.Children.Add(add); row.Children.Add(addDir);
+            sp.Children.Add(row);
+            g.Children.Add(sp);
+            return g;
+        }
+
+        static string KindWord(Kind k, int n)
+        {
+            var w = k == Kind.Image ? "image" : k == Kind.Video ? "vidéo" : "son";
+            return n + " " + w + (n > 1 ? "s" : "");
+        }
+
+        static string Becomes(Kind k, int n)
+        {
+            if (n > 1) return "Tes " + KindWord(k, n) + " deviendront :";
+            return k == Kind.Image ? "Ton image deviendra :" : k == Kind.Video ? "Ta vidéo deviendra :" : "Ton son deviendra :";
+        }
+
+        static string TargetLabel(Kind k, string ext)
+        {
+            var list = k == Kind.Image ? Converter.ImageTargets : k == Kind.Video ? Converter.VideoTargets : Converter.AudioTargets;
+            var t = list.FirstOrDefault(x => x[0] == ext);
+            return t != null ? t[1] : ext.ToUpperInvariant();
+        }
+
         void RefreshConvert()
         {
             convList.Children.Clear();
-            if (jobs.Count == 0) convList.Children.Add(Ui.Text("Ou glisse des fichiers (ou un dossier) sur la fenêtre.", 12.5, FontWeights.Normal, "FaintText", new Thickness(0)));
+            var waiting = jobs.Where(j => j.State == "attente").ToList();
+            if (jobs.Count > 0)
+            {
+                var head = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
+                var clear = Ui.Button("Link", "Tout retirer", () => { if (Converting) return; jobs.Clear(); RefreshConvert(); });
+                clear.Visibility = Converting ? Visibility.Collapsed : Visibility.Visible; clear.IsEnabled = !still;
+                DockPanel.SetDock(clear, Dock.Right); head.Children.Add(clear);
+                var counts = jobs.GroupBy(j => j.Kind).OrderBy(g => g.Key).Select(g => KindWord(g.Key, g.Count()));
+                head.Children.Add(Ui.Text(string.Join(", ", counts), 12.5, FontWeights.SemiBold, "SubText", new Thickness(0, 4, 0, 0)));
+                convList.Children.Add(head);
+            }
             foreach (var j in jobs.Take(200))
             {
                 var row = new DockPanel { Margin = new Thickness(0, 3, 0, 3) };
-                var ic = Ui.Icon(j.Kind == Kind.Image ? "\uEB9F" : j.Kind == Kind.Video ? "\uE714" : "\uE8D6", 14, "SubText"); ic.Margin = new Thickness(0, 2, 10, 0); ic.VerticalAlignment = VerticalAlignment.Top;
+                var ic = Ui.Icon(j.Kind == Kind.Image ? "" : j.Kind == Kind.Video ? "" : "", 14, "SubText"); ic.Margin = new Thickness(0, 2, 10, 0); ic.VerticalAlignment = VerticalAlignment.Top;
                 DockPanel.SetDock(ic, Dock.Left); row.Children.Add(ic);
+                var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
                 string st; Brush br = null;
                 switch (j.State)
                 {
                     case "encours": st = (int)(j.Progress * 100) + " %"; br = new SolidColorBrush(Amber); break;
-                    case "fini": st = "→ " + Path.GetFileName(j.Output) + (File.Exists(j.Output) ? " (" + Size(new FileInfo(j.Output).Length) + ")" : ""); br = new SolidColorBrush(Green); break;
+                    case "fini": st = "✓ " + Path.GetFileName(j.Output) + (File.Exists(j.Output) ? " (" + Size(new FileInfo(j.Output).Length) + ")" : ""); br = new SolidColorBrush(Green); break;
                     case "erreur": st = "échec : " + j.Error; br = new SolidColorBrush(Red); break;
                     case "annule": st = "arrêté"; break;
-                    default: st = "→ ." + Converter.TargetExt(j.Kind, opt); break;
+                    default: st = "deviendra « " + Path.GetFileNameWithoutExtension(j.Source) + "." + Converter.TargetExt(j.Kind, opt) + " »"; break;
                 }
                 var stt = Ui.Text(st, 12, FontWeights.Normal, "FaintText", new Thickness(12, 0, 0, 0)); if (br != null) stt.Foreground = br;
-                stt.MaxWidth = 420; stt.TextTrimming = TextTrimming.CharacterEllipsis; stt.ToolTip = j.Error ?? j.Output;
-                DockPanel.SetDock(stt, Dock.Right); row.Children.Add(stt);
+                stt.MaxWidth = 380; stt.TextTrimming = TextTrimming.CharacterEllipsis; stt.ToolTip = j.Error ?? j.Output;
+                right.Children.Add(stt);
+                if (j.State == "fini")
+                {
+                    var jj = j;
+                    var see = Ui.Button("Link", "Ouvrir", () => { try { Process.Start(new ProcessStartInfo(jj.Output) { UseShellExecute = true }); } catch { } });
+                    see.Margin = new Thickness(8, -2, 0, 0); see.IsEnabled = !still; right.Children.Add(see);
+                }
+                if (j.State == "attente" && !Converting)
+                {
+                    var jj = j;
+                    var rm = Ui.Button("Link", "✕", () => { jobs.Remove(jj); RefreshConvert(); });
+                    rm.ToolTip = "Retirer de la liste"; rm.Margin = new Thickness(8, -2, 0, 0); rm.IsEnabled = !still; right.Children.Add(rm);
+                }
+                DockPanel.SetDock(right, Dock.Right); row.Children.Add(right);
                 var nm = Ui.Text(Path.GetFileName(j.Source) + "   ", 12.5, FontWeights.Normal, "Text", new Thickness(0)); nm.TextTrimming = TextTrimming.CharacterEllipsis; nm.ToolTip = j.Source;
                 var inner = new StackPanel();
                 var line = new StackPanel { Orientation = Orientation.Horizontal };
@@ -456,54 +537,113 @@ namespace MyDashboard.FichiersApp
             }
             if (jobs.Count > 200) convList.Children.Add(Small("… et " + (jobs.Count - 200) + " autres."));
             RefreshOptions();
-            int todo = jobs.Count(j => j.State == "attente");
+
+            // étape 3 : ce qui va se passer
+            int todo = waiting.Count;
+            convStep2.Opacity = jobs.Count == 0 ? 0.5 : 1;
+            convStep3.Opacity = todo == 0 && !Converting && !jobs.Any(j => j.State == "fini") ? 0.5 : 1;
+            if (todo > 0)
+            {
+                var parts = waiting.GroupBy(j => j.Kind).OrderBy(g => g.Key).Select(g => KindWord(g.Key, g.Count()) + " en " + TargetLabel(g.Key, Converter.TargetExt(g.Key, opt)));
+                var dirs = waiting.Select(j => Path.GetDirectoryName(j.Source)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                convSummary.Text = "On va convertir " + string.Join(", ", parts) + ". Chaque nouveau fichier est rangé à côté de l'original"
+                    + (dirs.Count == 1 ? " (dans " + dirs[0] + ")" : "") + ", avec le même nom. Les originaux ne sont pas touchés.";
+            }
+            else if (Converting) convSummary.Text = "Conversion en cours… tu peux continuer à utiliser le PC.";
+            else if (jobs.Any(j => j.State == "fini")) convSummary.Text = "C'est fait : les fichiers convertis sont à côté des originaux. Ajoute d'autres fichiers pour recommencer.";
+            else convSummary.Text = "Ajoute d'abord des fichiers à l'étape 1.";
             convGo.IsEnabled = todo > 0 && !Converting && !still;
+            convGo.Visibility = Converting ? Visibility.Collapsed : Visibility.Visible;
             convStop.Visibility = Converting ? Visibility.Visible : Visibility.Collapsed;
             convOpen.Visibility = jobs.Any(j => j.State == "fini") && !Converting ? Visibility.Visible : Visibility.Collapsed;
             ((StackPanel)convGo.Content).Children.OfType<TextBlock>().Last().Text = todo == 0 ? "Convertir" : "Convertir " + todo + " fichier" + (todo > 1 ? "s" : "");
         }
 
+        WrapPanel Tiles(string group, string prefix, string[][] choices, string current, Action<string> set)
+        {
+            var w = new WrapPanel();
+            foreach (var ch in choices)
+            {
+                var sp = new StackPanel { Margin = new Thickness(2, 1, 2, 2) };
+                sp.Children.Add(new TextBlock { Text = ch[1], FontWeight = FontWeights.SemiBold, FontSize = 13 });
+                string h;
+                if (ConvHints.TryGetValue(prefix + ":" + ch[0], out h)) sp.Children.Add(new TextBlock { Text = h, FontSize = 11, Opacity = 0.65, Margin = new Thickness(0, 1, 0, 0) });
+                var rb = new RadioButton { Content = sp, GroupName = group, IsChecked = ch[0] == current, Margin = new Thickness(0, 0, 8, 8), MinWidth = 150 };
+                rb.SetResourceReference(FrameworkElement.StyleProperty, "Chip");
+                var val = ch[0];
+                rb.Checked += (s, ev) => set(val);
+                w.Children.Add(rb);
+            }
+            return w;
+        }
+
         void RefreshOptions()
         {
             convOptions.Children.Clear();
-            var kinds = new HashSet<Kind>(jobs.Select(j => j.Kind));
-            if (kinds.Count == 0) { convOptions.Children.Add(Ui.Text("Les formats proposés dépendent des fichiers ajoutés.", 12.5, FontWeights.Normal, "FaintText", new Thickness(0))); return; }
-            bool lockUi = Converting;
+            var kinds = jobs.Where(j => j.State == "attente" || j.State == "encours").GroupBy(j => j.Kind).ToDictionary(g => g.Key, g => g.Count());
+            if (kinds.Count == 0)
+            {
+                convOptions.Children.Add(Ui.Text(jobs.Count == 0 ? "Les formats possibles apparaîtront ici dès que tu auras ajouté des fichiers." : "Rien à convertir pour l'instant.", 12.5, FontWeights.Normal, "FaintText", new Thickness(0)));
+                return;
+            }
             Action re = () => RefreshConvert();
-            if (kinds.Contains(Kind.Image))
+            Func<string, TextBlock> head = t => Ui.Text(t, 13, FontWeights.SemiBold, "SubText", new Thickness(0, convOptions.Children.Count > 0 ? 8 : 0, 0, 8));
+            if (kinds.ContainsKey(Kind.Image))
             {
-                convOptions.Children.Add(Row("Images", Chips("cv-img", Converter.ImageTargets, opt.ImageTo, v => { opt.ImageTo = v; re(); })));
-                if (opt.ImageTo != "ico")
-                    convOptions.Children.Add(Row("Taille", Chips("cv-imax", new[] { new[] { "0", "D'origine" }, new[] { "3840", "3840 px max" }, new[] { "1920", "1920 px" }, new[] { "1280", "1280 px" }, new[] { "800", "800 px" } }, opt.ImageMax.ToString(), v => opt.ImageMax = int.Parse(v))));
-                else convOptions.Children.Add(Row("", Small("Icône Windows de 16 à 256 px, image centrée sur fond transparent.")));
-                if (opt.ImageTo == "jpg" || opt.ImageTo == "webp")
-                    convOptions.Children.Add(Row("Qualité", Chips("cv-iq", new[] { new[] { "95", "Maximale" }, new[] { "90", "Haute" }, new[] { "80", "Normale" }, new[] { "65", "Légère" } }, opt.ImageQuality.ToString(), v => opt.ImageQuality = int.Parse(v))));
+                convOptions.Children.Add(head(Becomes(Kind.Image, kinds[Kind.Image])));
+                convOptions.Children.Add(Tiles("cv-img", "img", Converter.ImageTargets, opt.ImageTo, v => { opt.ImageTo = v; re(); }));
             }
-            if (kinds.Contains(Kind.Video))
+            if (kinds.ContainsKey(Kind.Video))
             {
-                convOptions.Children.Add(Row("Vidéos", Chips("cv-vid", Converter.VideoTargets, opt.VideoTo, v => { opt.VideoTo = v; re(); })));
-                if (opt.VideoTo == "mp4" || opt.VideoTo == "mkv" || opt.VideoTo == "webm" || opt.VideoTo == "gif")
-                    convOptions.Children.Add(Row("Taille", Chips("cv-vh", new[] { new[] { "0", opt.VideoTo == "gif" ? "480p (conseillé)" : "D'origine" }, new[] { "1080", "1080p" }, new[] { "720", "720p" }, new[] { "480", "480p" } }, opt.VideoHeight.ToString(), v => { opt.VideoHeight = int.Parse(v); re(); })));
-                if (opt.VideoTo == "mp4" || opt.VideoTo == "mkv" || opt.VideoTo == "webm")
+                convOptions.Children.Add(head(Becomes(Kind.Video, kinds[Kind.Video])));
+                convOptions.Children.Add(Tiles("cv-vid", "vid", Converter.VideoTargets, opt.VideoTo, v => { opt.VideoTo = v; re(); }));
+            }
+            if (kinds.ContainsKey(Kind.Audio))
+            {
+                convOptions.Children.Add(head(Becomes(Kind.Audio, kinds[Kind.Audio])));
+                convOptions.Children.Add(Tiles("cv-aud", "aud", Converter.AudioTargets, opt.AudioTo, v => { opt.AudioTo = v; re(); }));
+            }
+
+            // réglages fins, repliés par défaut (les valeurs de départ conviennent presque toujours)
+            var more = Ui.Button("Link", (convMore ? "▾ Masquer" : "▸ Plus de réglages") + " (taille, qualité)", () => { convMore = !convMore; re(); });
+            more.HorizontalAlignment = HorizontalAlignment.Left; more.Margin = new Thickness(-4, 4, 0, 0); more.IsEnabled = !still;
+            convOptions.Children.Add(more);
+            if (convMore)
+            {
+                var adv = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
+                if (kinds.ContainsKey(Kind.Image))
                 {
-                    var q = new List<string[]>();
-                    if (opt.VideoTo != "webm" && opt.VideoHeight == 0) q.Add(new[] { "0", "Sans réencoder (instantané)" });
-                    q.Add(new[] { "1", "Haute" }); q.Add(new[] { "2", "Normale" }); q.Add(new[] { "3", "Légère" });
-                    if (opt.VideoQuality == 0 && (opt.VideoTo == "webm" || opt.VideoHeight > 0)) opt.VideoQuality = 1;
-                    convOptions.Children.Add(Row("Qualité", Chips("cv-vq", q.ToArray(), opt.VideoQuality.ToString(), v => opt.VideoQuality = int.Parse(v)),
-                        Small(opt.VideoQuality == 0 ? "change juste l'emballage : aucune perte, quelques secondes" : "réencoder prend du temps (à peu près la durée de la vidéo)")));
+                    if (opt.ImageTo != "ico")
+                        adv.Children.Add(Row("Taille des images", Chips("cv-imax", new[] { new[] { "0", "D'origine" }, new[] { "3840", "3840 px max" }, new[] { "1920", "1920 px" }, new[] { "1280", "1280 px" }, new[] { "800", "800 px" } }, opt.ImageMax.ToString(), v => opt.ImageMax = int.Parse(v))));
+                    else adv.Children.Add(Row("Icône", Small("Icône Windows de 16 à 256 px, image centrée sur fond transparent.")));
+                    if (opt.ImageTo == "jpg" || opt.ImageTo == "webp")
+                        adv.Children.Add(Row("Qualité des images", Chips("cv-iq", new[] { new[] { "95", "Maximale" }, new[] { "90", "Haute" }, new[] { "80", "Normale" }, new[] { "65", "Légère" } }, opt.ImageQuality.ToString(), v => opt.ImageQuality = int.Parse(v))));
                 }
-                if (opt.VideoTo == "gif") convOptions.Children.Add(Row("", Small("15 images par seconde. Un GIF devient vite lourd : garde-le court.")));
+                if (kinds.ContainsKey(Kind.Video))
+                {
+                    if (opt.VideoTo == "mp4" || opt.VideoTo == "mkv" || opt.VideoTo == "webm" || opt.VideoTo == "gif")
+                        adv.Children.Add(Row("Taille des vidéos", Chips("cv-vh", new[] { new[] { "0", opt.VideoTo == "gif" ? "480p (conseillé)" : "D'origine" }, new[] { "1080", "1080p" }, new[] { "720", "720p" }, new[] { "480", "480p" } }, opt.VideoHeight.ToString(), v => { opt.VideoHeight = int.Parse(v); re(); })));
+                    if (opt.VideoTo == "mp4" || opt.VideoTo == "mkv" || opt.VideoTo == "webm")
+                    {
+                        var q = new List<string[]>();
+                        if (opt.VideoTo != "webm" && opt.VideoHeight == 0) q.Add(new[] { "0", "Sans réencoder (instantané)" });
+                        q.Add(new[] { "1", "Haute" }); q.Add(new[] { "2", "Normale" }); q.Add(new[] { "3", "Légère" });
+                        if (opt.VideoQuality == 0 && (opt.VideoTo == "webm" || opt.VideoHeight > 0)) opt.VideoQuality = 1;
+                        adv.Children.Add(Row("Qualité des vidéos", Chips("cv-vq", q.ToArray(), opt.VideoQuality.ToString(), v => { opt.VideoQuality = int.Parse(v); re(); }),
+                            Small(opt.VideoQuality == 0 ? "change juste l'emballage : aucune perte, quelques secondes" : "réencoder prend du temps (à peu près la durée de la vidéo)")));
+                    }
+                    if (opt.VideoTo == "gif") adv.Children.Add(Row("", Small("15 images par seconde. Un GIF devient vite lourd : garde-le court.")));
+                }
+                bool lossy = kinds.ContainsKey(Kind.Audio) && (opt.AudioTo == "mp3" || opt.AudioTo == "ogg" || opt.AudioTo == "m4a" || opt.AudioTo == "opus")
+                    || kinds.ContainsKey(Kind.Video) && opt.VideoTo == "mp3";
+                if (lossy)
+                    adv.Children.Add(Row("Qualité du son", Chips("cv-ak", new[] { new[] { "320", "320 kb/s" }, new[] { "192", "192 kb/s" }, new[] { "128", "128 kb/s" } }, opt.AudioKbps.ToString(), v => opt.AudioKbps = int.Parse(v))));
+                if (adv.Children.Count == 0) adv.Children.Add(Small("Rien à régler pour ce format."));
+                convOptions.Children.Add(adv);
             }
-            if (kinds.Contains(Kind.Audio))
-                convOptions.Children.Add(Row("Sons", Chips("cv-aud", Converter.AudioTargets, opt.AudioTo, v => { opt.AudioTo = v; re(); })));
-            bool lossy = kinds.Contains(Kind.Audio) && (opt.AudioTo == "mp3" || opt.AudioTo == "ogg" || opt.AudioTo == "m4a" || opt.AudioTo == "opus")
-                || kinds.Contains(Kind.Video) && opt.VideoTo == "mp3";
-            if (lossy)
-                convOptions.Children.Add(Row("Qualité du son", Chips("cv-ak", new[] { new[] { "320", "320 kb/s" }, new[] { "192", "192 kb/s" }, new[] { "128", "128 kb/s" } }, opt.AudioKbps.ToString(), v => opt.AudioKbps = int.Parse(v))));
             if (!still && jobs.Any(j => j.State == "attente" && Converter.NeedsFfmpeg(j.Source, opt)) && !Video.Ready)
-                convOptions.Children.Add(Row("", Small("Il faut ffmpeg (l'outil libre de conversion vidéo et son, environ 90 Mo) : il sera téléchargé une fois au premier clic sur Convertir.", "SubText")));
-            foreach (var c in convOptions.Children.OfType<UIElement>()) c.IsEnabled = !lockUi;
+                convOptions.Children.Add(Small("Les vidéos et les sons ont besoin de ffmpeg (outil libre, environ 90 Mo) : il sera téléchargé une seule fois au premier clic sur Convertir.", "SubText"));
+            foreach (var c in convOptions.Children.OfType<UIElement>()) c.IsEnabled = !Converting;
         }
 
         void StartConvert()
@@ -725,6 +865,7 @@ namespace MyDashboard.FichiersApp
                 rulesCard = Section("Règles", "Elles s'appliquent dans cet ordre. L'aperçu en dessous se met à jour à chaque changement : rien n'est renommé avant d'appuyer sur le bouton.", BuildRules()); renameView.Children.Insert(idx, rulesCard);
                 SetTab(0); RefreshPreview();
             }
+            else if (i == 4) { jobs.Clear(); SetTab(1); RefreshConvert(); }
             else if (i == 1)
             {
                 jobs.Clear();

@@ -48,6 +48,10 @@ namespace MyDashboard
             if (syt >= 0 && syt + 1 < args.Length) { SystemeApp.SelfTest.Run(args[syt + 1]); return; }
             int ent = Array.IndexOf(args, "--enregistreur-test");
             if (ent >= 0 && ent + 2 < args.Length) { CaptureApp.SelfTest.Run(args[ent + 1], args[ent + 2]); return; }
+            int sme = Array.IndexOf(args, SanteApp.Health.Flag);
+            if (sme >= 0 && sme + 1 < args.Length) { SanteApp.Health.ElevatedMain(args[sme + 1]); return; }
+            int sat = Array.IndexOf(args, "--sante-test");
+            if (sat >= 0 && sat + 1 < args.Length) { SanteApp.SelfTest.Run(args[sat + 1]); return; }
             int vet = Array.IndexOf(args, "--veille-test");
             if (vet >= 0 && vet + 1 < args.Length) { VeilleApp.SelfTest.Run(args[vet + 1], vet + 2 < args.Length ? args[vet + 2] : null); return; }
             int fit = Array.IndexOf(args, "--fichiers-test");
@@ -183,6 +187,7 @@ namespace MyDashboard
                 RustDiagApp.RustDiagModule.AtStartup(shell);
                 ColisApp.Capture.AtStartup(shell);
                 CaptureApp.Capturer.AtStartup(shell);
+                SanteApp.SanteModule.AtStartup(shell);
                 if (argList.Count > 0) shell.HandleArgs(argList);
                 shell.StartUpdateCheck();
             };
