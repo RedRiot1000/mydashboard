@@ -3,6 +3,13 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.3.3 — 6 décembre 2026
+- PC à Jour, carte Wi-Fi ou réseau qui plante : MyDashboard cherche le pilote exact de ta carte chez Microsoft (catalogue officiel des pilotes, retrouvé par l'identifiant de la puce : Intel, Realtek, MediaTek, Qualcomm…).
+  - S'il en trouve un plus récent, la ligne affiche sa version et sa date, et « Réparer » le télécharge et l'installe tout seul avant de réparer la carte. Plus besoin de chercher sur Internet.
+  - Le bouton « Pilote exact » ouvre directement la page des pilotes de ta carte, si tu préfères le faire à la main.
+  - Pour les cartes Intel sans pilote dans le catalogue, « Pilote Intel » ouvre directement la page du pilote Wi-Fi d'Intel.
+- PC à Jour : les boutons « Relancer » et « Réparer » sont descendus dans le cadre du résumé, pour laisser la place aux nouveaux onglets.
+
 ## 0.3.2 — 6 décembre 2026
 Nouveautés reprises du PC à Jour d'un ami.
 - PC à Jour › **Optimisation** (nouvel onglet) :

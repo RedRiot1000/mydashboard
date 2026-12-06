@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Management;
@@ -18,6 +18,9 @@ namespace MyDashboard.PcAJourApp
             public DateTime DriverDate;
             public bool Wifi;
             public int ErrorCode;
+            public string HwKey;                 // VEN_xxxx&DEV_xxxx (ou VID_&PID_ en USB) : la puce exacte
+            public CatalogDriver Latest;         // pilote plus récent trouvé dans le catalogue Microsoft
+            public string CatalogUrl { get { return HwKey == null ? null : Catalog.SearchUrl(HwKey); } }
         }
 
         static string S(ManagementBaseObject o, string p) { try { var v = o[p]; return v == null ? "" : v.ToString().Trim(); } catch { return ""; } }
@@ -37,6 +40,7 @@ namespace MyDashboard.PcAJourApp
                         if (!n.Equals(name, StringComparison.OrdinalIgnoreCase) && !Regex.Replace(n, @"\s*#\d+$", "").Equals(Regex.Replace(name, @"\s*#\d+$", ""), StringComparison.OrdinalIgnoreCase)) continue;
                         var c = new Card { Name = n, Pnp = S(o, "PNPDeviceID"), Maker = S(o, "Manufacturer"), Wifi = LooksWifi(n) };
                         AddDriver(c);
+                        AddLatest(c);
                         return c;
                     }
             }
@@ -61,6 +65,24 @@ namespace MyDashboard.PcAJourApp
             catch { }
         }
 
+        /// <summary>Identifiant de la puce, puis le pilote le plus récent du catalogue Microsoft pour elle.</summary>
+        static void AddLatest(Card c)
+        {
+            try
+            {
+                using (var s = new ManagementObjectSearcher("SELECT HardwareID FROM Win32_PnPEntity WHERE DeviceID = '" + c.Pnp.Replace("\\", "\\\\").Replace("'", "\\'") + "'"))
+                    foreach (ManagementObject o in s.Get())
+                    {
+                        var ids = o["HardwareID"] as string[];
+                        if (ids != null) c.HwKey = Catalog.Key(ids);
+                        break;
+                    }
+                if (c.HwKey == null) c.HwKey = Catalog.Key(new[] { c.Pnp });
+                if (c.HwKey != null) c.Latest = Catalog.Best(c.HwKey, c.DriverVersion);
+            }
+            catch { }
+        }
+
         /// <summary>Cartes réseau physiques que Windows marque en erreur (code 10, 43…).</summary>
         public static List<Card> Broken()
         {
@@ -76,6 +98,7 @@ namespace MyDashboard.PcAJourApp
                         int code; int.TryParse(S(o, "ConfigManagerErrorCode"), out code);
                         var c = new Card { Name = n, Pnp = S(o, "PNPDeviceID"), Maker = S(o, "Manufacturer"), Wifi = LooksWifi(n), ErrorCode = code };
                         AddDriver(c);
+                        AddLatest(c);
                         l.Add(c);
                     }
             }
@@ -100,10 +123,16 @@ namespace MyDashboard.PcAJourApp
         public static Item Decorate(Item it, Card c)
         {
             if (c == null) return it.Link("Gestionnaire", "devmgmt.msc");
-            if (!string.IsNullOrEmpty(c.Pnp) && Valid(c.Pnp)) it.Install("fix", "net:" + c.Pnp, true);
-            if (c.DriverVersion != null) it.Versions(c.DriverVersion, null);
+            if (!string.IsNullOrEmpty(c.Pnp) && Valid(c.Pnp)) it.Install("fix", "net:" + c.Pnp + (c.Latest != null ? "|" + c.Latest.Id : ""), true);
+            if (c.DriverVersion != null) it.Versions(c.DriverVersion, c.Latest != null ? c.Latest.Version : null);
             bool intel = (c.Maker + " " + c.Name).IndexOf("Intel", StringComparison.OrdinalIgnoreCase) >= 0;
-            if (intel) it.Link("Pilote Intel", "https://www.intel.fr/content/www/fr/fr/support/detect.html");
+            if (c.Latest != null)
+            {
+                it.Detail += " Pilote plus récent trouvé chez Microsoft : version " + c.Latest.Version + " du " + c.Latest.Date.ToString("dd/MM/yyyy") + " (" + c.Latest.Size + "). « Réparer » l'installe tout seul.";
+                it.Link("Pilote exact", c.CatalogUrl);
+            }
+            else if (intel) it.Link("Pilote Intel", IntelWifi);
+            else if (c.CatalogUrl != null) it.Link("Pilote exact", c.CatalogUrl);
             else it.Link("Pilotes Windows Update", "ms-settings:windowsupdate-optionalupdates");
             string card = c.Wifi ? "la carte Wi-Fi" : "la carte réseau";
             it.WithHelp(
@@ -114,12 +143,18 @@ namespace MyDashboard.PcAJourApp
                 + "   Si le Wi-Fi dit « Impossible de se connecter à ce réseau » : Paramètres › Réseau et Internet › Wi-Fi ›\n"
                 + "   Gérer les réseaux connus › « Oublier » ta box, puis reconnecte-toi avec le mot de passe.\n\n"
                 + "3. Si le problème revient, installe un pilote plus récent :\n"
-                + (intel
-                    ? "   « Pilote Intel » ouvre l'assistant d'Intel, qui trouve et installe le bon pilote tout seul.\n"
+                + (c.Latest != null
+                    ? "   MyDashboard a trouvé le pilote exact de ta carte chez Microsoft (version " + c.Latest.Version + ") : « Réparer » l'installe tout seul.\n   « Pilote exact » ouvre sa page si tu préfères le faire à la main (bouton « Download », puis ouvre le fichier).\n"
+                    : c.CatalogUrl != null && !intel
+                    ? "   « Pilote exact » ouvre la liste des pilotes de ta carte chez Microsoft : prends le plus récent (bouton « Download »).\n"
+                    : intel
+                    ? "   « Pilote Intel » ouvre directement la page du pilote Wi-Fi d'Intel : clique sur « Télécharger », puis ouvre le fichier.\n"
                     : "   « Pilotes Windows Update » ouvre les mises à jour facultatives de Windows :\n   ouvre « Mises à jour des pilotes », coche " + card + " si elle y est, puis « Télécharger et installer ».\n   Sinon, prends le pilote sur le site du fabricant du PC ou de la carte mère.\n")
                 + "\n4. Toujours pas mieux ? Une carte Wi-Fi qui plante encore avec un pilote récent est souvent abîmée :\n   une clé Wi-Fi USB ou un câble réseau dépanne en attendant.");
             return it;
         }
+
+        public const string IntelWifi = "https://www.intel.fr/content/www/fr/fr/download/19351/windows-10-and-windows-11-wi-fi-drivers-for-intel-wireless-adapters.html";
 
         /// <summary>Un identifiant de périphérique Windows, rien d'autre (il part dans une ligne de commande administrateur).</summary>
         public static bool Valid(string pnp) { return Regex.IsMatch(pnp ?? "", @"^[A-Za-z0-9\\&_.\-{}#]+$"); }

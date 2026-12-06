@@ -165,12 +165,23 @@ namespace MyDashboard.PcAJourApp
         }
 
         /// <summary>Carte réseau qui plante : plus de mise en veille, pilote réinstallé proprement, cache réseau vidé.</summary>
-        void FixNet(string pnp)
+        void FixNet(string payload)
         {
+            // « identifiant de la carte|identifiant du pilote dans le catalogue Microsoft » (le second est facultatif)
+            string pnp = payload, driverId = null;
+            int bar = payload.IndexOf('|');
+            if (bar >= 0) { pnp = payload.Substring(0, bar); driverId = payload.Substring(bar + 1); }
             if (!NetFix.Valid(pnp)) throw new InvalidOperationException("identifiant de carte invalide");
             log("");
             log("Réparation de la carte réseau " + pnp + "…");
             if (dryRun) { log("  (test : rien n'est changé)"); return; }
+
+            // 0. Le pilote exact le plus récent, pris chez Microsoft et installé avant de réinstaller la carte
+            if (driverId != null)
+            {
+                try { NetDriver(driverId); }
+                catch (Exception e) { log("  Pilote plus récent : pas installé (" + e.Message + "). On continue la réparation."); }
+            }
 
             // 1. Windows ne doit plus éteindre la carte pour économiser l'énergie (cause n° 1 des décrochages du Wi-Fi)
             int c1 = Quiet("powershell", "-NoProfile -Command \"$a = Get-NetAdapter -IncludeHidden | Where-Object { $_.PnPDeviceID -eq '" + pnp + "' }; if (-not $a) { exit 3 }; Disable-NetAdapterPowerManagement -Name $a.Name -NoRestart -ErrorAction Stop\"");
@@ -213,6 +224,36 @@ namespace MyDashboard.PcAJourApp
             log("  Si le Wi-Fi dit encore « Impossible de se connecter » après le redémarrage : Paramètres › Wi-Fi › Gérer les réseaux connus ›");
             log("  « Oublier » ta box, puis reconnecte-toi avec le mot de passe.");
             RebootNeeded = true;
+        }
+
+        /// <summary>Télécharge le pilote (.cab) depuis les serveurs de Windows Update, le décompresse et l'ajoute à Windows (pnputil vérifie sa signature).</summary>
+        void NetDriver(string id)
+        {
+            log("  Recherche du lien du pilote dans le catalogue Microsoft…");
+            var url = Catalog.DownloadUrl(id);
+            var work = Path.Combine(Path.GetTempPath(), "md-pilote-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            Directory.CreateDirectory(work);
+            try
+            {
+                var cab = Path.Combine(work, "pilote.cab");
+                log("  Téléchargement du pilote…");
+                ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+                using (var wc = new WebClient()) wc.DownloadFile(url, cab);
+                var dir = Path.Combine(work, "pilote");
+                Directory.CreateDirectory(dir);
+                int x = Quiet("expand.exe", "\"" + cab + "\" -F:* \"" + dir + "\"");
+                var infs = Directory.GetFiles(dir, "*.inf", SearchOption.AllDirectories);
+                if (x != 0 || infs.Length == 0) throw new Exception("fichier du pilote illisible");
+                int c = Quiet("pnputil", "/add-driver \"" + Path.Combine(dir, "*.inf") + "\" /subdirs /install");
+                // 0 = installé, 3010 = installé, redémarrage nécessaire, 259 = déjà à jour
+                if (c == 0 || c == 3010) log("  Pilote plus récent installé.");
+                else if (c == 259) log("  Le pilote était déjà le plus récent.");
+                else throw new Exception("Windows l'a refusé (code " + c + ")");
+            }
+            finally
+            {
+                for (int i = 0; i < 5; i++) { try { if (Directory.Exists(work)) Directory.Delete(work, true); break; } catch { System.Threading.Thread.Sleep(500); } }
+            }
         }
 
         int Quiet(string exe, string args)

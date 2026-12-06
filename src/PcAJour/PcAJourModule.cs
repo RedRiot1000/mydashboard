@@ -201,7 +201,6 @@ namespace MyDashboard.PcAJourApp
             installBtn.IsEnabled = false;
             right.Children.Add(scanBtn);
             right.Children.Add(installBtn);
-            head.Children.Add(right);
             head.Children.Add(titleRow);
             main.Children.Add(head);
 
@@ -213,13 +212,17 @@ namespace MyDashboard.PcAJourApp
             hideBtn = Small("Masquer ce qui est à jour", () => { hideOk = !hideOk; Render(); });
             copyBtn = Small("Copier le rapport", CopyReport);
             copyBtn.IsEnabled = false;
+            sumTop.Children.Add(right);
+            right.VerticalAlignment = VerticalAlignment.Top;
+            sumTop.Children.Add(summary = Ui.Text("Prêt à analyser", 20, FontWeights.Bold, "Text", new Thickness(0)));
+            sum.Children.Add(sumTop);
+            tools.VerticalAlignment = VerticalAlignment.Bottom;
             tools.Children.Add(hideBtn);
             tools.Children.Add(copyBtn);
-            sumTop.Children.Add(tools);
-            summary = Ui.Text("Prêt à analyser", 20, FontWeights.Bold, "Text", new Thickness(0));
-            sumTop.Children.Add(summary);
-            sum.Children.Add(sumTop);
-            sum.Children.Add(counters);
+            var countRow = new DockPanel();
+            countRow.Children.Add(tools);
+            countRow.Children.Add(counters);
+            sum.Children.Add(countRow);
             barHost.Children.Add(new Border { CornerRadius = new CornerRadius(2), Background = new SolidColorBrush(Color.FromArgb(0x14, 255, 255, 255)) });
             barFill.SetResourceReference(Border.BackgroundProperty, "Accent");
             barHost.Children.Add(barFill);
@@ -260,7 +263,8 @@ namespace MyDashboard.PcAJourApp
             items.Add(NetFix.Decorate(new Item(Sections.Health, "Carte Wi-Fi qui plante : " + c.Name, St.Tune,
                 "Elle a eu une erreur fatale 6 fois en 14 jours, la dernière le 05/12 à 21h14. Son pilote date du 01/03/2023 (" + Util.Months(c.DriverDate) + "). Coche-la puis « Réparer » : MyDashboard la répare tout seul. « Comment faire » explique la suite si ça revient."
                 + " Si tu ne te sers pas du Wi-Fi (tu joues en câble), tu peux aussi le désactiver."), c));
-            var c2 = new NetFix.Card { Name = "Realtek RTL8821CE 802.11ac PCIe Adapter", Pnp = @"PCI\VEN_10EC&DEV_C821\4&1", Maker = "Realtek", Wifi = true, ErrorCode = 43 };
+            var c2 = new NetFix.Card { Name = "Realtek RTL8821CE 802.11ac PCIe Adapter", Pnp = @"PCI\VEN_10EC&DEV_C821\4&1", Maker = "Realtek", Wifi = true, ErrorCode = 43, DriverVersion = "2024.0.4.101", HwKey = "VEN_10EC&DEV_C821",
+                Latest = new CatalogDriver { Id = "00000000-0000-0000-0000-000000000000", Version = "2024.10.230.4", Date = new DateTime(2026, 5, 12), Size = "6,1 Mo" } };
             items.Add(NetFix.Decorate(new Item(Sections.Drivers, "Carte Wi-Fi en panne : " + c2.Name, St.Tune, NetFix.Why(43) + ". Coche-la puis « Réparer » : MyDashboard la répare tout seul. « Comment faire » explique la suite si ça ne suffit pas."), c2));
             Render();
             UpdateInstallButton();
