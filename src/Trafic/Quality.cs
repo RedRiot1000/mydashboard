@@ -352,7 +352,8 @@ namespace MyDashboard.TraficApp
         {
             try
             {
-                foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+                var outNi = PcAJourApp.NetCheck.Outgoing();   // pas Radmin VPN, Hamachi… : la carte qui mène vraiment à la box
+                foreach (var ni in outNi != null ? new[] { outNi } : NetworkInterface.GetAllNetworkInterfaces())
                 {
                     if (ni.OperationalStatus != OperationalStatus.Up || ni.NetworkInterfaceType == NetworkInterfaceType.Loopback || ni.NetworkInterfaceType == NetworkInterfaceType.Tunnel) continue;
                     var p = ni.GetIPProperties();

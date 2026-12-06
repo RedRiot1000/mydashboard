@@ -98,6 +98,38 @@ namespace MyDashboard.PcAJourApp
             catch { return null; }
         }
 
+        [System.Runtime.InteropServices.DllImport("iphlpapi.dll")]
+        static extern int GetBestInterface(uint destAddr, out uint bestIfIndex);
+
+        static int IfIndex(NetworkInterface n) { try { var p = n.GetIPProperties().GetIPv4Properties(); return p == null ? -1 : p.Index; } catch { return -1; } }
+
+        /// <summary>
+        /// La vraie carte qui sort vers Internet : celle que Windows choisit pour joindre 1.1.1.1, sans les cartes virtuelles
+        /// (Radmin VPN, Hamachi, ZeroTier, Hyper-V…) qui ont aussi une « passerelle » mais ne mènent pas à la box.
+        /// Si Windows passe par un VPN, on prend la vraie carte (câble d'abord, puis Wi-Fi).
+        /// </summary>
+        public static NetworkInterface Outgoing()
+        {
+            try
+            {
+                var up = NetworkInterface.GetAllNetworkInterfaces().Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback && GatewayOf(n) != null).ToList();
+                var real = up.Where(n => !IsVirtual(n)).ToList();
+                try
+                {
+                    uint idx;
+                    if (GetBestInterface(BitConverter.ToUInt32(new byte[] { 1, 1, 1, 1 }, 0), out idx) == 0)
+                    {
+                        var best = real.FirstOrDefault(n => IfIndex(n) == (int)idx);
+                        if (best != null) return best;
+                    }
+                }
+                catch { }
+                var pool = real.Count > 0 ? real : up;
+                return pool.OrderBy(n => n.NetworkInterfaceType == NetworkInterfaceType.Wireless80211 ? 1 : 0).FirstOrDefault();
+            }
+            catch { return null; }
+        }
+
         public static NetLink Current()
         {
             var up = NetworkInterface.GetAllNetworkInterfaces().Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback).ToList();
@@ -105,8 +137,7 @@ namespace MyDashboard.PcAJourApp
             var withGw = real.Where(n => GatewayOf(n) != null).ToList();
             if (withGw.Count == 0) withGw = up.Where(n => GatewayOf(n) != null).ToList();
             if (withGw.Count == 0) return null;
-            // le câble d'abord (Windows le préfère aussi au Wi-Fi)
-            var ni = withGw.OrderBy(n => n.NetworkInterfaceType == NetworkInterfaceType.Wireless80211 ? 1 : 0).First();
+            var ni = Outgoing() ?? withGw.OrderBy(n => n.NetworkInterfaceType == NetworkInterfaceType.Wireless80211 ? 1 : 0).First();
             var l = new NetLink
             {
                 Name = ni.Name, Description = ni.Description,

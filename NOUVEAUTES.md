@@ -3,6 +3,9 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.3.6 — 6 décembre 2026
+- **Qualité de connexion**, **PC à Jour › Réseau** et **Surveille Rust** : la bonne carte réseau est choisie, celle qui sort vraiment vers Internet. Avant, une carte virtuelle comme Radmin VPN, Hamachi ou ZeroTier pouvait être prise à la place du Wi-Fi, et les mesures vers « la box » partaient alors dans le VPN.
+
 ## 0.3.5 — 6 décembre 2026
 - **Veille de sites**, choix du prix plus clair :
   - le prix du produit est trouvé tout seul (sur Amazon, le prix affiché à côté du bouton d'achat), proposé en premier et déjà coché ;

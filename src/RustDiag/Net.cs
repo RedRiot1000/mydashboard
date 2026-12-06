@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
@@ -38,7 +38,8 @@ namespace MyDashboard.RustDiagApp
         {
             try
             {
-                foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+                var outNi = PcAJourApp.NetCheck.Outgoing();
+                foreach (var ni in outNi != null ? new[] { outNi } : NetworkInterface.GetAllNetworkInterfaces())
                 {
                     if (ni.OperationalStatus != OperationalStatus.Up || ni.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
                     var gw = ni.GetIPProperties().GatewayAddresses.Select(g => g.Address)
