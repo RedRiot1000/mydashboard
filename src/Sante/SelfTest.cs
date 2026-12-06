@@ -69,6 +69,31 @@ namespace MyDashboard.SanteApp
                 }
                 var dd = disks.FirstOrDefault(x => x.Letters.Contains("D:"));
                 if (dd != null) check(dd.Level == 2, "Le disque D: (qui lâche) est bien repéré : " + dd.Verdict);
+
+                // ---- vitesse : avis
+                string txt;
+                var ssd = new DiskInfo { Model = "X", Media = "SSD", Bus = "SATA" };
+                check(Speed.Judge(ssd, new SpeedResult { Read = 520, Write = 480 }, null, out txt) == 0 && txt.StartsWith("Vitesse normale pour un SSD SATA"), "SSD SATA à 520 Mo/s → normal");
+                check(Speed.Judge(ssd, new SpeedResult { Read = 210, Write = 190 }, null, out txt) == 1, "SSD SATA à 210 Mo/s → plus lent que la normale");
+                check(Speed.Judge(new DiskInfo { Media = "HDD" }, new SpeedResult { Read = 30, Write = 25 }, null, out txt) == 2, "Disque dur à 30 Mo/s → très lent");
+                var old = new SpeedResult { When = DateTime.Now.AddDays(-30), Read = 500, Write = 450 };
+                check(Speed.Judge(ssd, new SpeedResult { Read = 300, Write = 400 }, old, out txt) == 1 && txt.Contains("plus lent qu'avant") && txt.Contains("−40 %"), "Ralenti de 40 % depuis le dernier test → signalé (« " + txt + " »)");
+
+                // ---- vitesse : vrais tests courts (64 Mo, rien n'est gardé)
+                Speed.NoSave = true;
+                foreach (var letter in new[] { "C:", "F:" })
+                {
+                    var disk = disks.FirstOrDefault(x => x.Letters.Contains(letter));
+                    if (disk == null) continue;
+                    var t1 = DateTime.Now;
+                    var r = Speed.Run(disk, letter, 256, (st, p) => { }, () => false);
+                    string why; Speed.Judge(disk, r, null, out why);
+                    var leftover = Path.Combine(Speed.Folder(letter), Speed.TestName);
+                    check(r != null && r.Read > 0 && r.Write > 0 && !File.Exists(leftover), letter + " " + disk.Model + " : lecture " + Speed.Mb(r.Read) + ", écriture " + Speed.Mb(r.Write) + ", accès " + Speed.AccessText(r.Access)
+                        + " (" + (int)(DateTime.Now - t1).TotalSeconds + " s, fichier de test effacé) → " + why);
+                }
+                var none = Speed.Run(disks[0], "C:", 64, (st, p) => { }, () => true);
+                check(none == null && !File.Exists(Path.Combine(Speed.Folder("C:"), Speed.TestName)), "Test arrêté → rien de gardé, fichier effacé");
             }
             catch (Exception ex) { ko++; sb.AppendLine("EXCEPTION " + ex); }
             sb.AppendLine("Durée : " + (int)(DateTime.Now - t0).TotalMilliseconds + " ms");

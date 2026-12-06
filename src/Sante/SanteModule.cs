@@ -24,6 +24,9 @@ namespace MyDashboard.SanteApp
         protected override FrameworkElement Build() { page = new SantePage(Shell.Current.Still); return page; }
         public override void OnShown() { page.Reload(false); }
         public override void SelectTab(int i) { var v = View; page.Demo(i); }
+        public override bool Busy { get { return page != null && page.Testing; } }
+        public override string BusyText { get { return "Un test de vitesse de disque est en cours."; } }
+        public override void Cancel() { if (page != null) page.StopTest(); }
 
         public override HomeStatus GetHomeStatus()
         {
@@ -83,6 +86,11 @@ namespace MyDashboard.SanteApp
         bool loading, reading;
         string message; bool messageBad;
         DateTime smartWhen;
+        List<SpeedResult> speeds = Speed.History();
+        DiskInfo testing; string testStep; double testPct; bool testStop; DateTime lastDraw;
+        string speedErr; DiskInfo speedErrDisk;
+        public bool Testing { get { return testing != null; } }
+        public void StopTest() { testStop = true; }
 
         public SantePage(bool still)
         {
@@ -220,9 +228,78 @@ namespace MyDashboard.SanteApp
             if (d.Smart == null && smartWhen > DateTime.MinValue) sp.Children.Add(new Border { Margin = new Thickness(53, 4, 0, 0), Child = Small("Ce disque ne donne pas son état détaillé (souvent un disque USB ou derrière un contrôleur RAID).") });
             if (d.LastEvent > DateTime.MinValue) sp.Children.Add(new Border { Margin = new Thickness(53, 0, 0, 0), Child = Small("Dernière erreur dans le journal : " + d.LastEvent.ToString("dddd d MMMM à HH:mm", Fr) + (d.Recent > 0 ? "  ·  " + d.Recent + " cette semaine" : "")) });
 
+            sp.Children.Add(SpeedRow(d));
+
             var c = Ui.Card(sp, new Thickness(20, 16, 20, 16)); c.Margin = new Thickness(0, 0, 0, 10);
             if (d.Level == 2) { c.BorderBrush = new SolidColorBrush(Color.FromArgb(0x80, Red.R, Red.G, Red.B)); c.BorderThickness = new Thickness(1); }
             return c;
+        }
+
+        // =============================================================== vitesse
+
+        UIElement SpeedRow(DiskInfo d)
+        {
+            var box = new DockPanel { Margin = new Thickness(53, 12, 0, 0) };
+            var line = new Border { BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(0, 10, 0, 0), Margin = new Thickness(53, 10, 0, 0) };
+            line.SetResourceReference(Border.BorderBrushProperty, "Line");
+            box.Margin = new Thickness(0);
+            line.Child = box;
+            string letter = d.Letters.Count > 0 ? d.Letters[0] : null;
+            bool mine = testing != null && testing.Index == d.Index;
+            if (letter != null && d.Level < 2)
+            {
+                var b = Ui.Button("Ghost", Ui.IconLabel(mine ? "" : "", mine ? "Arrêter" : "Tester la vitesse"), () => { if (mine) testStop = true; else RunSpeed(d, letter); });
+                b.IsEnabled = !still && (mine || testing == null);
+                b.VerticalAlignment = VerticalAlignment.Top; b.Margin = new Thickness(12, 0, 0, 0);
+                DockPanel.SetDock(b, Dock.Right); box.Children.Add(b);
+            }
+            var tx = new StackPanel();
+            var last = Speed.Last(d, speeds);
+            if (mine)
+            {
+                tx.Children.Add(Ui.Text("Test de vitesse en cours : " + testStep.ToLowerInvariant() + " " + (int)(testPct * 100) + " %", 13, FontWeights.SemiBold, "Text", new Thickness(0)));
+                var bar = new Grid { Height = 5, Margin = new Thickness(0, 8, 0, 0), MaxWidth = 420, HorizontalAlignment = HorizontalAlignment.Left, Width = 420 };
+                bar.Children.Add(new Border { CornerRadius = new CornerRadius(2.5), Background = new SolidColorBrush(Color.FromArgb(0x22, 0xFF, 0xFF, 0xFF)) });
+                int stage = testStep == "Écriture" ? 0 : testStep == "Lecture" ? 1 : 2;
+                bar.Children.Add(new Border { CornerRadius = new CornerRadius(2.5), Background = Ui.Gradient(Palette), HorizontalAlignment = HorizontalAlignment.Left, Width = 420 * Math.Min(1, (stage + testPct) / 3) });
+                tx.Children.Add(bar);
+            }
+            else if (last != null)
+            {
+                string verdict;
+                int lv = Speed.Judge(d, last, Speed.Best(d, speeds, last), out verdict);
+                var head = Ui.Text("Lecture " + Speed.Mb(last.Read) + "   ·   Écriture " + Speed.Mb(last.Write) + "   ·   Temps d'accès " + Speed.AccessText(last.Access), 13, FontWeights.SemiBold, "Text", new Thickness(0));
+                tx.Children.Add(head);
+                var v = Small(verdict + "  Testé " + Ago(last.When) + ".", "SubText"); v.Margin = new Thickness(0, 3, 0, 0);
+                if (lv > 0) v.Foreground = new SolidColorBrush(lv == 2 ? Red : Amber);
+                tx.Children.Add(v);
+            }
+            else if (letter == null) tx.Children.Add(Small("Pas de lettre de lecteur : vitesse pas mesurable.", "FaintText"));
+            else if (d.Level == 2) tx.Children.Add(Small("Pas de test de vitesse sur un disque qui lâche : le test écrit 512 Mo et le fatiguerait encore. Copie d'abord ce qui compte.", "FaintText"));
+            else tx.Children.Add(Small("Vitesse jamais testée. Le test écrit puis relit un fichier de 512 Mo (effacé tout seul), environ 10 secondes. Refais-le de temps en temps : un disque qui ralentit est souvent un disque qui fatigue.", "FaintText"));
+            if (speedErr != null && speedErrDisk.Index == d.Index) { var e = Small("Test impossible : " + speedErr, "FaintText"); e.Foreground = new SolidColorBrush(Red); tx.Children.Add(e); }
+            if (d.Level == 2 && last != null) tx.Children.Add(Small("Nouveau test désactivé : ce disque lâche.", "FaintText"));
+            box.Children.Add(tx);
+            return line;
+        }
+
+        void RunSpeed(DiskInfo d, string letter)
+        {
+            if (still || testing != null) return;
+            testing = d; testStep = "Écriture"; testPct = 0; testStop = false; speedErr = null;
+            Draw();
+            System.Threading.Tasks.Task.Run(() => Speed.Run(d, letter, 512, (st, p) =>
+            {
+                testStep = st; testPct = p;
+                if ((DateTime.Now - lastDraw).TotalMilliseconds > 250) { lastDraw = DateTime.Now; Dispatcher.BeginInvoke(new Action(Draw)); }
+            }, () => testStop)).ContinueWith(t => Dispatcher.BeginInvoke(new Action(() =>
+            {
+                testing = null;
+                if (t.IsFaulted) { speedErr = t.Exception.InnerException.Message; speedErrDisk = d; }
+                speeds = Speed.History();
+                Draw();
+                if (!t.IsFaulted && t.Result != null) Shell.Current.Toast("Vitesse de " + letter + " : " + Speed.Mb(t.Result.Read) + " en lecture", "");
+            })));
         }
 
         // =============================================================== rendus
@@ -249,6 +326,11 @@ namespace MyDashboard.SanteApp
             var e = new DiskInfo { Index = 1, Model = "Samsung SSD 870 EVO 500GB", Media = "SSD", Bus = "SATA", Size = 500107862016, Letters = { "E:" } };
             e.Smart = new SmartRaw { HasAta = true, Attrs = { new SmartAttr { Id = 5, Value = 100, Raw = 0 }, new SmartAttr { Id = 177, Value = 97, Raw = 31 }, new SmartAttr { Id = 199, Value = 100, Raw = 0 }, new SmartAttr { Id = 9, Value = 99, Raw = 3870 }, new SmartAttr { Id = 190, Value = 66, Raw = 34 } } };
             disks = new List<DiskInfo> { a, b, c, e };
+            b.Serial = "F1"; c.Serial = "C1"; e.Serial = "E1";
+            speeds = new List<SpeedResult> {
+                new SpeedResult { When = now.AddDays(-40), Serial = "F1", Read = 512, Write = 468, Access = 0.11 },
+                new SpeedResult { When = now.AddDays(-1), Serial = "F1", Read = 301, Write = 122, Access = 0.19 },
+                new SpeedResult { When = now.AddHours(-3), Serial = "C1", Read = 2310, Write = 1650, Access = 0.06 } };
             foreach (var d in disks) Health.Judge(d);
             Draw();
         }

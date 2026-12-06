@@ -3,6 +3,20 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.2.8 — 6 décembre 2026
+- Trafic réseau, nouvel onglet « Qualité de connexion » : un ping par seconde vers ta box et vers Internet. Il dit d'où vient un souci (chez toi entre le PC et la box, ou sur la ligne), note chaque coupure avec son heure, et garde un résumé de chaque journée sur 7 jours. Il y a aussi un test rapide de 30 secondes.
+- Santé des disques : bouton « Tester la vitesse » sur chaque disque (lecture, écriture, temps d'accès), comparé à la vitesse normale du disque et à ses tests précédents, pour repérer un disque qui ralentit. Le test est désactivé sur un disque qui lâche.
+- Nouvelle page « Batteries » : le casque SteelSeries Arctis Nova 3P/3X, les manettes Xbox, les appareils Bluetooth et la batterie d'un PC portable, avec une estimation du temps restant et une alerte quand une batterie devient faible (seuil réglable).
+- Colis, nouvel onglet « Téléphone » : un QR code à viser avec le téléphone pour télécharger des fichiers du PC par le Wi-Fi. Rien ne passe par Internet et il n'y a pas de limite de taille. Le téléphone peut aussi envoyer ses photos et vidéos vers le PC (dans Téléchargements\MyDashboard).
+- Nouvelle page « Formatage », pour réinstaller Windows sans rien perdre. Elle prévient si le démarrage du PC dépend d'un autre disque que celui de Windows.
+- Avant : choisis un disque où ranger la sauvegarde. Elle garde la liste de tes applis, tes pilotes, tes réseaux Wi-Fi et tes dossiers (Bureau, Documents, Images, Vidéos, Musique, Téléchargements). Une copie interrompue reprend là où elle s'était arrêtée.
+- Après : MyDashboard retrouve la sauvegarde tout seul.
+  - Il réinstalle les applis l'une après l'autre, sans fenêtre à valider, et liste celles à réinstaller à la main avec un bouton pour les chercher.
+  - Il remet chaque dossier sans rien écraser : si un fichier existe déjà sur le PC, la version la plus récente est gardée.
+  - Il remet aussi les pilotes et le Wi-Fi.
+- Clé USB : fabrique une clé d'installation de Windows à partir d'un ISO. Elle démarre sur tous les PC récents, et le gros fichier de Windows est découpé si besoin. Seules les clés USB sont proposées, jamais un disque du PC.
+- Formater un disque : formate un lecteur (NTFS, exFAT ou FAT32) ou efface un disque entier. Pour confirmer, il faut taper la lettre ou le numéro du disque. Les disques de Windows, du démarrage et de MyDashboard sont bloqués.
+
 ## 0.2.7 — 6 décembre 2026
 - Nouvelle page « Santé des disques » : pour chaque disque, un verdict clair (en bonne santé, à surveiller, va lâcher), ce qu'il faut faire, et le détail (secteurs abîmés, usure des SSD, heures d'allumage, température, erreurs de câble, erreurs du journal de Windows).
 - « Vérification détaillée » : lit ce que chaque disque sait de lui-même (demande l'autorisation administrateur). Chaque lecture est gardée pour voir si un disque empire d'un jour à l'autre.

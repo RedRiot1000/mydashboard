@@ -28,7 +28,7 @@
                         <TextBlock Text="&#xE7B8;" FontFamily="{StaticResource Glyph}" FontSize="20" Foreground="White"
                                    HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
-                    <StackPanel Margin="13,0,0,0" VerticalAlignment="Center" Width="250">
+                    <StackPanel Margin="13,0,0,0" VerticalAlignment="Center" Width="175">
                         <TextBlock Text="Colis" FontSize="22" FontWeight="Bold" Foreground="{StaticResource Text}"/>
                         <TextBlock x:Name="SubTitle" Text="Compresse et partage en un glisser-déposer" TextTrimming="CharacterEllipsis" FontSize="12" Foreground="{StaticResource FaintText}" Margin="0,-2,0,0"/>
                     </StackPanel>
@@ -51,6 +51,12 @@
                                 <TextBlock Text="Capture"/>
                             </StackPanel>
                         </RadioButton>
+                        <RadioButton x:Name="ModePhone" Style="{StaticResource Seg}" GroupName="cmode">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE8EA;" FontFamily="{StaticResource Glyph}" FontSize="12" Margin="0,1,7,0"/>
+                                <TextBlock Text="Téléphone"/>
+                            </StackPanel>
+                        </RadioButton>
                     </StackPanel>
                 </StackPanel>
                 <Button x:Name="BtnSendTo" Style="{StaticResource Link}" HorizontalAlignment="Right" VerticalAlignment="Center"
@@ -66,6 +72,7 @@
             <!-- Mode vidéo (construit en code) -->
             <Border x:Name="VideoHost" Grid.Row="1" Grid.RowSpan="3" Visibility="Collapsed"/>
             <Border x:Name="CaptureHost" Grid.Row="1" Grid.RowSpan="3" Visibility="Collapsed"/>
+            <Border x:Name="PhoneHost" Grid.Row="1" Grid.RowSpan="3" Visibility="Collapsed"/>
 
             <Grid x:Name="SendDrop" Grid.Row="1">
                 <Border x:Name="DropZone" CornerRadius="18" Background="#08FFFFFF" AllowDrop="True">

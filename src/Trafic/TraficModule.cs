@@ -26,16 +26,25 @@ namespace MyDashboard.TraficApp
         protected override FrameworkElement Build() { page = new TraficPage(Shell.Current.Still); return page; }
         public override void OnShown() { page.Shown(); }
         public override void OnHidden() { if (page != null) page.Hidden(); }
+        /// <summary>Rendus : 0 programmes, 1 qualité (état réel), 2 qualité exemple Wi-Fi, 3 qualité exemple ligne qui coupe.</summary>
+        public override void SelectTab(int i) { var v = View; page.Select(i == 0 ? 0 : 1); if (i > 0) page.QualTab.Demo(i - 1); }
 
         public TraficModule()
         {
             // surveillance allumée lors de la dernière session : elle reprend au lancement de MyDashboard
             if (Traffic.Settings.Enabled && Application.Current != null)
                 Application.Current.Dispatcher.BeginInvoke(new Action(() => { if (Shell.Current != null && !Shell.Current.Still) Traffic.Start(); }), DispatcherPriority.ApplicationIdle);
+            if (Quality.Settings.Enabled && Application.Current != null)
+                Application.Current.Dispatcher.BeginInvoke(new Action(() => { if (Shell.Current != null && !Shell.Current.Still) Quality.Start(); }), DispatcherPriority.ApplicationIdle);
         }
 
         public override HomeStatus GetHomeStatus()
         {
+            if (Quality.Running && Quality.RunUntil == DateTime.MaxValue)
+            {
+                var cuts = Quality.Outages.Count(o => o.Start >= DateTime.Now.AddHours(-24));
+                if (cuts > 0) return new HomeStatus(cuts + " coupure" + (cuts > 1 ? "s" : "") + " de connexion en 24 h", HomeStatus.Tone.Warn);
+            }
             if (!Traffic.Settings.Enabled) return new HomeStatus("Surveillance éteinte", HomeStatus.Tone.Neutral);
             if (Traffic.PausedFor != null) return new HomeStatus("En pause pendant le jeu", HomeStatus.Tone.Neutral);
             var s = Traffic.Latest;
@@ -47,6 +56,10 @@ namespace MyDashboard.TraficApp
     {
         readonly bool still;
         readonly StackPanel content = new StackPanel { Margin = new Thickness(0, 0, 10, 16) };
+        readonly StackPanel progView = new StackPanel();
+        public QualityView QualTab;
+        RadioButton tabProg, tabQual;
+        int tab;
         readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         bool working;
         CheckBox onToggle, pauseToggle;
@@ -60,17 +73,29 @@ namespace MyDashboard.TraficApp
         {
             this.still = still;
             System.Windows.Documents.TextElement.SetFontFamily(this, (FontFamily)Application.Current.FindResource("Ui"));
-            var scroll = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(28, 22, 18, 0) };
-            Children.Add(scroll);
+            var outer = new DockPanel { Margin = new Thickness(28, 22, 18, 0) };
+            Children.Add(outer);
+            QualTab = new QualityView(still) { Margin = new Thickness(0, 0, 10, 16), Visibility = Visibility.Collapsed };
+            var host = new Grid();
+            host.Children.Add(content); host.Children.Add(QualTab);
+            var scroll = new ScrollViewer { Content = host, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
 
             // ---------- en-tête
-            var titleRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 16) };
+            var head = new DockPanel { Margin = new Thickness(0, 0, 10, 16) };
+            var tabs = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            tabProg = Seg("", "Programmes", true); tabQual = Seg("", "Qualité de connexion", false);
+            tabs.Children.Add(tabProg); tabs.Children.Add(tabQual);
+            tabProg.Checked += (s, e) => Select(0); tabQual.Checked += (s, e) => Select(1);
+            DockPanel.SetDock(tabs, Dock.Right); head.Children.Add(tabs);
+            var titleRow = new StackPanel { Orientation = Orientation.Horizontal };
             titleRow.Children.Add(Ui.GlyphTile("", 42, 20, 13, new[] { Modules.C("#0EA5E9"), Modules.C("#6366F1"), Modules.C("#22D3EE") }));
             var tt = new StackPanel { Margin = new Thickness(13, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             tt.Children.Add(Ui.Text("Trafic réseau", 22, FontWeights.Bold, "Text", new Thickness(0)));
             tt.Children.Add(Ui.Text("Qui utilise ta connexion, en direct", 12, FontWeights.Normal, "FaintText", new Thickness(0, -2, 0, 0)));
             titleRow.Children.Add(tt);
-            content.Children.Add(titleRow);
+            head.Children.Add(titleRow);
+            DockPanel.SetDock(head, Dock.Top); outer.Children.Add(head);
+            outer.Children.Add(scroll);
 
             // ---------- commandes
             var ctl = new StackPanel();
@@ -144,8 +169,29 @@ namespace MyDashboard.TraficApp
             return card;
         }
 
+        static RadioButton Seg(string glyph, string text, bool on)
+        {
+            var sp = new StackPanel { Orientation = Orientation.Horizontal };
+            sp.Children.Add(new TextBlock { Text = glyph, FontFamily = (FontFamily)Application.Current.FindResource("Glyph"), FontSize = 12, Margin = new Thickness(0, 1, 7, 0) });
+            sp.Children.Add(new TextBlock { Text = text });
+            var rb = new RadioButton { GroupName = "trafic-tab", Content = sp, IsChecked = on, VerticalAlignment = VerticalAlignment.Center };
+            rb.SetResourceReference(FrameworkElement.StyleProperty, "Seg");
+            return rb;
+        }
+
+        public void Select(int t)
+        {
+            tab = t;
+            content.Visibility = t == 0 ? Visibility.Visible : Visibility.Collapsed;
+            QualTab.Visibility = t == 1 ? Visibility.Visible : Visibility.Collapsed;
+            var rb = t == 0 ? tabProg : tabQual;
+            if (rb.IsChecked != true) rb.IsChecked = true;
+            if (t == 1) QualTab.Shown(); else QualTab.Hidden();
+        }
+
         public void Shown()
         {
+            if (tab == 1) QualTab.Shown();
             if (still)
             {
                 // rendu de vérification : une lecture directe si le lecteur est autorisé
@@ -163,7 +209,7 @@ namespace MyDashboard.TraficApp
             timer.Start();
         }
 
-        public void Hidden() { timer.Stop(); }
+        public void Hidden() { timer.Stop(); QualTab.Hidden(); }
 
         void SetEnabled(bool on)
         {

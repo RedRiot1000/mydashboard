@@ -36,6 +36,10 @@ namespace MyDashboard
             if (args.Contains(TraficApp.Traffic.DeactivateFlag)) { Environment.Exit(TraficApp.Traffic.RunDeactivate()); return; }
             // Serveurs : Ctrl+C dans la console d'un serveur, pare-feu (administrateur), faux serveur et tests
             if (args.Contains(ServeursApp.Servers.CtrlCFlag)) { Environment.Exit(ServeursApp.Servers.RunCtrlC(args)); return; }
+            if (args.Contains(FormatageApp.Admin.Flag)) { Environment.Exit(FormatageApp.Admin.Run(args)); return; }
+            int fmt = Array.IndexOf(args, "--formatage-test");
+            if (fmt >= 0 && fmt + 2 < args.Length) { FormatageApp.SelfTest.Run(args[fmt + 1], args[fmt + 2], args.Contains("--admin")); return; }
+            if (args.Contains(ColisApp.PhoneShare.FirewallFlag)) { Environment.Exit(ColisApp.PhoneShare.RunFirewall()); return; }
             if (args.Contains(ServeursApp.Servers.FirewallFlag)) { Environment.Exit(ServeursApp.Servers.RunFirewall(args)); return; }
             if (args.Contains(ServeursApp.Servers.FakeFlag)) { Environment.Exit(ServeursApp.Servers.RunFake(args)); return; }
             int svr = Array.IndexOf(args, "--serveurs-vrai");
@@ -50,6 +54,12 @@ namespace MyDashboard
             if (ent >= 0 && ent + 2 < args.Length) { CaptureApp.SelfTest.Run(args[ent + 1], args[ent + 2]); return; }
             int sme = Array.IndexOf(args, SanteApp.Health.Flag);
             if (sme >= 0 && sme + 1 < args.Length) { SanteApp.Health.ElevatedMain(args[sme + 1]); return; }
+            int tlt = Array.IndexOf(args, "--telephone-test");
+            if (tlt >= 0 && tlt + 2 < args.Length) { ColisApp.PhoneTest.Run(args[tlt + 1], args[tlt + 2]); return; }
+            int bat = Array.IndexOf(args, "--batteries-test");
+            if (bat >= 0 && bat + 1 < args.Length) { BatteriesApp.SelfTest.Run(args[bat + 1]); return; }
+            int qut = Array.IndexOf(args, "--qualite-test");
+            if (qut >= 0 && qut + 1 < args.Length) { TraficApp.QualityTest.Run(args[qut + 1]); return; }
             int sat = Array.IndexOf(args, "--sante-test");
             if (sat >= 0 && sat + 1 < args.Length) { SanteApp.SelfTest.Run(args[sat + 1]); return; }
             int vet = Array.IndexOf(args, "--veille-test");
@@ -188,6 +198,7 @@ namespace MyDashboard
                 ColisApp.Capture.AtStartup(shell);
                 CaptureApp.Capturer.AtStartup(shell);
                 SanteApp.SanteModule.AtStartup(shell);
+                BatteriesApp.BatteriesModule.AtStartup(shell);
                 if (argList.Count > 0) shell.HandleArgs(argList);
                 shell.StartUpdateCheck();
             };

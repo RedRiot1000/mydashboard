@@ -46,7 +46,7 @@ namespace MyDashboard.ColisApp
             return new HomeStatus(hist.Count == 0 ? "Aucun envoi pour l'instant" : "Aucun lien actif", HomeStatus.Tone.Neutral);
         }
         public override string BusyText { get { return page != null && page.VideoBusy ? "Une vidéo est en cours de compression." : "Un colis est en cours de compression ou d'envoi."; } }
-        public override void Cancel() { if (page != null) { page.CancelWork(); page.CancelVideo(); } }
+        public override void Cancel() { PhoneShare.Stop(); if (page != null) { page.CancelWork(); page.CancelVideo(); } }
         public override bool AcceptsFiles { get { return true; } }
         public override void ReceiveFiles(IList<string> paths) { var v = View; page.Receive(paths); }
         /// <summary>Rendus de vérification : 10 = mode vidéo, 11 = en cours, 12 = terminé, 13 = ffmpeg à télécharger.</summary>
@@ -94,12 +94,13 @@ namespace MyDashboard.ColisApp
         // ---------- modes : 0 = envoyer, 1 = vidéo pour Discord, 2 = capture d'écran ----------
         VideoView video;
         CaptureView capture;
+        PhoneView phone;
         int mode;
         bool videoMode { get { return mode == 1; } }
         public bool VideoBusy { get { return video != null && video.Busy; } }
         public void CancelVideo() { if (video != null) video.Cancel(); }
-        static readonly string[] ModeRadios = { "ModeSend", "ModeVideo", "ModeCapture" };
-        static readonly string[] ModeSubtitles = { "Compresse et partage en un glisser-déposer", "Réduis une vidéo pour Discord", "Zone, fenêtre ou écran entier" };
+        static readonly string[] ModeRadios = { "ModeSend", "ModeVideo", "ModeCapture", "ModePhone" };
+        static readonly string[] ModeSubtitles = { "Compresse et partage en un glisser-déposer", "Réduis une vidéo pour Discord", "Zone, fenêtre ou écran entier", "Par le Wi-Fi, avec un QR code" };
 
         public void SetVideoMode(bool on) { SetMode(on ? 1 : 0); }
 
@@ -119,15 +120,22 @@ namespace MyDashboard.ColisApp
                 capture = new CaptureView(demo, path => { SetMode(0); AddPaths(new[] { path }); });
                 F<Border>("CaptureHost").Child = capture;
             }
+            if (m == 3 && phone == null)
+            {
+                phone = new PhoneView(demo);
+                F<Border>("PhoneHost").Child = phone;
+            }
             var send = m == 0 ? Visibility.Visible : Visibility.Collapsed;
             foreach (var n in new[] { "SendDrop", "SendOptions", "SendActions" }) F<FrameworkElement>(n).Visibility = send;
             F<Border>("VideoHost").Visibility = m == 1 ? Visibility.Visible : Visibility.Collapsed;
             F<Border>("CaptureHost").Visibility = m == 2 ? Visibility.Visible : Visibility.Collapsed;
+            F<Border>("PhoneHost").Visibility = m == 3 ? Visibility.Visible : Visibility.Collapsed;
             F<Button>("BtnSendTo").Visibility = send;
             F<TextBlock>("SubTitle").Text = ModeSubtitles[m];
             Check(m);
             if (m == 1) video.Shown();
             if (m == 2) capture.Shown();
+            if (m == 3) phone.Shown();
         }
 
         void Check(int m)
@@ -146,6 +154,7 @@ namespace MyDashboard.ColisApp
         public void Receive(IList<string> paths)
         {
             if (videoMode && video != null && video.TryLoad(paths)) return;
+            if (mode == 3 && phone != null) { phone.AddPaths(paths); return; }
             if (mode != 0 && !VideoBusy) SetMode(0);
             AddPaths(paths);
         }
@@ -160,6 +169,7 @@ namespace MyDashboard.ColisApp
 
         public void DemoTab(int i)
         {
+            if (i >= 30) { SetMode(3); phone.DemoState(i - 30); return; }
             if (i >= 20) { SetMode(2); if (i > 20) capture.DemoState(i - 20); return; }
             if (i < 10) return;
             SetMode(1);
@@ -383,6 +393,7 @@ namespace MyDashboard.ColisApp
             e.Handled = true;
             if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
             var dropped = (string[])e.Data.GetData(DataFormats.FileDrop);
+            if (mode == 3 && phone != null) { phone.AddPaths(dropped); return; }
             if (mode == 2) { if (working) return; SetMode(0); AddPaths(dropped); return; }
             if (videoMode) { if (video != null && !video.Busy && !video.TryLoad(dropped)) Toast("Glisse un fichier vidéo (mp4, mkv, mov…)", ""); return; }
             if (working) return;
