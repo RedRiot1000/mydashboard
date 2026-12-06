@@ -22,6 +22,46 @@ namespace MyDashboard.FichiersApp
             var t0 = DateTime.Now;
             try
             {
+                // ------------------------------------------------------------------ documents (LibreOffice)
+                check(Converter.KindOf("a.DOCX") == Kind.Doc && Converter.KindOf("b.xlsx") == Kind.Sheet && Converter.KindOf("c.pptx") == Kind.Slides && Converter.KindOf("d.pdf") == Kind.Pdf
+                    && Converter.KindOf("e.odt") == Kind.Doc && Converter.KindOf("f.csv") == Kind.Sheet && Converter.KindOf("g.zip") == Kind.Other, "Documents reconnus (Word, Excel, PowerPoint, PDF, LibreOffice)");
+                var oc = new ConvOptions();
+                check(new[] { Kind.Doc, Kind.Sheet, Kind.Slides, Kind.Pdf }.All(k => Converter.Targets(k).Any(t => t[0] == Converter.TargetExt(k, oc))), "Format proposé par défaut pour chaque sorte de document");
+                var so = Office.Soffice();
+                sb.AppendLine("(info) LibreOffice : " + (so ?? "pas installé"));
+                if (so != null)
+                {
+                    var txt = Path.Combine(root, "Lettre à Zoé, été.txt");
+                    File.WriteAllText(txt, "Bonjour Zoé,\r\nCeci est un essai de conversion.\r\n", new UTF8Encoding(false));   // sans signature, comme le Bloc-notes
+                    foreach (var to in new[] { "pdf", "docx", "odt" })
+                    {
+                        var dj = new ConvJob { Source = txt, Kind = Kind.Doc };
+                        var o2 = new ConvOptions { DocTo = to };
+                        try { Converter.Convert(dj, o2, p => { }, () => false); check(File.Exists(dj.Output) && new FileInfo(dj.Output).Length > 200, "Texte → " + to.ToUpperInvariant() + " : " + Path.GetFileName(dj.Output) + " (" + new FileInfo(dj.Output).Length + " o)"); }
+                        catch (Exception ex) { check(false, "Texte → " + to + " : " + ex.Message); }
+                    }
+                    var docx = Directory.GetFiles(root, "*.docx").FirstOrDefault();
+                    if (docx != null)
+                        using (var z = System.IO.Compression.ZipFile.OpenRead(docx))
+                        using (var r = new StreamReader(z.GetEntry("word/document.xml").Open(), Encoding.UTF8))
+                            check(r.ReadToEnd().Contains("Zoé"), "Accents gardés (texte UTF-8 sans signature → Word)");
+                    var csv = Path.Combine(root, "tableau.csv");
+                    File.WriteAllText(csv, "nom,prix\r\npomme,2\r\npoire,3\r\n");
+                    foreach (var to in new[] { "xlsx", "ods", "pdf" })
+                    {
+                        var sj = new ConvJob { Source = csv, Kind = Kind.Sheet };
+                        try { Converter.Convert(sj, new ConvOptions { SheetTo = to }, p => { }, () => false); check(File.Exists(sj.Output) && new FileInfo(sj.Output).Length > 200, "Tableur → " + to.ToUpperInvariant()); }
+                        catch (Exception ex) { check(false, "Tableur → " + to + " : " + ex.Message); }
+                    }
+                    var pdf = Directory.GetFiles(root, "*.pdf").FirstOrDefault(p => Path.GetFileName(p).StartsWith("Lettre"));
+                    if (pdf != null)
+                    {
+                        var pj = new ConvJob { Source = pdf, Kind = Kind.Pdf };
+                        try { Converter.Convert(pj, new ConvOptions { PdfTo = "docx" }, p => { }, () => false); check(File.Exists(pj.Output) && new FileInfo(pj.Output).Length > 200, "PDF → Word : " + Path.GetFileName(pj.Output)); }
+                        catch (Exception ex) { check(false, "PDF → Word : " + ex.Message); }
+                    }
+                }
+
                 // ------------------------------------------------------------------ renommage
                 var nat = new List<string> { "photo 10.jpg", "photo 2.jpg", "Photo 1.jpg" }; nat.Sort(Natural.Instance);
                 check(string.Join("|", nat) == "Photo 1.jpg|photo 2.jpg|photo 10.jpg", "Tri naturel (2 avant 10)");

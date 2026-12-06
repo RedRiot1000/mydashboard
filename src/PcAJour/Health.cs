@@ -76,9 +76,11 @@ namespace MyDashboard.PcAJourApp
             foreach (var g in Events("Provider[@Name='Microsoft-Windows-NDIS'] and EventID=10317").GroupBy(AdapterName))
             {
                 quiet = false;
-                res.Add(new Item(Sections.Health, "Carte réseau qui plante : " + g.Key, St.Tune,
-                    "Elle a eu une erreur fatale " + When(g.ToList()) + ". Si tu ne t'en sers pas (le Wi-Fi alors que tu joues en câble), désactive-la dans le Gestionnaire de périphériques. Sinon, mets son pilote à jour.")
-                    .Link("Gestionnaire", "devmgmt.msc"));
+                var card = NetFix.Find(g.Key);
+                string drv = card != null && card.DriverDate.Year > 2000 ? " Son pilote date du " + card.DriverDate.ToString("dd/MM/yyyy") + " (" + Util.Months(card.DriverDate) + ")." : "";
+                res.Add(NetFix.Decorate(new Item(Sections.Health, (card != null && card.Wifi ? "Carte Wi-Fi qui plante : " : "Carte réseau qui plante : ") + g.Key, St.Tune,
+                    "Elle a eu une erreur fatale " + When(g.ToList()) + "." + drv + " Coche-la puis « Réparer » : MyDashboard la répare tout seul. « Comment faire » explique la suite si ça revient."
+                    + (card != null && card.Wifi ? " Si tu ne te sers pas du Wi-Fi (tu joues en câble), tu peux aussi le désactiver." : "")), card));
             }
 
             var models = new Dictionary<string, string>();

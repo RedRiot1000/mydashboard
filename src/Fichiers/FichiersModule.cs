@@ -365,6 +365,7 @@ namespace MyDashboard.FichiersApp
         TextBlock convStatus;
         Button convGo, convStop, convOpen;
         volatile bool stopFlag;
+        bool demoNoOffice;   // rendus : montre la note sur LibreOffice
         public bool Converting { get; private set; }
 
         void AddConvert(IEnumerable<string> paths)
@@ -381,7 +382,7 @@ namespace MyDashboard.FichiersApp
                 long size = 0; try { size = new FileInfo(f).Length; } catch { }
                 jobs.Add(new ConvJob { Source = f, Kind = k, Size = size });
             }
-            if (skipped > 0) Shell.Current.Toast(skipped + " fichier" + (skipped > 1 ? "s ignorés" : " ignoré") + " : ni image, ni vidéo, ni son", "");
+            if (skipped > 0) Shell.Current.Toast(skipped + " fichier" + (skipped > 1 ? "s ignorés" : " ignoré") + " : ni image, ni vidéo, ni son, ni document", "");
             SetTab(1);
             RefreshConvert();
         }
@@ -400,6 +401,11 @@ namespace MyDashboard.FichiersApp
             { "vid:mp3", "garder juste le son" }, { "vid:wav", "le son, sans perte" },
             { "aud:mp3", "lisible partout (conseillé)" }, { "aud:wav", "sans perte, gros fichier" }, { "aud:flac", "sans perte, plus léger" }, { "aud:ogg", "léger, jeux et web" },
             { "aud:m4a", "Apple, iPhone" }, { "aud:opus", "très léger, idéal pour la voix" },
+            { "doc:pdf", "s'ouvre partout, à imprimer" }, { "doc:docx", "Word, modifiable" }, { "doc:odt", "Writer, modifiable" }, { "doc:doc", "Word 2003 et avant" },
+            { "doc:rtf", "texte mis en forme, partout" }, { "doc:txt", "juste le texte" },
+            { "xls:pdf", "pour lire ou imprimer" }, { "xls:xlsx", "Excel, avec les formules" }, { "xls:ods", "Calc, avec les formules" }, { "xls:xls", "Excel 2003 et avant" }, { "xls:csv", "le tableau brut (1re feuille)" },
+            { "ppt:pdf", "pour lire ou imprimer" }, { "ppt:pptx", "PowerPoint, modifiable" }, { "ppt:odp", "Impress, modifiable" }, { "ppt:ppt", "PowerPoint 2003 et avant" },
+            { "pdf:docx", "le PDF redevient modifiable" }, { "pdf:odt", "le PDF redevient modifiable" }, { "pdf:txt", "juste le texte" },
         };
 
         void BuildConvert()
@@ -409,7 +415,7 @@ namespace MyDashboard.FichiersApp
             fb.Children.Add(ConvDropZone());
             convList = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
             fb.Children.Add(convList);
-            convertView.Children.Add(Section("1.  Choisis les fichiers", "Des images, des vidéos ou des sons, tu peux mélanger.", fb));
+            convertView.Children.Add(Section("1.  Choisis les fichiers", "Des images, des vidéos, des sons ou des documents (Word, Excel, PowerPoint, PDF, LibreOffice), tu peux mélanger.", fb));
 
             // 2. le format
             convOptions = new StackPanel();
@@ -456,19 +462,42 @@ namespace MyDashboard.FichiersApp
 
         static string KindWord(Kind k, int n)
         {
-            var w = k == Kind.Image ? "image" : k == Kind.Video ? "vidéo" : "son";
-            return n + " " + w + (n > 1 ? "s" : "");
+            var w = k == Kind.Image ? "image" : k == Kind.Video ? "vidéo" : k == Kind.Doc ? "document" : k == Kind.Sheet ? "tableur" : k == Kind.Slides ? "présentation" : k == Kind.Pdf ? "PDF" : "son";
+            return n + " " + w + (n > 1 && k != Kind.Pdf ? "s" : "");
         }
 
         static string Becomes(Kind k, int n)
         {
             if (n > 1) return "Tes " + KindWord(k, n) + " deviendront :";
-            return k == Kind.Image ? "Ton image deviendra :" : k == Kind.Video ? "Ta vidéo deviendra :" : "Ton son deviendra :";
+            switch (k)
+            {
+                case Kind.Image: return "Ton image deviendra :";
+                case Kind.Video: return "Ta vidéo deviendra :";
+                case Kind.Doc: return "Ton document deviendra :";
+                case Kind.Sheet: return "Ton tableur deviendra :";
+                case Kind.Slides: return "Ta présentation deviendra :";
+                case Kind.Pdf: return "Ton PDF deviendra :";
+                default: return "Ton son deviendra :";
+            }
+        }
+
+        static string KindGlyph(Kind k)
+        {
+            switch (k)
+            {
+                case Kind.Image: return "\uEB9F";
+                case Kind.Video: return "\uE714";
+                case Kind.Doc: return "\uE8A5";
+                case Kind.Sheet: return "\uE80A";
+                case Kind.Slides: return "\uE7F4";
+                case Kind.Pdf: return "\uEA90";
+                default: return "\uE8D6";
+            }
         }
 
         static string TargetLabel(Kind k, string ext)
         {
-            var list = k == Kind.Image ? Converter.ImageTargets : k == Kind.Video ? Converter.VideoTargets : Converter.AudioTargets;
+            var list = Converter.Targets(k);
             var t = list.FirstOrDefault(x => x[0] == ext);
             return t != null ? t[1] : ext.ToUpperInvariant();
         }
@@ -490,7 +519,7 @@ namespace MyDashboard.FichiersApp
             foreach (var j in jobs.Take(200))
             {
                 var row = new DockPanel { Margin = new Thickness(0, 3, 0, 3) };
-                var ic = Ui.Icon(j.Kind == Kind.Image ? "" : j.Kind == Kind.Video ? "" : "", 14, "SubText"); ic.Margin = new Thickness(0, 2, 10, 0); ic.VerticalAlignment = VerticalAlignment.Top;
+                var ic = Ui.Icon(KindGlyph(j.Kind), 14, "SubText"); ic.Margin = new Thickness(0, 2, 10, 0); ic.VerticalAlignment = VerticalAlignment.Top;
                 DockPanel.SetDock(ic, Dock.Left); row.Children.Add(ic);
                 var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
                 string st; Brush br = null;
@@ -603,6 +632,27 @@ namespace MyDashboard.FichiersApp
                 convOptions.Children.Add(head(Becomes(Kind.Audio, kinds[Kind.Audio])));
                 convOptions.Children.Add(Tiles("cv-aud", "aud", Converter.AudioTargets, opt.AudioTo, v => { opt.AudioTo = v; re(); }));
             }
+            if (kinds.ContainsKey(Kind.Doc))
+            {
+                convOptions.Children.Add(head(Becomes(Kind.Doc, kinds[Kind.Doc])));
+                convOptions.Children.Add(Tiles("cv-doc", "doc", Converter.DocTargets, opt.DocTo, v => { opt.DocTo = v; re(); }));
+            }
+            if (kinds.ContainsKey(Kind.Sheet))
+            {
+                convOptions.Children.Add(head(Becomes(Kind.Sheet, kinds[Kind.Sheet])));
+                convOptions.Children.Add(Tiles("cv-xls", "xls", Converter.SheetTargets, opt.SheetTo, v => { opt.SheetTo = v; re(); }));
+            }
+            if (kinds.ContainsKey(Kind.Slides))
+            {
+                convOptions.Children.Add(head(Becomes(Kind.Slides, kinds[Kind.Slides])));
+                convOptions.Children.Add(Tiles("cv-ppt", "ppt", Converter.SlidesTargets, opt.SlidesTo, v => { opt.SlidesTo = v; re(); }));
+            }
+            if (kinds.ContainsKey(Kind.Pdf))
+            {
+                convOptions.Children.Add(head(Becomes(Kind.Pdf, kinds[Kind.Pdf])));
+                convOptions.Children.Add(Tiles("cv-pdf", "pdf", Converter.PdfTargets, opt.PdfTo, v => { opt.PdfTo = v; re(); }));
+                convOptions.Children.Add(Small("Un PDF redevient modifiable, mais sa mise en page peut bouger un peu (surtout les PDF compliqués ou scannés)."));
+            }
 
             // réglages fins, repliés par défaut (les valeurs de départ conviennent presque toujours)
             var more = Ui.Button("Link", (convMore ? "▾ Masquer" : "▸ Plus de réglages") + " (taille, qualité)", () => { convMore = !convMore; re(); });
@@ -643,6 +693,8 @@ namespace MyDashboard.FichiersApp
             }
             if (!still && jobs.Any(j => j.State == "attente" && Converter.NeedsFfmpeg(j.Source, opt)) && !Video.Ready)
                 convOptions.Children.Add(Small("Les vidéos et les sons ont besoin de ffmpeg (outil libre, environ 90 Mo) : il sera téléchargé une seule fois au premier clic sur Convertir.", "SubText"));
+            if (still ? demoNoOffice : jobs.Any(j => j.State == "attente" && Converter.NeedsOffice(j.Source)) && !Office.Ready)
+                convOptions.Children.Add(Small("Les documents ont besoin de LibreOffice (gratuit, environ 350 Mo) : il sera installé une seule fois au premier clic sur Convertir, et Windows demandera l'autorisation. Tu pourras aussi t'en servir pour ouvrir et modifier tes documents.", "SubText"));
             foreach (var c in convOptions.Children.OfType<UIElement>()) c.IsEnabled = !Converting;
         }
 
@@ -652,7 +704,7 @@ namespace MyDashboard.FichiersApp
             var todo = jobs.Where(j => j.State == "attente").ToList();
             if (todo.Count == 0) return;
             Converting = true; stopFlag = false;
-            var o = new ConvOptions { ImageTo = opt.ImageTo, VideoTo = opt.VideoTo, AudioTo = opt.AudioTo, ImageMax = opt.ImageMax, ImageQuality = opt.ImageQuality, VideoHeight = opt.VideoHeight, VideoQuality = opt.VideoQuality, AudioKbps = opt.AudioKbps };
+            var o = new ConvOptions { ImageTo = opt.ImageTo, VideoTo = opt.VideoTo, AudioTo = opt.AudioTo, DocTo = opt.DocTo, SheetTo = opt.SheetTo, SlidesTo = opt.SlidesTo, PdfTo = opt.PdfTo, ImageMax = opt.ImageMax, ImageQuality = opt.ImageQuality, VideoHeight = opt.VideoHeight, VideoQuality = opt.VideoQuality, AudioKbps = opt.AudioKbps };
             RefreshConvert();
             var ui = Dispatcher;
             DateTime lastUi = DateTime.MinValue;
@@ -669,6 +721,20 @@ namespace MyDashboard.FichiersApp
                     {
                         ui.BeginInvoke(new Action(() => { convStatus.Text = stopFlag ? "Arrêté." : ex.Message; convStatus.Foreground = new SolidColorBrush(Red); }));
                         return;
+                    }
+                }
+                if (todo.Any(j => Converter.NeedsOffice(j.Source)) && !Office.Ready)
+                {
+                    try
+                    {
+                        Office.Install(s => ui.BeginInvoke(new Action(() => { convStatus.Text = s; convStatus.Foreground = Ui.Res("SubText"); })), () => stopFlag);
+                    }
+                    catch (Exception ex)
+                    {
+                        // les documents passent en échec ; images, vidéos et sons se font quand même
+                        foreach (var j in todo.Where(x => Converter.NeedsOffice(x.Source))) { j.State = "erreur"; j.Error = stopFlag ? "arrêté" : ex.Message; }
+                        todo = todo.Where(x => !Converter.NeedsOffice(x.Source)).ToList();
+                        if (stopFlag) return;
                     }
                 }
                 int ok = 0, ko = 0;
@@ -873,6 +939,10 @@ namespace MyDashboard.FichiersApp
                 jobs.Add(new ConvJob { Source = @"C:\Users\Toi\Vidéos\clip boss.mkv", Kind = Kind.Video, Size = 412000000, State = "encours", Progress = 0.42 });
                 jobs.Add(new ConvJob { Source = @"C:\Users\Toi\Vidéos\fail.mov", Kind = Kind.Video, Size = 96000000 });
                 jobs.Add(new ConvJob { Source = @"C:\Users\Toi\Musique\memo vocal.m4a", Kind = Kind.Audio, Size = 3100000 });
+                jobs.Add(new ConvJob { Source = @"C:\Users\Toi\Documents\CV 2026.docx", Kind = Kind.Doc, Size = 48000 });
+                jobs.Add(new ConvJob { Source = @"C:\Users\Toi\Documents\budget.xlsx", Kind = Kind.Sheet, Size = 31000 });
+                jobs.Add(new ConvJob { Source = @"C:\Users\Toi\Téléchargements\facture.pdf", Kind = Kind.Pdf, Size = 210000 });
+                demoNoOffice = true;
                 SetTab(1); RefreshConvert();
                 convStatus.Text = "Conversion 2 sur 4…";
             }

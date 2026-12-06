@@ -12,7 +12,7 @@ using MyDashboard.ColisApp;
 
 namespace MyDashboard.FichiersApp
 {
-    public enum Kind { Image, Video, Audio, Other }
+    public enum Kind { Image, Video, Audio, Doc, Sheet, Slides, Pdf, Other }
 
     public class ConvJob
     {
@@ -26,7 +26,7 @@ namespace MyDashboard.FichiersApp
     /// <summary>Réglages choisis dans la page, par sorte de fichier.</summary>
     public class ConvOptions
     {
-        public string ImageTo = "jpg", VideoTo = "mp4", AudioTo = "mp3";
+        public string ImageTo = "jpg", VideoTo = "mp4", AudioTo = "mp3", DocTo = "pdf", SheetTo = "pdf", SlidesTo = "pdf", PdfTo = "docx";
         public int ImageMax;          // côté le plus long, 0 = taille d'origine
         public int ImageQuality = 90; // JPG / WebP
         public int VideoHeight;       // 0 = d'origine
@@ -40,13 +40,43 @@ namespace MyDashboard.FichiersApp
         public static readonly string[] ImageExt = { ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tif", ".tiff", ".webp", ".ico", ".jfif" };
         public static readonly string[] AudioExt = { ".mp3", ".wav", ".ogg", ".flac", ".m4a", ".aac", ".opus", ".wma", ".aiff", ".aif" };
 
+        public static readonly string[] DocExt = { ".doc", ".docx", ".docm", ".dot", ".dotx", ".odt", ".ott", ".rtf", ".txt", ".wps", ".wpd", ".fodt" };
+        public static readonly string[] SheetExt = { ".xls", ".xlsx", ".xlsm", ".xlsb", ".ods", ".ots", ".csv", ".fods" };
+        public static readonly string[] SlidesExt = { ".ppt", ".pptx", ".pptm", ".pps", ".ppsx", ".odp", ".otp", ".fodp" };
+
         public static Kind KindOf(string path)
         {
             var e = Path.GetExtension(path ?? "").ToLowerInvariant();
             if (ImageExt.Contains(e)) return Kind.Image;
             if (Video.Extensions.Contains(e)) return Kind.Video;
             if (AudioExt.Contains(e)) return Kind.Audio;
+            if (DocExt.Contains(e)) return Kind.Doc;
+            if (SheetExt.Contains(e)) return Kind.Sheet;
+            if (SlidesExt.Contains(e)) return Kind.Slides;
+            if (e == ".pdf") return Kind.Pdf;
             return Kind.Other;
+        }
+
+        public static bool IsOffice(Kind k) { return k == Kind.Doc || k == Kind.Sheet || k == Kind.Slides || k == Kind.Pdf; }
+        public static bool NeedsOffice(string src) { return IsOffice(KindOf(src)); }
+
+        public static readonly string[][] DocTargets = { new[] { "pdf", "PDF" }, new[] { "docx", "Word (DOCX)" }, new[] { "odt", "LibreOffice (ODT)" }, new[] { "doc", "Ancien Word (DOC)" }, new[] { "rtf", "RTF" }, new[] { "txt", "Texte (TXT)" } };
+        public static readonly string[][] SheetTargets = { new[] { "pdf", "PDF" }, new[] { "xlsx", "Excel (XLSX)" }, new[] { "ods", "LibreOffice (ODS)" }, new[] { "xls", "Ancien Excel (XLS)" }, new[] { "csv", "CSV" } };
+        public static readonly string[][] SlidesTargets = { new[] { "pdf", "PDF" }, new[] { "pptx", "PowerPoint (PPTX)" }, new[] { "odp", "LibreOffice (ODP)" }, new[] { "ppt", "Ancien PowerPoint (PPT)" } };
+        public static readonly string[][] PdfTargets = { new[] { "docx", "Word (DOCX)" }, new[] { "odt", "LibreOffice (ODT)" }, new[] { "txt", "Texte (TXT)" } };
+
+        public static string[][] Targets(Kind k)
+        {
+            switch (k)
+            {
+                case Kind.Image: return ImageTargets;
+                case Kind.Video: return VideoTargets;
+                case Kind.Doc: return DocTargets;
+                case Kind.Sheet: return SheetTargets;
+                case Kind.Slides: return SlidesTargets;
+                case Kind.Pdf: return PdfTargets;
+                default: return AudioTargets;
+            }
         }
 
         /// <summary>Formats proposés pour chaque sorte : clé, libellé.</summary>
@@ -54,7 +84,19 @@ namespace MyDashboard.FichiersApp
         public static readonly string[][] VideoTargets = { new[] { "mp4", "MP4" }, new[] { "mkv", "MKV" }, new[] { "webm", "WebM" }, new[] { "gif", "GIF animé" }, new[] { "mp3", "Son seul (MP3)" }, new[] { "wav", "Son seul (WAV)" } };
         public static readonly string[][] AudioTargets = { new[] { "mp3", "MP3" }, new[] { "wav", "WAV" }, new[] { "flac", "FLAC" }, new[] { "ogg", "OGG" }, new[] { "m4a", "M4A (AAC)" }, new[] { "opus", "Opus" } };
 
-        public static string TargetExt(Kind k, ConvOptions o) { return k == Kind.Image ? o.ImageTo : k == Kind.Video ? o.VideoTo : o.AudioTo; }
+        public static string TargetExt(Kind k, ConvOptions o)
+        {
+            switch (k)
+            {
+                case Kind.Image: return o.ImageTo;
+                case Kind.Video: return o.VideoTo;
+                case Kind.Doc: return o.DocTo;
+                case Kind.Sheet: return o.SheetTo;
+                case Kind.Slides: return o.SlidesTo;
+                case Kind.Pdf: return o.PdfTo;
+                default: return o.AudioTo;
+            }
+        }
 
         /// <summary>Faut-il ffmpeg pour ce fichier ? (les images classiques se font sans)</summary>
         public static bool NeedsFfmpeg(string src, ConvOptions o)
@@ -83,6 +125,7 @@ namespace MyDashboard.FichiersApp
             try
             {
                 if (j.Kind == Kind.Image) ConvertImage(j.Source, part, ext, o);
+                else if (IsOffice(j.Kind)) { progress(0.5); Office.Convert(j.Source, part, ext, cancelled); }
                 else ConvertMedia(j, part, ext, o, progress, cancelled);
                 if (!File.Exists(part) || new FileInfo(part).Length == 0) throw new Exception("rien n'a été produit");
                 File.Move(part, j.Output);

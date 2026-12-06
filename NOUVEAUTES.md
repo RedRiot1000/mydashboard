@@ -3,6 +3,18 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.3.1 — 6 décembre 2026
+- Fichiers › Convertir prend aussi les documents :
+  - Word (DOC, DOCX), texte (TXT, RTF) et LibreOffice Writer (ODT) → PDF, Word, LibreOffice, ancien Word, RTF ou texte ;
+  - Excel (XLS, XLSX), CSV et LibreOffice Calc (ODS) → PDF, Excel, LibreOffice, ancien Excel ou CSV (point-virgule, s'ouvre bien dans Excel) ;
+  - PowerPoint (PPT, PPTX) et LibreOffice Impress (ODP) → PDF, PowerPoint, LibreOffice ou ancien PowerPoint ;
+  - PDF → Word, LibreOffice ou texte, pour le retoucher (la mise en page peut bouger un peu).
+- Les documents sont convertis par LibreOffice, gratuit. S'il n'est pas sur le PC, il est installé une seule fois au premier clic sur Convertir (environ 350 Mo, Windows demande l'autorisation).
+- PC à Jour : une carte Wi-Fi ou réseau qui plante, ou que Windows marque en panne, se répare en un clic.
+  - Coche la ligne puis « Réparer » : MyDashboard empêche Windows de la mettre en veille, réinstalle son pilote proprement et vide le cache réseau. Redémarre ensuite.
+  - « Pilote Intel » ouvre l'assistant d'Intel, et « Pilotes Windows Update » ouvre les pilotes proposés par Windows. Plus de renvoi vers le Gestionnaire de périphériques sans explication.
+  - « Comment faire » explique la marche à suivre si le problème revient.
+
 ## 0.3.0 — 6 décembre 2026
 - Une cloche à côté du nom MyDashboard, en haut de la barre latérale. Toutes les alertes des outils y arrivent :
   - un disque qui lâche ;

@@ -40,6 +40,7 @@ namespace MyDashboard.PcAJourApp
             if (i == 10) page.SetMode(1);
             if (i >= 20 && i <= 22) { page.SetMode(2); page.UninstallDemo(i - 20); }
             if (i >= 30 && i <= 31) { page.SetMode(3); page.NetworkDemo(i - 30); }
+            if (i == 40) page.WifiDemo();
         }
         public override HomeStatus GetHomeStatus()
         {
@@ -219,6 +220,21 @@ namespace MyDashboard.PcAJourApp
             g.Resources.Add(typeof(System.Windows.Controls.Primitives.ScrollBar), sb);
         }
 
+        /// <summary>Rendu de vérification : une carte Wi-Fi qui plante, avec sa réparation.</summary>
+        public void WifiDemo()
+        {
+            started = true;
+            items.Clear();
+            var c = new NetFix.Card { Name = "Intel(R) Wi-Fi 6 AX201 160MHz", Pnp = @"PCI\VEN_8086&DEV_A0F0&SUBSYS_00748086&REV_20\3&11583659&0&A3", Maker = "Intel", Wifi = true, DriverVersion = "22.40.0.7", DriverDate = new DateTime(2023, 3, 1) };
+            items.Add(NetFix.Decorate(new Item(Sections.Health, "Carte Wi-Fi qui plante : " + c.Name, St.Tune,
+                "Elle a eu une erreur fatale 6 fois en 14 jours, la dernière le 05/12 à 21h14. Son pilote date du 01/03/2023 (" + Util.Months(c.DriverDate) + "). Coche-la puis « Réparer » : MyDashboard la répare tout seul. « Comment faire » explique la suite si ça revient."
+                + " Si tu ne te sers pas du Wi-Fi (tu joues en câble), tu peux aussi le désactiver."), c));
+            var c2 = new NetFix.Card { Name = "Realtek RTL8821CE 802.11ac PCIe Adapter", Pnp = @"PCI\VEN_10EC&DEV_C821\4&1", Maker = "Realtek", Wifi = true, ErrorCode = 43 };
+            items.Add(NetFix.Decorate(new Item(Sections.Drivers, "Carte Wi-Fi en panne : " + c2.Name, St.Tune, NetFix.Why(43) + ". Coche-la puis « Réparer » : MyDashboard la répare tout seul. « Comment faire » explique la suite si ça ne suffit pas."), c2));
+            Render();
+            UpdateInstallButton();
+        }
+
         public void FirstShow()
         {
             if (started) return;
@@ -374,7 +390,9 @@ namespace MyDashboard.PcAJourApp
             int n = Active.Count(i => i.Installable && i.Selected);
             var lbl = installBtn.Content as StackPanel;
             var t = lbl != null ? lbl.Children.OfType<TextBlock>().LastOrDefault() : null;
-            if (t != null) t.Text = n > 0 ? "Installer (" + n + ")" : "Installer";
+            var sel = Active.Where(i => i.Installable && i.Selected).ToList();
+            string verb = sel.Count > 0 && sel.All(i => i.Kind == "fix") ? "Réparer" : sel.Any(i => i.Kind == "fix") ? "Installer et réparer" : "Installer";
+            if (t != null) t.Text = n > 0 ? verb + " (" + n + ")" : "Installer";
             installBtn.IsEnabled = n > 0 && !scanning && !installing;
         }
 
@@ -514,7 +532,8 @@ namespace MyDashboard.PcAJourApp
         {
             var chosen = Active.Where(i => i.Installable && i.Selected).ToList();
             if (chosen.Count == 0) return;
-            string text = chosen.Count + " mise(s) à jour vont être installées.\n\n"
+            int fixes = chosen.Count(i => i.Kind == "fix");
+            string text = (fixes == chosen.Count ? fixes + " réparation(s) vont être faites." : fixes > 0 ? (chosen.Count - fixes) + " mise(s) à jour vont être installées et " + fixes + " réparation(s) faites." : chosen.Count + " mise(s) à jour vont être installées.") + "\n\n"
                 + "Windows va demander l'autorisation administrateur. Ferme les applis concernées, sinon elles peuvent échouer. "
                 + "En validant, tu acceptes aussi les conditions de licence des logiciels mis à jour.";
             if (chosen.Any(i => i.Kind != "winget")) text += "\n\nUn point de restauration sera créé avant les pilotes et les mises à jour Windows.";
@@ -592,7 +611,7 @@ namespace MyDashboard.PcAJourApp
             int log = a.IndexOf("--log");
             if (log >= 0 && log + 1 < a.Count) LogFile = a[log + 1];
             int run = a.IndexOf(Flag);
-            var jobs = a.Skip(run + 1).Where(j => Array.IndexOf(new[] { "wu", "winget", "nv" }, j.Split('=')[0]) >= 0).ToList();
+            var jobs = a.Skip(run + 1).Where(j => Array.IndexOf(new[] { "wu", "winget", "nv", "fix" }, j.Split('=')[0]) >= 0).ToList();
             app.Run(new RunWindow(jobs, dry, LogFile != null));
         }
     }

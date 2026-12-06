@@ -282,10 +282,15 @@ namespace MyDashboard.PcAJourApp
                     res.Add(new Item(Sections.Drivers, name, St.Check, "Pilote du " + date.ToString("dd/MM/yyyy") + " (" + Util.Months(date) + "). Regarde si le site " + (h.Branded ? "du fabricant" : "de ta carte mère") + " en a un plus récent.")
                         .Versions(ver, null).Link(h.Branded ? "Pilotes du PC" : "Pilotes carte mère", h.SupportPage));
             }
-            var bad = Wmi("SELECT Name,ConfigManagerErrorCode FROM Win32_PnPEntity WHERE ConfigManagerErrorCode <> 0 AND ConfigManagerErrorCode <> 22").Select(o => S(o, "Name")).ToList();
+            // les cartes réseau en panne ont leur propre ligne, avec la réparation
+            var nets = NetFix.Broken();
+            foreach (var c in nets)
+                res.Add(NetFix.Decorate(new Item(Sections.Drivers, (c.Wifi ? "Carte Wi-Fi en panne : " : "Carte réseau en panne : ") + c.Name, St.Tune,
+                    NetFix.Why(c.ErrorCode) + ". Coche-la puis « Réparer » : MyDashboard la répare tout seul. « Comment faire » explique la suite si ça ne suffit pas."), c));
+            var bad = Wmi("SELECT Name,ConfigManagerErrorCode FROM Win32_PnPEntity WHERE ConfigManagerErrorCode <> 0 AND ConfigManagerErrorCode <> 22").Select(o => S(o, "Name")).Where(n => !nets.Any(c => c.Name == n)).ToList();
             if (bad.Count > 0)
                 res.Add(new Item(Sections.Drivers, bad.Count + " périphérique(s) en erreur", St.Tune, string.Join(", ", bad.Take(4))).Link("Gestionnaire", "devmgmt.msc"));
-            else
+            else if (nets.Count == 0)
                 res.Add(new Item(Sections.Drivers, "Périphériques", St.Ok, "Aucun périphérique en erreur."));
             return res;
         }

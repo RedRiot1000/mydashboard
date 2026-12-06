@@ -26,8 +26,14 @@ namespace MyDashboard.PcAJourApp
             var winget = jobs.Where(j => j.StartsWith("winget=")).Select(j => j.Substring(7)).ToList();
             var wu = jobs.Where(j => j.StartsWith("wu=")).Select(j => j.Substring(3)).ToList();
             var nv = jobs.Where(j => j.StartsWith("nv=")).Select(j => j.Substring(3)).ToList();
+            var fix = jobs.Where(j => j.StartsWith("fix=")).Select(j => j.Substring(4)).ToList();
 
-            if (wu.Count + nv.Count > 0) RestorePoint();
+            if (wu.Count + nv.Count + fix.Count > 0) RestorePoint();
+            foreach (var f in fix)
+            {
+                var current = f;
+                if (current.StartsWith("net:")) Guarded("réparation de la carte réseau", () => FixNet(current.Substring(4)));
+            }
             if (wu.Count > 0) Guarded("Windows Update", () => WindowsUpdate(wu));
             // App Installer porte winget lui-même : il passe en dernier
             foreach (var id in winget.OrderBy(i => i == "Microsoft.AppInstaller" ? 1 : 0))
@@ -156,6 +162,48 @@ namespace MyDashboard.PcAJourApp
             progress(1);
             if (File.Exists(file)) File.Delete(file);
             File.Move(part, file);
+        }
+
+        /// <summary>Carte réseau qui plante : plus de mise en veille, pilote réinstallé proprement, cache réseau vidé.</summary>
+        void FixNet(string pnp)
+        {
+            if (!NetFix.Valid(pnp)) throw new InvalidOperationException("identifiant de carte invalide");
+            log("");
+            log("Réparation de la carte réseau " + pnp + "…");
+            if (dryRun) { log("  (test : rien n'est changé)"); return; }
+
+            // 1. Windows ne doit plus éteindre la carte pour économiser l'énergie (cause n° 1 des décrochages du Wi-Fi)
+            int c1 = Quiet("powershell", "-NoProfile -Command \"$a = Get-NetAdapter -IncludeHidden | Where-Object { $_.PnPDeviceID -eq '" + pnp + "' }; if (-not $a) { exit 3 }; Disable-NetAdapterPowerManagement -Name $a.Name -NoRestart -ErrorAction Stop\"");
+            log(c1 == 0 ? "  Mise en veille de la carte coupée." : c1 == 3 ? "  Carte introuvable pour la mise en veille (elle est peut-être désactivée) : on continue." : "  Mise en veille : réglage refusé par le pilote, on continue.");
+
+            // 2. Pilote réinstallé : la carte est retirée puis Windows la redétecte avec son pilote (rien n'est téléchargé ni supprimé du PC)
+            int c2 = Quiet("pnputil", "/remove-device \"" + pnp + "\"");
+            System.Threading.Thread.Sleep(1500);
+            int c3 = Quiet("pnputil", "/scan-devices");
+            System.Threading.Thread.Sleep(4000);
+            log(c2 == 0 && c3 == 0 ? "  Pilote réinstallé : Windows a redétecté la carte." : "  Réinstallation du pilote : " + (c2 != 0 ? "retrait refusé (code " + c2 + ")" : "redétection en erreur (code " + c3 + ")") + ". Un redémarrage la fera redétecter.");
+
+            // 3. Cache réseau
+            Quiet("ipconfig", "/flushdns");
+            int c4 = Quiet("netsh", "winsock reset");
+            log("  Cache réseau vidé" + (c4 == 0 ? " et réglages Internet de Windows remis à neuf." : "."));
+            RebootNeeded = true;
+        }
+
+        int Quiet(string exe, string args)
+        {
+            try
+            {
+                var psi = new ProcessStartInfo(exe, args) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+                using (var p = Process.Start(psi))
+                {
+                    p.OutputDataReceived += (s, e) => { }; p.ErrorDataReceived += (s, e) => { };
+                    p.BeginOutputReadLine(); p.BeginErrorReadLine();
+                    if (!p.WaitForExit(120000)) { try { p.Kill(); } catch { } return -1; }
+                    return p.ExitCode;
+                }
+            }
+            catch { return -1; }
         }
 
         int Stream(string exe, string args)
