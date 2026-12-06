@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -106,6 +107,41 @@ namespace MyDashboard.CaptureApp
                 int ca = ci.Count(l => l.Contains("codec_type=audio"));
                 check(ca == audio, "Clip : " + ca + " piste(s) son gardée(s)" + (b.Error != null ? " — " + b.Error : ""));
                 try { Directory.Delete(buf, true); } catch { }
+
+                // ---- un ffmpeg laissé par un ancien MyDashboard (parent disparu) qui écrit encore dans le tampon
+                Directory.CreateDirectory(buf);
+                var ffm = Session.FfmpegPath;
+                var cmd = Process.Start(new ProcessStartInfo("cmd.exe", "/c start \"\" /b \"" + ffm + "\" -hide_banner -loglevel error -re -f lavfi -i anullsrc=r=48000 -t 120 -metadata title=md-capture-orphelin -f mpegts \"" + Path.Combine(buf, "orphelin.ts") + "\"")
+                    { UseShellExecute = false, CreateNoWindow = true });
+                cmd.WaitForExit(5000);
+                Thread.Sleep(1500);
+                Func<List<int>> orphans = () =>
+                {
+                    var l = new List<int>();
+                    using (var q = new System.Management.ManagementObjectSearcher("SELECT ProcessId, CommandLine FROM Win32_Process WHERE Name='ffmpeg.exe'"))
+                        foreach (System.Management.ManagementObject p in q.Get())
+                            using (p) if (((p["CommandLine"] as string) ?? "").Contains("md-capture-orphelin")) l.Add(Convert.ToInt32(p["ProcessId"]));
+                    return l;
+                };
+                var before = orphans();
+                var ob = Session.Start(rs, enc, true, buf);
+                var after = orphans();
+                check(before.Count == 1 && after.Count == 0, "Ancien ffmpeg orphelin arrêté au lancement du tampon (" + before.Count + " avant, " + after.Count + " après)");
+                bool inJob = false;
+                using (var q = new System.Management.ManagementObjectSearcher("SELECT ProcessId, ParentProcessId, CommandLine FROM Win32_Process WHERE Name='ffmpeg.exe'"))
+                    foreach (System.Management.ManagementObject p in q.Get())
+                        using (p)
+                            if (Convert.ToInt32(p["ParentProcessId"]) == me && (((p["CommandLine"] as string) ?? "").Contains(buf)))
+                                try { using (var pr = Process.GetProcessById(Convert.ToInt32(p["ProcessId"]))) inJob = ChildJob.Has(pr); } catch { }
+                check(inJob, "Le ffmpeg du tampon est rattaché à MyDashboard (il s'arrête avec lui)");
+                Thread.Sleep(4000);
+                var oclip = Path.Combine(dir, "test-plus-orphelin.mp4");
+                string oerr = null;
+                try { ob.SaveClip(3, oclip); } catch (Exception ex) { oerr = ex.Message; }
+                ob.Stop();
+                check(oerr == null && File.Exists(oclip), "Clip après ménage de l'orphelin" + (oerr != null ? " — " + oerr : ""));
+                foreach (var pid in orphans()) try { Process.GetProcessById(pid).Kill(); } catch { }
+                try { File.Delete(oclip); Directory.Delete(buf, true); } catch { }
 
                 // ---- au-delà de 60 images/s, si l'écran le permet
                 int hz = Screens.Refresh(o0.Index);

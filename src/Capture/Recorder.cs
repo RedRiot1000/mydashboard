@@ -82,6 +82,66 @@ namespace MyDashboard.CaptureApp
         public string ClipFolder { get { return Path.Combine(VideoFolder, "Clips"); } }
     }
 
+    /// <summary>Un « job » Windows qui tue ses processus quand MyDashboard disparaît, même brutalement.</summary>
+    static class ChildJob
+    {
+        [StructLayout(LayoutKind.Sequential)]
+        struct BasicLimit
+        {
+            public long PerProcessUserTimeLimit, PerJobUserTimeLimit;
+            public uint LimitFlags;
+            public UIntPtr MinimumWorkingSetSize, MaximumWorkingSetSize;
+            public uint ActiveProcessLimit;
+            public UIntPtr Affinity;
+            public uint PriorityClass, SchedulingClass;
+        }
+        [StructLayout(LayoutKind.Sequential)]
+        struct IoCounters { public ulong a, b, c, d, e, f; }
+        [StructLayout(LayoutKind.Sequential)]
+        struct ExtendedLimit
+        {
+            public BasicLimit Basic;
+            public IoCounters Io;
+            public UIntPtr ProcessMemoryLimit, JobMemoryLimit, PeakProcessMemoryUsed, PeakJobMemoryUsed;
+        }
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateJobObject(IntPtr attr, string name);
+        [DllImport("kernel32.dll")] static extern bool SetInformationJobObject(IntPtr job, int cls, ref ExtendedLimit info, int size);
+        [DllImport("kernel32.dll")] static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+
+        [DllImport("kernel32.dll")] static extern bool IsProcessInJob(IntPtr process, IntPtr job, out bool result);
+
+        /// <summary>Pour les tests : ce processus est-il bien rattaché au job ?</summary>
+        public static bool Has(Process p)
+        {
+            bool r;
+            return job != IntPtr.Zero && IsProcessInJob(p.Handle, job, out r) && r;
+        }
+
+        static IntPtr job;      // jamais fermé : Windows le ferme (et tue ses processus) quand MyDashboard s'arrête
+        static readonly object gate = new object();
+
+        public static void Add(Process p)
+        {
+            try
+            {
+                lock (gate)
+                {
+                    if (job == IntPtr.Zero)
+                    {
+                        var j = CreateJobObject(IntPtr.Zero, null);
+                        if (j == IntPtr.Zero) return;
+                        var info = new ExtendedLimit();
+                        info.Basic.LimitFlags = 0x2000;   // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+                        if (!SetInformationJobObject(j, 9, ref info, Marshal.SizeOf(typeof(ExtendedLimit)))) return;
+                        job = j;
+                    }
+                    AssignProcessToJobObject(job, p.Handle);
+                }
+            }
+            catch { }
+        }
+    }
+
     public class EncoderInfo
     {
         public string Name, Label;
@@ -265,6 +325,7 @@ namespace MyDashboard.CaptureApp
             {
                 Output = output;
                 Directory.CreateDirectory(output);
+                KillOrphans(output);
                 foreach (var f in Directory.GetFiles(output)) try { File.Delete(f); } catch { }
                 wrap = s.ClipSeconds + 4;
                 a.Append("-f segment -segment_time 1 -segment_format mpegts -segment_wrap " + wrap + " -segment_list \"" + Path.Combine(output, "liste.csv") + "\" -segment_list_type csv -segment_list_size " + wrap
@@ -285,6 +346,7 @@ namespace MyDashboard.CaptureApp
             ff.Exited += (o, e) => OnExit();
             Started = DateTime.Now;
             ff.Start();
+            ChildJob.Add(ff);     // si MyDashboard se ferme d'un coup (mise à jour, plantage), ffmpeg part avec lui
             ff.BeginErrorReadLine(); ff.BeginOutputReadLine();
             try { ff.PriorityClass = ProcessPriorityClass.AboveNormal; } catch { }
             for (int i = 0; i < pipes.Count; i++)
@@ -298,6 +360,31 @@ namespace MyDashboard.CaptureApp
         }
 
         public string Log { get { lock (log) return log.ToString(); } }
+
+        /// <summary>Arrête les ffmpeg laissés par un ancien MyDashboard (fermé sans les arrêter) qui écrivent encore
+        /// dans ce dossier : leurs morceaux, sans son, se mélangeraient au nouveau tampon et casseraient les clips.</summary>
+        static void KillOrphans(string folder)
+        {
+            try
+            {
+                var key = folder.TrimEnd('\\').ToLowerInvariant();
+                using (var q = new System.Management.ManagementObjectSearcher("SELECT ProcessId, ParentProcessId, CommandLine, CreationDate FROM Win32_Process WHERE Name='ffmpeg.exe'"))
+                    foreach (System.Management.ManagementObject p in q.Get())
+                        using (p)
+                        {
+                            var cmd = (p["CommandLine"] as string ?? "").ToLowerInvariant();
+                            if (cmd.IndexOf(key, StringComparison.Ordinal) < 0 || cmd.IndexOf("md-capture-", StringComparison.Ordinal) < 0) continue;
+                            int pid = Convert.ToInt32(p["ProcessId"]), parent = Convert.ToInt32(p["ParentProcessId"]);
+                            DateTime born = System.Management.ManagementDateTimeConverter.ToDateTime((string)p["CreationDate"]);
+                            bool orphan;
+                            try { using (var par = Process.GetProcessById(parent)) orphan = par.StartTime > born || !par.ProcessName.Equals("MyDashboard", StringComparison.OrdinalIgnoreCase); }
+                            catch { orphan = true; }   // le parent n'existe plus
+                            if (!orphan) continue;
+                            try { using (var o = Process.GetProcessById(pid)) { o.Kill(); o.WaitForExit(5000); } } catch { }
+                        }
+            }
+            catch { }
+        }
 
         void OnExit()
         {
@@ -422,7 +509,7 @@ namespace MyDashboard.CaptureApp
                 if (parts == 0) throw new Exception("le tampon n'a pas pu être lu");
                 Directory.CreateDirectory(Path.GetDirectoryName(output));
                 string err;
-                int code = Run(FfmpegPath, "-hide_banner -loglevel error -y -i \"" + all + "\" -map 0 -c copy -avoid_negative_ts make_zero -movflags +faststart \"" + output + "\"", 900000, out err);
+                int code = Run(FfmpegPath, "-hide_banner -loglevel error -y -probesize 100M -analyzeduration 30M -i \"" + all + "\" -map 0 -c copy -avoid_negative_ts make_zero -movflags +faststart \"" + output + "\"", 900000, out err);
                 if (code != 0 || !File.Exists(output)) throw new Exception("le clip n'a pas pu être écrit : " + FirstLine(err));
                 return output;
             }

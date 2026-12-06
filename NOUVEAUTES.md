@@ -3,6 +3,9 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.4.9 — 7 décembre 2026
+- Capture : les clips pouvaient échouer avec « sample rate not set ». Après une mise à jour, l'enregistreur de l'ancienne version continuait de tourner en cachette et mélangeait ses morceaux, sans son, au tampon de clips. Il est maintenant arrêté avec MyDashboard, même en cas de fermeture brutale, et un reste éventuel est nettoyé au lancement du tampon.
+
 ## 0.4.8 — 6 décembre 2026
 - **Pourquoi ça lag ?** (l'ancienne Surveille Rust, maintenant pour tous les jeux et visible dans la barre) :
   - **Vérifier maintenant** : en 15 à 20 secondes, un bilan du PC (processeur, mémoire, disques, températures, mode d'alimentation, programmes en fond) et de la connexion (câble ou Wi-Fi, ping vers la box et vers Internet, pertes, programmes qui utilisent Internet), avec ce qu'il faut corriger. Rien n'est modifié.
