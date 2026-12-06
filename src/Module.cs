@@ -117,6 +117,7 @@ namespace MyDashboard
                 new SanteApp.SanteModule(),
                 new FormatageApp.FormatageModule(),
                 new FichiersApp.FichiersModule(),
+                new NotesApp.NotesModule(),
                 new SystemeApp.SystemeModule(),
                 new VeilleApp.VeilleModule(),
                 new CaptureApp.CaptureModule(),

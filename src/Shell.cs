@@ -702,6 +702,7 @@ namespace MyDashboard
             open.Font = new System.Drawing.Font(open.Font, System.Drawing.FontStyle.Bold);
             int unread = Alerts.Unread;
             menu.Items.Add(unread > 0 ? "Alertes (" + unread + ")" : "Alertes", null, (s, e) => { BringToFront(); Dispatcher.BeginInvoke(new Action(ToggleAlerts), DispatcherPriority.ApplicationIdle); });
+            if (VisibleModules.Any(x => x.Id == "notes")) menu.Items.Add("Note rapide (" + NotesApp.NotesModule.HotkeyName + ")", null, (s, e) => Dispatcher.BeginInvoke(new Action(NotesApp.QuickNote.ShowIt)));
             menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
             foreach (var m in VisibleModules.Where(x => x.Id != "home" && x.Ready).ToList())
             {

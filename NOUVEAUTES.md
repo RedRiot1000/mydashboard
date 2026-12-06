@@ -3,6 +3,20 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.3.4 — 6 décembre 2026
+- Nouveau module **Notes** : un carnet de pages qui s'enregistrent toutes seules.
+  - **Notes** : titres, gras, italique, surligneur, listes, cases à cocher (un clic coche et barre la ligne), date du jour.
+  - **Tableaux blancs** :
+    - dessin à main levée (stylo, surligneur, gomme, 8 couleurs) ;
+    - rectangles, cercles, traits et flèches qui restent accrochées aux formes, avec du texte dedans ;
+    - post-it de couleur et images (Ctrl+V ou glisser depuis l'Explorateur) ;
+    - grille, aimant et cotes en mètres (« 1 carreau = 0,5 m ») pour faire le plan d'une pièce ou d'une base ;
+    - zoom, toile infinie, annuler / rétablir, raccourcis clavier (P stylo, R rectangle, A flèche, N post-it…).
+  - Rangement : dossiers, couleurs, pages épinglées en haut, recherche dans tout le carnet (sans se soucier des accents).
+  - Export d'une page en image PNG ou en PDF (texte aussi pour les notes), ou « Envoyer avec Colis ».
+  - **Note rapide** : Ctrl+Alt+N, de n'importe où, ou par le menu de l'icône près de l'horloge, ouvre une petite fenêtre. Le texte s'ajoute, daté, à la page « Notes rapides ».
+  - Une page supprimée part dans la corbeille de Windows. Le carnet est sauvegardé avec tes réglages par Formatage.
+
 ## 0.3.3 — 6 décembre 2026
 - PC à Jour, carte Wi-Fi ou réseau qui plante : MyDashboard cherche le pilote exact de ta carte chez Microsoft (catalogue officiel des pilotes, retrouvé par l'identifiant de la puce : Intel, Realtek, MediaTek, Qualcomm…).
   - S'il en trouve un plus récent, la ligne affiche sa version et sa date, et « Réparer » le télécharge et l'installe tout seul avant de réparer la carte. Plus besoin de chercher sur Internet.

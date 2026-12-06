@@ -85,6 +85,10 @@ namespace MyDashboard
             // --pcajour-do … : processus administrateur qui installe les mises à jour de PC à Jour (pas d'instance unique)
             // --disque-admin travail.json : retire le registre orphelin et les périphériques fantômes choisis dans le Nettoyeur (administrateur)
             if (args.Contains(DisqueApp.RegClean.AdminFlag)) { DisqueApp.RegClean.RunAdmin(args); return; }
+            int ctt = Array.IndexOf(args, "--carnet-test");
+            if (ctt >= 0 && ctt + 1 < args.Length) { NotesApp.CarnetTest.Run(args[ctt + 1]); return; }
+            int ntt = Array.IndexOf(args, "--notes-test");
+            if (ntt >= 0 && ntt + 1 < args.Length) { NotesApp.BoardView.SelfTest(args[ntt + 1]); return; }
             int rgt = Array.IndexOf(args, "--registre-test");
             if (rgt >= 0 && rgt + 1 < args.Length) { DisqueApp.RegClean.SelfTest(args[rgt + 1]); return; }
             if (args.Contains(PcAJourApp.AdminRun.Flag)) { PcAJourApp.AdminRun.Run(args.ToList()); return; }
@@ -208,6 +212,7 @@ namespace MyDashboard
                 CaptureApp.Capturer.AtStartup(shell);
                 SanteApp.SanteModule.AtStartup(shell);
                 BatteriesApp.BatteriesModule.AtStartup(shell);
+                NotesApp.NotesModule.AtStartup(shell);
                 if (argList.Count > 0) shell.HandleArgs(argList);
                 shell.StartUpdateCheck();
             };
