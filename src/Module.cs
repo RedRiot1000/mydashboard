@@ -129,6 +129,7 @@ namespace MyDashboard
                 new GarageApp.GarageModule(),
                 new RegieApp.RegieModule(),
                 new RustDiagApp.RustDiagModule(),
+                new SuggestionsApp.SuggestionsModule(),
             };
         }
     }

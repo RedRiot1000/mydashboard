@@ -422,21 +422,21 @@ namespace MyDashboard.FormatageApp
             bool measuring = Choices.Any(f => !f.Disabled && !f.Measured && !demoMode);
 
             // fichiers
-            wp.Children.Add(GroupHead("\uE8B7", "Tes fichiers", "tes dossiers personnels sur " + Disks.SystemLetter, FilesTint));
+            wp.Children.Add(GroupHead("\uE8B7", "Tes fichiers", "tes dossiers personnels sur " + Disks.SystemLetter, FilesTint, AllToggle(folders)));
             if (folders != null) foreach (var f in folders) wp.Children.Add(ChoiceRow(f, FilesTint, null));
 
             // jeux
             var games = others.Where(f => f.Group == "jeux" && (!f.Measured || f.Bytes > 0)).ToList();
             if (games.Count > 0)
             {
-                wp.Children.Add(GroupHead("\uE7FC", "Sauvegardes de jeux", "beaucoup de jeux rangent tes parties ici, pas dans Documents", GamesTint));
+                wp.Children.Add(GroupHead("\uE7FC", "Sauvegardes de jeux", "beaucoup de jeux rangent tes parties ici, pas dans Documents", GamesTint, AllToggle(games)));
                 foreach (var f in games) wp.Children.Add(ChoiceRow(f, GamesTint, null));
             }
 
             // autres dossiers de C: qui seraient perdus
             var rest = others.Where(f => f.Group == "autres" && (!f.Measured || f.Bytes > 0)).OrderByDescending(f => f.Bytes).ToList();
             var addBtn = Ui.Button("Link", Ui.IconLabel("\uE710", "Ajouter un dossier…"), AddFolder); addBtn.IsEnabled = !bWorking && !still;
-            wp.Children.Add(GroupHead("\uE7BA", "Aussi effacés par le formatage", "des dossiers de " + Disks.SystemLetter + " en dehors de tes dossiers personnels : on y pense rarement", OtherTint, addBtn));
+            wp.Children.Add(GroupHead("\uE7BA", "Aussi effacés par le formatage", "des dossiers de " + Disks.SystemLetter + " en dehors de tes dossiers personnels : on y pense rarement", OtherTint, HeadButtons(AllToggle(rest.Concat(added).ToList()), addBtn)));
             if (rest.Count == 0 && added.Count == 0) wp.Children.Add(Small(measuring ? "Recherche…" : "Rien d'autre à signaler sur " + Disks.SystemLetter + ".", "FaintText", 0));
             int shown = showOthers ? rest.Count : Math.Min(5, rest.Count);
             foreach (var f in rest.Take(shown)) wp.Children.Add(ChoiceRow(f, OtherTint, null));
@@ -496,6 +496,24 @@ namespace MyDashboard.FormatageApp
             return c;
         }
 
+        /// <summary>Lien « Tout cocher » / « Tout décocher » pour un groupe (null s'il n'y a rien à cocher).</summary>
+        UIElement AllToggle(List<SaveChoice> items)
+        {
+            var list = items == null ? new List<SaveChoice>() : items.Where(f => !f.Disabled).ToList();
+            if (list.Count < 2) return null;
+            bool all = list.All(f => f.On);
+            var b = Ui.Button("Link", Ui.IconLabel(all ? "\uE739" : "\uE73A", all ? "Tout décocher" : "Tout cocher"), () => { foreach (var f in list) f.On = !all; Redraw(); });
+            b.IsEnabled = !bWorking && !still;
+            return b;
+        }
+
+        static UIElement HeadButtons(params UIElement[] items)
+        {
+            var sp = new StackPanel { Orientation = Orientation.Horizontal };
+            foreach (var e in items) if (e != null) { if (sp.Children.Count > 0) ((FrameworkElement)e).Margin = new Thickness(14, 0, 0, 0); sp.Children.Add(e); }
+            return sp;
+        }
+
         static UIElement GroupHead(string glyph, string title, string sub, Color[] tint, UIElement right = null)
         {
             var d = new DockPanel { Margin = new Thickness(0, 14, 0, 6) };
@@ -515,11 +533,11 @@ namespace MyDashboard.FormatageApp
         {
             bool enabled = !f.Disabled && !bWorking && !still && !locked;
             var g = new Grid();
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(30) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             g.ColumnDefinitions.Add(new ColumnDefinition());
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var cb = new CheckBox { IsChecked = f.On, IsEnabled = enabled, VerticalAlignment = VerticalAlignment.Center };
+            var cb = new CheckBox { IsChecked = f.On, IsEnabled = enabled, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
             cb.SetResourceReference(FrameworkElement.StyleProperty, "RowCheck");
             g.Children.Add(cb);
             var tile = Ui.GlyphTile(f.Glyph, 30, 14, 9, f.Disabled && !locked ? new[] { Modules.C("#374151"), Modules.C("#4B5563"), Modules.C("#6B7280") } : tint);

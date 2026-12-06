@@ -58,6 +58,10 @@ namespace MyDashboard
             if (tlt >= 0 && tlt + 2 < args.Length) { ColisApp.PhoneTest.Run(args[tlt + 1], args[tlt + 2]); return; }
             int bat = Array.IndexOf(args, "--batteries-test");
             if (bat >= 0 && bat + 1 < args.Length) { BatteriesApp.SelfTest.Run(args[bat + 1]); return; }
+            int sgl = Array.IndexOf(args, "--suggestions-live");
+            if (sgl >= 0 && sgl + 1 < args.Length) { SuggestionsApp.LiveTest.Run(args[sgl + 1]); return; }
+            int sgt = Array.IndexOf(args, "--suggestions-test");
+            if (sgt >= 0 && sgt + 1 < args.Length) { SuggestionsApp.SelfTest.Run(args[sgt + 1]); return; }
             int dbt = Array.IndexOf(args, "--debit-test");
             if (dbt >= 0 && dbt + 1 < args.Length) { TraficApp.QualityTest.RunSpeed(args[dbt + 1]); return; }
             int qut = Array.IndexOf(args, "--qualite-test");
@@ -216,6 +220,7 @@ namespace MyDashboard
                 SanteApp.SanteModule.AtStartup(shell);
                 BatteriesApp.BatteriesModule.AtStartup(shell);
                 NotesApp.NotesModule.AtStartup(shell);
+                SuggestionsApp.SuggestionsModule.AtStartup(shell);
                 if (argList.Count > 0) shell.HandleArgs(argList);
                 shell.StartUpdateCheck();
             };

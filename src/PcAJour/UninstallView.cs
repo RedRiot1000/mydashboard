@@ -377,6 +377,20 @@ namespace MyDashboard.PcAJourApp
             var keep = Ui.Button("Ghost", Ui.IconLabel("\uE711", "Tout garder"), HideStatus);
             keep.Margin = new Thickness(10, 0, 0, 0);
             btns.Children.Add(keep);
+            if (checks.Count > 1)
+            {
+                var tg = Ui.Button("Link", Ui.IconLabel("", "Tout décocher"), null);
+                tg.Margin = new Thickness(16, 0, 0, 0); tg.VerticalAlignment = VerticalAlignment.Center;
+                Action sync = () =>
+                {
+                    bool all = checks.All(c => c.Key.IsChecked == true);
+                    tg.Content = Ui.IconLabel(all ? "" : "", all ? "Tout décocher" : "Tout cocher");
+                    trash.IsEnabled = checks.Any(c => c.Key.IsChecked == true);
+                };
+                tg.Click += (s2, e2) => { bool all = checks.All(c => c.Key.IsChecked == true); foreach (var c in checks) c.Key.IsChecked = !all; };
+                foreach (var c in checks) { c.Key.Checked += (s2, e2) => sync(); c.Key.Unchecked += (s2, e2) => sync(); }
+                btns.Children.Add(tg);
+            }
             statusBox.Children.Add(btns);
         }
 

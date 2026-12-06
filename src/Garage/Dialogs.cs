@@ -165,6 +165,15 @@ namespace MyDashboard.GarageApp
                 rows.Add(new KeyValuePair<CheckBox, TextBox>(cb, tb));
                 cb.Tag = it;
             }
+            if (rows.Count > 1)
+            {
+                var tg = new Button { Style = (Style)Res("Link"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 6) };
+                Action sync = () => { tg.Content = rows.All(x => x.Key.IsChecked == true) ? "Tout décocher" : "Tout cocher"; };
+                tg.Click += (s, e) => { bool all = rows.All(x => x.Key.IsChecked == true); foreach (var x in rows) x.Key.IsChecked = !all; };
+                foreach (var x in rows) { x.Key.Checked += (s, e) => sync(); x.Key.Unchecked += (s, e) => sync(); }
+                sync();
+                sp.Children.Add(tg);
+            }
             if (r.Items.Count == 0) list.Children.Add(new TextBlock { Text = "Aucun fichier à poser directement.", FontSize = 12.5, Foreground = (Brush)Res("FaintText"), Margin = new Thickness(4, 2, 0, 6) });
             sp.Children.Add(new ScrollViewer { Content = list, MaxHeight = r.Patches.Count > 0 ? 220 : 360, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
             if (r.Patches.Count > 0)

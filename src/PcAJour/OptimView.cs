@@ -255,6 +255,14 @@ namespace MyDashboard.PcAJourApp
             rm.IsEnabled = !bloatBusy;
             DockPanel.SetDock(rm, Dock.Right);
             foot.Children.Add(rm);
+            if (bloat.Count > 1)
+            {
+                bool all = bloat.All(x => x.Selected);
+                var tg = Ui.Button("Link", Ui.IconLabel(all ? "" : "", all ? "Tout décocher" : "Tout cocher"), () => { foreach (var x in bloat) x.Selected = !all; Render(); });
+                tg.IsEnabled = !bloatBusy; tg.Margin = new Thickness(0, 0, 12, 0); tg.VerticalAlignment = VerticalAlignment.Center;
+                DockPanel.SetDock(tg, Dock.Right);
+                foot.Children.Add(tg);
+            }
             var n = Ui.Text("Pour ton compte seulement. Jamais Xbox, Store, Photos, Calculatrice ni Terminal. Réinstallables depuis le Microsoft Store.", 12, FontWeights.Normal, "FaintText", new Thickness(0, 0, 12, 0));
             n.TextWrapping = TextWrapping.Wrap; n.VerticalAlignment = VerticalAlignment.Center;
             foot.Children.Add(n);

@@ -68,7 +68,7 @@ namespace MyDashboard.PcAJourApp
         readonly StackPanel counters = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 12, 0, 0) };
         readonly Border barFill = new Border { CornerRadius = new CornerRadius(2), HorizontalAlignment = HorizontalAlignment.Left, Width = 0 };
         readonly Grid barHost = new Grid { Height = 4, Margin = new Thickness(0, 12, 0, 0) };
-        readonly Button scanBtn, installBtn, hideBtn, copyBtn;
+        readonly Button scanBtn, installBtn, hideBtn, copyBtn, selBtn;
         readonly StackPanel headRight;
         readonly Border sumCardRef;
         readonly ScrollViewer listScroll;
@@ -210,6 +210,13 @@ namespace MyDashboard.PcAJourApp
             var tools = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
             DockPanel.SetDock(tools, Dock.Right);
             hideBtn = Small("Masquer ce qui est à jour", () => { hideOk = !hideOk; Render(); });
+            selBtn = Small("Tout cocher", () =>
+            {
+                var inst = Active.Where(i => i.Installable).ToList();
+                bool all = inst.All(i => i.Selected);
+                foreach (var i in inst) i.Selected = !all;
+                Render();
+            });
             copyBtn = Small("Copier le rapport", CopyReport);
             copyBtn.IsEnabled = false;
             sumTop.Children.Add(right);
@@ -217,6 +224,7 @@ namespace MyDashboard.PcAJourApp
             sumTop.Children.Add(summary = Ui.Text("Prêt à analyser", 20, FontWeights.Bold, "Text", new Thickness(0)));
             sum.Children.Add(sumTop);
             tools.VerticalAlignment = VerticalAlignment.Bottom;
+            tools.Children.Add(selBtn);
             tools.Children.Add(hideBtn);
             tools.Children.Add(copyBtn);
             var countRow = new DockPanel();
@@ -429,6 +437,10 @@ namespace MyDashboard.PcAJourApp
             string verb = sel.Count > 0 && sel.All(i => i.Kind == "fix") ? "Réparer" : sel.Any(i => i.Kind == "fix") ? "Installer et réparer" : "Installer";
             if (t != null) t.Text = n > 0 ? verb + " (" + n + ")" : "Installer";
             installBtn.IsEnabled = n > 0 && !scanning && !installing;
+            var installable = Active.Where(i => i.Installable).ToList();
+            selBtn.Visibility = installable.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+            selBtn.IsEnabled = !installing;
+            ((TextBlock)selBtn.Content).Text = installable.Count > 0 && installable.All(i => i.Selected) ? "Tout décocher" : "Tout cocher";
         }
 
         static Color StatusColor(St s)

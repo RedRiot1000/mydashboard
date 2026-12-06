@@ -3,6 +3,17 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.3.8 — 6 décembre 2026
+- Nouveau module **Suggestions** : les idées d'amélioration de MyDashboard, en commun entre tous ceux qui l'utilisent.
+  - Proposer une idée, une amélioration ou un bug, avec l'outil concerné, des détails et une capture d'écran (Ctrl+V après Windows + Maj + S, ou une image).
+  - Voter pour les idées des autres : les plus votées passent en premier.
+  - En discuter dans les commentaires.
+  - L'admin indique où en est chaque idée (nouvelle, à l'étude, prévue pour telle version, faite, pas retenue) et peut y répondre.
+  - Filtres, tri (plus votées, récentes, dernière activité) et recherche ; un point signale ce qui a changé depuis ta dernière visite.
+  - Une alerte quand ton idée avance ou reçoit un commentaire.
+- « Tout cocher / Tout décocher » là où il manquait : Formatage (tes fichiers, sauvegardes de jeux, autres dossiers), PC à Jour (mises à jour à installer), Optimisation (applications préinstallées), restes après une désinstallation, et fichiers d'un mod dans Garage.
+- Formatage : la case à cocher ne chevauche plus l'icône du dossier.
+
 ## 0.3.7 — 6 décembre 2026
 - **Formatage › Formater un disque** : les lecteurs bloqués ont maintenant une solution.
   - **MyDashboard est dessus** : « Libérer ce lecteur » recopie MyDashboard sur C: (dans le dossier des programmes), fait pointer tes raccourcis dessus et le relance directement sur cet onglet. Tes réglages ne bougent pas.
