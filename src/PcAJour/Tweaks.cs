@@ -82,7 +82,8 @@ namespace MyDashboard.PcAJourApp
 
         static string Fail(Exception e)
         {
-            if (e is UnauthorizedAccessException || e is System.Security.SecurityException) return "droits administrateur requis";
+            if (e is UnauthorizedAccessException || e is System.Security.SecurityException)
+                return Shell.IsAdmin ? "Windows protège ce réglage, même en administrateur" : "droits administrateur requis";
             return e.Message;
         }
 
@@ -168,6 +169,52 @@ namespace MyDashboard.PcAJourApp
             };
         }
 
+        const string Dsh = @"SOFTWARE\Policies\Microsoft\Dsh";
+        const string WidgetsViaPolicy = "widgets_btn|par-strategie";
+
+        /// <summary>
+        /// Bouton Widgets : la valeur TaskbarDa est verrouillée par le pilote UCPD de Windows 11 récent (refusée même en administrateur).
+        /// Dans ce cas on passe par la stratégie Windows des Widgets, qui retire aussi le bouton (droits administrateur).
+        /// </summary>
+        static Tweak WidgetsButton()
+        {
+            return new Tweak
+            {
+                Id = "widgets_btn", Group = GSys, Title = "Masquer le bouton Widgets (Windows 11)",
+                Detail = "Retire le bouton de la barre des tâches. Si Windows protège ce réglage, MyDashboard passe par la stratégie Windows des Widgets (accord administrateur demandé).",
+                NeedsAdmin = false, NeedsReboot = false, Turbo = true,
+                IsApplied = () =>
+                {
+                    object a = RegOps.Read(false, Adv, "TaskbarDa"), b = RegOps.Read(true, Dsh, "AllowNewsAndInterests");
+                    return (a != null && Convert.ToString(a, CultureInfo.InvariantCulture) == "0") || (b != null && Convert.ToString(b, CultureInfo.InvariantCulture) == "0");
+                },
+                Apply = () =>
+                {
+                    if (RegOps.Set(false, Adv, "TaskbarDa", 0) == null) return null;
+                    OptBackup.Forget(RegOps.Id(false, Adv, "TaskbarDa"));    // rien n'a été écrit : rien à rétablir de ce côté
+                    object b = RegOps.Read(true, Dsh, "AllowNewsAndInterests");
+                    if (b != null && Convert.ToString(b, CultureInfo.InvariantCulture) == "0") return null;
+                    string err = Shell.IsAdmin ? RegOps.Set(true, Dsh, "AllowNewsAndInterests", 0) : SilentAdmin.Elevate(new[] { "tweak=on:widgets_policy" });
+                    OptBackup.Reload();     // le processus administrateur a pu y noter la valeur d'origine
+                    if (err != null) return "Windows protège ce réglage, et la stratégie Windows des Widgets n'a pas pu être posée (" + err + ")";
+                    OptBackup.Remember(WidgetsViaPolicy, "1");
+                    return null;
+                },
+                Revert = () =>
+                {
+                    string err = null;
+                    if (OptBackup.Get(RegOps.Id(false, Adv, "TaskbarDa")) != null) err = RegOps.Restore(false, Adv, "TaskbarDa");
+                    if (OptBackup.Get(WidgetsViaPolicy) != null)
+                    {
+                        string e2 = Shell.IsAdmin ? RegOps.Restore(true, Dsh, "AllowNewsAndInterests") : SilentAdmin.Elevate(new[] { "tweak=off:widgets_policy" });
+                        OptBackup.Reload();
+                        if (e2 == null) OptBackup.Forget(WidgetsViaPolicy); else err = e2;
+                    }
+                    return err;
+                }
+            };
+        }
+
         public static List<Tweak> All()
         {
             var l = new List<Tweak>();
@@ -180,11 +227,9 @@ namespace MyDashboard.PcAJourApp
             l.Add(Reg("vfx_taskanim", GSys, "Désactiver les animations de la barre des tâches",
                 "Visible après reconnexion à Windows.", false, Adv, "TaskbarAnimations", 0, false, false, true));
             l.Add(Reg("vfx_shadow", GSys, "Désactiver les ombres des icônes", "Visible après reconnexion à Windows.", false, Adv, "ListviewShadow", 0, false, false, true));
-            l.Add(Reg("widgets_btn", GSys, "Masquer le bouton Widgets (Windows 11)",
-                "Retire le bouton de la barre des tâches. Sur certaines versions récentes de Windows 11, ce réglage est protégé et sera refusé.",
-                false, Adv, "TaskbarDa", 0, false, false, true));
+            l.Add(WidgetsButton());
             l.Add(Reg("widgets_policy", GSys, "Neutraliser les Widgets et l'actualité en continu",
-                "Stratégie Windows : les Widgets ne se chargent plus.", true, @"SOFTWARE\Policies\Microsoft\Dsh", "AllowNewsAndInterests", 0, true, false, false));
+                "Stratégie Windows : les Widgets ne se chargent plus.", true, Dsh, "AllowNewsAndInterests", 0, true, false, false));
             l.Add(Reg("feeds_policy", GSys, "Désactiver « Actualités et centres d'intérêt » (Windows 10)",
                 "Retire le bloc météo / actualités de la barre des tâches.", true, @"SOFTWARE\Policies\Microsoft\Windows\Windows Feeds", "EnableFeeds", 0, true, false, false));
             l.Add(Reg("telemetry", GSys, "Réduire la télémétrie Windows au minimum",

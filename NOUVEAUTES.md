@@ -3,6 +3,10 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.4.7 — 6 décembre 2026
+- PC à Jour › Optimisation : « Masquer le bouton Widgets » était refusé sur Windows 11 récent, même en administrateur (Windows verrouille ce réglage). MyDashboard passe maintenant par la stratégie Windows des Widgets, qui retire aussi le bouton ; « Rétablir » la retire.
+- Quand Windows refuse un réglage alors que MyDashboard est déjà en administrateur, le message le dit au lieu de réclamer les droits administrateur.
+
 ## 0.4.6 — 6 décembre 2026
 - Les bulles d'aide des petits boutons ronds (Coffre-fort, accueil…) s'affichaient en carrés : elles sont de nouveau lisibles.
 
