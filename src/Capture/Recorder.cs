@@ -22,10 +22,27 @@ namespace MyDashboard.CaptureApp
         public bool BufferOn;                    // garder les dernières secondes en permanence (relancé au démarrage)
         public string Folder = "";
         public string HotClip = "altf10", HotRecord = "altf9", HotPicker = "ctrlaltp";
+        public string HotShotWin = "Alt+Snapshot", HotShotScroll = "Ctrl+Alt+Snapshot";   // images : fenêtre active, défilante
         public string Encoder = "";              // encodeur trouvé (cache)
         public bool EncoderDirect;
         public int Screen;
         public List<string> Colors = new List<string>();
+        // ce qu'on filme
+        public string Source = "screen";         // "screen", "window" (un programme), "region"
+        public string WindowExe = "";            // programme suivi en mode fenêtre
+        public int[] Region;                     // zone : x, y, largeur, hauteur (pixels du bureau)
+        public int Scale;                        // hauteur de sortie (0 = comme la source)
+        // jeux
+        public bool AutoGame;                    // allumer le tampon pendant les parties
+        public List<string> GameExtra = new List<string>(), GameSkip = new List<string>();
+        // son
+        public bool SplitTracks;                 // pistes séparées en plus du mélange
+        public bool DiscordTrack = true;         // Discord sur sa propre piste (pistes séparées)
+        public string MicMode = "always";        // "always" ou "ptt"
+        public string PttKey = "";
+        // bibliothèque
+        public int CleanGb;                      // ménage automatique au-delà de N Go (0 : jamais)
+        public string LibSort = "recent";        // "recent", "long", "big"
 
         public static string Dir { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MyDashboard", "capture"); } }
         static string PathOf { get { return Path.Combine(Dir, "reglages.json"); } }
@@ -37,6 +54,10 @@ namespace MyDashboard.CaptureApp
             try { if (File.Exists(PathOf)) current = new JavaScriptSerializer().Deserialize<CapSettings>(File.ReadAllText(PathOf, Encoding.UTF8)); } catch { }
             if (current == null) current = new CapSettings();
             if (current.Colors == null) current.Colors = new List<string>();
+            if (current.GameExtra == null) current.GameExtra = new List<string>();
+            if (current.GameSkip == null) current.GameSkip = new List<string>();
+            if (string.IsNullOrEmpty(current.Source)) current.Source = "screen";
+            if (string.IsNullOrEmpty(current.MicMode)) current.MicMode = "always";
             return current;
         }
 
@@ -78,7 +99,10 @@ namespace MyDashboard.CaptureApp
         public string Warning { get; private set; }       // ex. micro introuvable (on enregistre quand même)
         public bool Running { get { return ff != null && !ended; } }
         public event Action<Session> Ended;
-        public AudioTap Pc, Mic;
+        public AudioTap Pc, Mic, Discord;
+        public Target Target { get; private set; }
+        /// <summary>Titres des pistes son, dans l'ordre du fichier.</summary>
+        public List<string> Tracks = new List<string>();
 
         Process ff;
         bool ended, stopping;
@@ -147,7 +171,7 @@ namespace MyDashboard.CaptureApp
             }
         }
 
-        static string VideoCodec(EncoderInfo e, int quality, int fps)
+        internal static string VideoCodec(EncoderInfo e, int quality, int fps)
         {
             int q;
             switch (e.Name)
@@ -176,31 +200,67 @@ namespace MyDashboard.CaptureApp
             if (ffmpeg == null) throw new Exception("ffmpeg n'est pas installé");
             if (enc == null) throw new Exception("aucun encodeur vidéo trouvé");
             var warn = new List<string>();
-            if (s.PcSound) try { Pc = AudioTap.Open(true); } catch (Exception ex) { warn.Add("son du PC : " + ex.Message); }
-            if (s.Mic) try { Mic = AudioTap.Open(false); } catch (Exception ex) { warn.Add("micro : " + ex.Message); }
+            int discordPid = s.SplitTracks && s.DiscordTrack && s.PcSound ? AudioPlan.DiscordRoot() : 0;
+            if (s.PcSound)
+            {
+                if (discordPid != 0)
+                {
+                    try { Pc = AudioTap.OpenProcess(discordPid, false); Discord = AudioTap.OpenProcess(discordPid, true); }
+                    catch (Exception ex)
+                    {
+                        warn.Add("Discord à part : " + ex.Message);
+                        if (Pc != null) { Pc.Dispose(); Pc = null; }
+                        if (Discord != null) { Discord.Dispose(); Discord = null; }
+                    }
+                }
+                if (Pc == null) try { Pc = AudioTap.Open(true); } catch (Exception ex) { warn.Add("son du PC : " + ex.Message); }
+            }
+            if (s.Mic)
+            {
+                try
+                {
+                    Mic = AudioTap.Open(false);
+                    if (s.MicMode == "ptt") { var key = s.PttKey; Mic.Gate = () => AudioPlan.Held(key); if (Hotkeys.Normalize(key).Length == 0) warn.Add("micro : aucune touche « appuyer pour parler » choisie, il reste coupé"); }
+                }
+                catch (Exception ex) { warn.Add("micro : " + ex.Message); }
+            }
+            Target = Screens.Resolve(s);
+            if (Target.Note != null) warn.Add(Target.Note);
             if (warn.Count > 0) Warning = string.Join(" ; ", warn);
 
             // temps zéro commun : l'heure (même horloge que ffmpeg) au lancement
             double t0 = (DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds;
             string T0 = t0.ToString("0.000000", CultureInfo.InvariantCulture);
             var a = new StringBuilder("-hide_banner -nostats -loglevel error -y ");
-            a.Append("-use_wallclock_as_timestamps 1 -f lavfi -i \"ddagrab=output_idx=" + s.Screen + ":framerate=" + s.Fps + ":draw_mouse=1\" ");
+            a.Append("-use_wallclock_as_timestamps 1 -f lavfi -i \"" + Screens.Ddagrab(Target, s.Fps) + "\" ");
             var taps = new List<AudioTap>();
-            foreach (var t in new[] { Pc, Mic })
+            var titles = new List<string>();
+            foreach (var t in new[] { Pc, Discord, Mic })
             {
                 if (t == null) continue;
                 var name = "md-capture-" + Guid.NewGuid().ToString("N").Substring(0, 12);
                 var pipe = new NamedPipeServerStream(name, PipeDirection.Out, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 0, 1 << 20);
                 pipes.Add(pipe); taps.Add(t);
+                titles.Add(t == Mic ? "Micro" : t == Discord ? "Discord" : Discord != null ? "Jeu et PC (sans Discord)" : "Son du PC");
                 a.Append("-use_wallclock_as_timestamps 1 -f " + t.FfmpegFormat + " -ar " + t.Rate + " -ac " + t.Channels + " -i \\\\.\\pipe\\" + name + " ");
             }
-            var g = new StringBuilder("[0:v]setpts=PTS-" + T0 + "/TB" + (enc.Direct ? "" : ",hwdownload,format=bgra") + "[v]");
+            bool scale = Target.OutH > 0;
+            var g = new StringBuilder("[0:v]setpts=PTS-" + T0 + "/TB" + (enc.Direct && !scale ? "" : ",hwdownload,format=bgra") + (scale ? ",scale=" + Target.OutW + ":" + Target.OutH + ":flags=bicubic" : "") + "[v]");
+            bool split = s.SplitTracks && taps.Count > 1;
             for (int i = 0; i < taps.Count; i++)
-                g.Append(";[" + (i + 1) + ":a]asetpts=PTS-" + T0 + "/TB,aresample=async=1000,aformat=sample_rates=48000:channel_layouts=stereo[a" + i + "]");
-            if (taps.Count == 2) g.Append(";[a0][a1]amix=inputs=2:duration=longest:normalize=0[a]");
+                g.Append(";[" + (i + 1) + ":a]asetpts=PTS-" + T0 + "/TB,aresample=async=1000,aformat=sample_rates=48000:channel_layouts=stereo" + (split ? ",asplit=2[m" + i + "][s" + i + "]" : "[m" + i + "]"));
+            if (taps.Count > 1) { for (int i = 0; i < taps.Count; i++) g.Append(i == 0 ? ";" : "").Append("[m" + i + "]"); g.Append("amix=inputs=" + taps.Count + ":duration=longest:normalize=0[a]"); }
             a.Append("-filter_complex \"" + g + "\" -map \"[v]\" ");
-            if (taps.Count > 0) a.Append("-map \"[" + (taps.Count == 2 ? "a" : "a0") + "]\" -c:a aac -b:a 160k ");
-            a.Append("-fps_mode cfr -r " + s.Fps + " " + VideoCodec(enc, Math.Max(0, Math.Min(2, s.Quality)), s.Fps) + " -copyts ");
+            Tracks.Clear();
+            if (taps.Count > 0)
+            {
+                a.Append("-map \"[" + (taps.Count > 1 ? "a" : "m0") + "]\" ");
+                Tracks.Add(taps.Count > 1 ? "Tout" : titles[0]);
+                if (split) for (int i = 0; i < taps.Count; i++) { a.Append("-map \"[s" + i + "]\" "); Tracks.Add(titles[i]); }
+                a.Append("-c:a aac -b:a 160k ");
+                for (int i = 0; i < Tracks.Count; i++) a.Append("-metadata:s:a:" + i + " title=\"" + Tracks[i] + "\" ");
+            }
+            a.Append("-fps_mode cfr -r " + s.Fps + " " + VideoCodec(scale && enc.Direct ? new EncoderInfo { Name = enc.Name, Label = enc.Label, Gpu = enc.Gpu } : enc, Math.Max(0, Math.Min(2, s.Quality)), s.Fps) + " -copyts ");
             if (IsBuffer)
             {
                 Output = output;
@@ -241,7 +301,7 @@ namespace MyDashboard.CaptureApp
 
         void OnExit()
         {
-            foreach (var t in new[] { Pc, Mic }) if (t != null) t.Detach();
+            foreach (var t in new[] { Pc, Discord, Mic }) if (t != null) t.Detach();
             if (!stopping)
             {
                 var l = Log.Trim();
@@ -277,7 +337,7 @@ namespace MyDashboard.CaptureApp
 
         void Cleanup()
         {
-            foreach (var t in new[] { Pc, Mic }) if (t != null) t.Dispose();
+            foreach (var t in new[] { Pc, Discord, Mic }) if (t != null) t.Dispose();
             foreach (var p in pipes) try { p.Dispose(); } catch { }
             pipes.Clear();
         }

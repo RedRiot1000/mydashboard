@@ -3,6 +3,29 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.4.1 — 6 décembre 2026
+- **Capture** fait beaucoup plus de choses.
+- **Clips et vidéo**
+  - **Clips automatiques en jeu** : quand un jeu se lance (Steam, Epic, Riot, Xbox, GOG, Ubisoft, EA, Rockstar, Battle.net…), le tampon de clips s'allume tout seul et une petite bannière le confirme par-dessus le jeu. Il s'éteint après la partie. Tu peux ajouter un jeu oublié ou en retirer un.
+  - **Ce qui est filmé** : l'écran de ton choix, une seule fenêtre (elle est suivie si elle bouge) ou une zone dessinée à la souris. La taille de la vidéo peut être réduite (1440p, 1080p, 720p).
+  - **Son en pistes séparées** : en plus du mélange habituel, le jeu, Discord et ton micro sont rangés chacun sur leur piste, pour les régler au montage.
+  - **Micro « appuyer pour parler »** : le micro n'est enregistré que pendant que tu tiens la touche choisie (bouton de souris latéral possible).
+- **Mes vidéos**
+  - Recherche, filtres (clips, vidéos, favoris, par jeu) et tri (récentes, longues, lourdes). Vignettes plus grandes avec la durée.
+  - **Favoris** (étoile) et **renommer** (double-clic sur le nom).
+  - **Partager en un clic** : copier le fichier pour le coller dans Discord, le réduire sous 10, 50 ou 500 Mo puis le copier, ou l'envoyer (Gofile, Litterbox, Catbox) et copier le lien.
+  - **Ménage automatique** : au-delà de la place choisie (20 à 200 Go), les plus vieilles vidéos partent à la corbeille. Les favoris ne sont jamais touchés.
+- **Montage** (bouton « Monter »)
+  - Couper un passage avec deux poignées sur une frise d'images, avec aperçu de la vidéo.
+  - Coupe rapide sans perte, ou coupe à l'image près.
+  - Mettre plusieurs clips bout à bout.
+  - Faire un GIF (taille et fluidité au choix, poids estimé avant).
+- **Images** (nouvel onglet, la capture d'écran de Colis y a déménagé)
+  - Capture d'une zone, d'une fenêtre, de l'écran entier, de la **fenêtre active** (Alt + Impr. écran) ou **défilante** : une page web ou une conversation qui défile toute seule et est recollée en une seule image (Ctrl + Alt + Impr. écran).
+  - **Annoter** avant d'envoyer : flèches, cadres, crayon, surligneur, texte, numéros, flou, recadrage, puis copier, enregistrer ou partager en lien.
+  - **Lire le texte d'une image** avec la reconnaissance de Windows. Tout se fait sur le PC, rien n'est envoyé.
+  - La galerie de tes captures, et un clic sur la vignette qui s'affiche après une capture ouvre l'annotation.
+
 ## 0.4.0 — 6 décembre 2026
 - Tous les raccourcis clavier se choisissent librement : clique sur la touche affichée, puis appuie sur la combinaison que tu veux (Échap annule, Retour arrière n'en met aucune, « Par défaut » remet celle d'origine).
   - Capture d'écran de Colis, clip, vidéo et pipette de Capture, note rapide de Notes, « marquer un problème » de Surveille Rust.

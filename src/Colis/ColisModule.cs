@@ -79,6 +79,7 @@ namespace MyDashboard.ColisApp
             var m = Instance;
             if (m == null) return;
             Shell.Current.BringToFront();
+            if (CaptureApp.CaptureModule.OpenImages()) return;      // la capture d'écran vit maintenant dans Capture › Images
             Shell.Current.Navigate("colis");
             var v = m.View;
             m.page.SetMode(2);
@@ -109,6 +110,7 @@ namespace MyDashboard.ColisApp
             if (m == mode && (m != 0 || F<FrameworkElement>("SendDrop").Visibility == Visibility.Visible)) { Check(m); return; }
             if (m != 0 && working) { Toast("Attends la fin du colis en cours", "\uE7BA"); Check(mode); return; }
             if (mode == 1 && VideoBusy) { Toast("Attends la fin de la compression", "\uE7BA"); Check(mode); return; }
+            if (m == 2 && !demo && CaptureApp.CaptureModule.OpenImages()) { Check(mode); return; }
             mode = m;
             if (m == 1 && video == null)
             {

@@ -46,6 +46,8 @@ namespace MyDashboard
             if (string.IsNullOrWhiteSpace(combo)) return "";
             string l;
             if (Legacy.TryGetValue(combo.Trim().ToLowerInvariant(), out l)) return l;
+            var low = combo.Trim().ToLowerInvariant();
+            if (low == "mouse4" || low == "mouse5") return low == "mouse4" ? "Mouse4" : "Mouse5";   // boutons latéraux de la souris (appuyer pour parler)
             ModifierKeys m; Key k;
             return TryParse(combo, out m, out k) ? Make(m, k) : "";
         }
@@ -91,6 +93,9 @@ namespace MyDashboard
         /// <summary>Nom affiché : « Ctrl + Alt + F10 », « Ctrl + Impr. écran »… ; « Aucun » si vide.</summary>
         public static string Display(string combo)
         {
+            var n = Normalize(combo);
+            if (n == "Mouse4") return "Souris : bouton latéral arrière";
+            if (n == "Mouse5") return "Souris : bouton latéral avant";
             ModifierKeys m; Key k;
             if (!TryParse(Normalize(combo), out m, out k)) return "Aucun";
             var parts = new List<string>();
@@ -273,6 +278,8 @@ namespace MyDashboard
         bool listening;
         /// <summary>Une case attend des touches : les raccourcis internes (Ctrl+1…) se taisent.</summary>
         public static bool AnyListening;
+        /// <summary>Touche seule et boutons latéraux de souris permis (micro « appuyer pour parler »).</summary>
+        public bool AllowSingle;
 
         public HotkeyBox(string combo, string def, int hotId, Action<string> changed, bool enabled = true, bool compact = false)
         {
@@ -291,6 +298,12 @@ namespace MyDashboard
             main.Focusable = true;
             main.PreviewKeyDown += (s, e) => OnKey(e, false);
             main.PreviewKeyUp += (s, e) => OnKey(e, true);
+            main.PreviewMouseDown += (s, e) =>
+            {
+                if (!listening || !AllowSingle) return;
+                if (e.ChangedButton == MouseButton.XButton1) { e.Handled = true; Stop("Mouse4", true); }
+                else if (e.ChangedButton == MouseButton.XButton2) { e.Handled = true; Stop("Mouse5", true); }
+            };
             main.LostKeyboardFocus += (s, e) => { if (listening) Stop(null, false); };
             row.Children.Add(main);
             clear = Ui.Button("IconBtn", Ui.Icon("", 11), () => Finish(""));
@@ -343,7 +356,7 @@ namespace MyDashboard
             if (up && k != Key.Snapshot) return;      // Impr. écran n'arrive qu'au relâchement
             if (m == ModifierKeys.None && k == Key.Escape) { Stop(null, false); return; }
             if (m == ModifierKeys.None && (k == Key.Back || k == Key.Delete)) { Stop("", true); return; }
-            var bad = Hotkeys.Check(m, k);
+            var bad = AllowSingle ? null : Hotkeys.Check(m, k);
             if (bad != null) { Refresh(bad); return; }
             Stop(Hotkeys.Make(m, k), true);
         }

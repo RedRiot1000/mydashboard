@@ -297,8 +297,13 @@ namespace MyDashboard.ColisApp
             var card = Card(thumb, title, sub);
             card.Margin = new Thickness(18);
             card.Cursor = Cursors.Hand;
-            card.ToolTip = "Ouvrir les captures dans Colis";
-            card.MouseLeftButtonUp += (o, e) => { Close(); ColisModule.OpenCapture(); };
+            card.ToolTip = path != null && path.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? "Annoter la capture" : "Ouvrir les captures";
+            card.MouseLeftButtonUp += (o, e) =>
+            {
+                Close();
+                if (path != null && System.IO.File.Exists(path) && path.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) CaptureApp.Annotate.Open(path);
+                else ColisModule.OpenCapture();
+            };
             Content = card;
             Loaded += (o, e) =>
             {

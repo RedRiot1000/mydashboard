@@ -24,6 +24,18 @@ namespace MyDashboard.CaptureApp
         protected override FrameworkElement Build() { page = new CapturePage(Shell.Current.Still); return page; }
         public override void OnShown() { page.Refresh(); }
         public override void SelectTab(int i) { var v = View; page.Demo(i); }
+
+        /// <summary>Ouvre Capture › Images (depuis Colis ou la vignette d'une capture). Faux si la page Capture est masquée.</summary>
+        public static bool OpenImages()
+        {
+            var m = Shell.Current != null ? Shell.Current.VisibleModules.OfType<CaptureModule>().FirstOrDefault() : null;
+            if (m == null) return false;
+            Shell.Current.BringToFront();
+            Shell.Current.Navigate("capture");
+            var v = m.View;
+            m.page.ShowTab(3);
+            return true;
+        }
         public override bool Busy { get { return Capturer.Recording; } }
         public override string BusyText { get { return "Un enregistrement de l'écran est en cours : fermer MyDashboard l'arrête (la vidéo est gardée)."; } }
         public override void Cancel() { if (Capturer.Recording) Capturer.Record.Stop(); }
@@ -37,14 +49,14 @@ namespace MyDashboard.CaptureApp
         }
     }
 
-    public class CapturePage : Grid
+    public partial class CapturePage : Grid
     {
         public static readonly Color[] Palette = { Modules.C("#DC2626"), Modules.C("#EF4444"), Modules.C("#F87171") };
         static readonly Color Green = Modules.C("#34D399"), Red = Modules.C("#F87171"), Amber = Modules.C("#FBBF24");
         static readonly CultureInfo Fr = CultureInfo.GetCultureInfo("fr-FR");
         readonly bool still;
-        readonly StackPanel recView = new StackPanel(), libView = new StackPanel(), pickView = new StackPanel();
-        readonly RadioButton[] tabs = new RadioButton[3];
+        readonly StackPanel recView = new StackPanel(), libView = new StackPanel(), pickView = new StackPanel(), shotView = new StackPanel();
+        readonly RadioButton[] tabs = new RadioButton[4];
         int tab;
         readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
 
@@ -60,13 +72,14 @@ namespace MyDashboard.CaptureApp
             Children.Add(outer);
             var head = new DockPanel { Margin = new Thickness(0, 0, 10, 14) };
             var tp = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            var names = new[] { new[] { "\uE714", "Clips et vidéo" }, new[] { "\uE8B2", "Mes vidéos" }, new[] { "\uE790", "Pipette et règle" } };
-            for (int i = 0; i < 3; i++)
+            // ordre affiché : clips, mes vidéos, images, pipette (numéros internes : 0, 1, 3, 2)
+            var names = new[] { new[] { "", "Clips et vidéo" }, new[] { "", "Mes vidéos" }, new[] { "", "Pipette et règle" }, new[] { "", "Images" } };
+            for (int i = 0; i < 4; i++)
             {
                 tabs[i] = Seg(names[i][0], names[i][1], i == 0);
                 int k = i; tabs[i].Checked += (s, e) => SetTab(k);
-                tp.Children.Add(tabs[i]);
             }
+            foreach (var i in new[] { 0, 1, 3, 2 }) tp.Children.Add(tabs[i]);
             DockPanel.SetDock(tp, Dock.Right); head.Children.Add(tp);
             var titleRow = new StackPanel { Orientation = Orientation.Horizontal };
             titleRow.Children.Add(Ui.GlyphTile("\uE714", 42, 20, 13, Palette));
@@ -77,12 +90,14 @@ namespace MyDashboard.CaptureApp
             head.Children.Add(titleRow);
             DockPanel.SetDock(head, Dock.Top); outer.Children.Add(head);
             var host = new Grid();
-            foreach (var v in new[] { recView, libView, pickView }) { v.Margin = new Thickness(0, 0, 10, 18); host.Children.Add(v); }
+            foreach (var v in new[] { recView, libView, pickView, shotView }) { v.Margin = new Thickness(0, 0, 10, 18); host.Children.Add(v); }
             outer.Children.Add(new ScrollViewer { Content = host, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
             if (!still)
             {
                 Capturer.Changed += () => { if (tab == 0) BuildRec(); if (tab == 1) BuildLib(); };
+                GameWatch.Changed += () => { if (tab == 0 && IsVisible) BuildRec(); };
                 Picker.Picked += h => { if (tab == 2) BuildPick(); };
+                ColisApp.Capture.Taken += p => Dispatcher.BeginInvoke(new Action(() => { if (tab == 3) BuildShots(); }));
                 timer.Tick += (s, e) => { if (IsVisible && tab == 0) Tick(); };
                 timer.Start();
             }
@@ -102,16 +117,20 @@ namespace MyDashboard.CaptureApp
         void SetTab(int t)
         {
             tab = t;
+            if (t != 1) StopPlayer();
             recView.Visibility = t == 0 ? Visibility.Visible : Visibility.Collapsed;
             libView.Visibility = t == 1 ? Visibility.Visible : Visibility.Collapsed;
             pickView.Visibility = t == 2 ? Visibility.Visible : Visibility.Collapsed;
+            shotView.Visibility = t == 3 ? Visibility.Visible : Visibility.Collapsed;
             if (tabs[t].IsChecked != true) tabs[t].IsChecked = true;
             Refresh();
         }
 
+        public void ShowTab(int t) { SetTab(t); }
+
         public void Refresh()
         {
-            if (tab == 0) BuildRec(); else if (tab == 1) BuildLib(); else BuildPick();
+            if (tab == 0) BuildRec(); else if (tab == 1) BuildLib(); else if (tab == 3) BuildShots(); else BuildPick();
         }
 
         // =============================================================== petits outils
@@ -219,6 +238,8 @@ namespace MyDashboard.CaptureApp
             cl.Children.Add(Small(BufOn
                 ? Cap(Last(s.ClipSeconds)) + " de l'écran" + (s.PcSound || s.Mic ? " et du son" : "") + " " + (s.ClipSeconds == 60 ? "est gardée" : "sont gardées") + " en continu. Il s'est passé un truc en jeu ? " + Capturer.HotName(s.HotClip, true) + " en fait un clip, sans quitter le jeu."
                 : "Allumé, MyDashboard garde en permanence les dernières secondes de l'écran (sans rien écrire de définitif) : un appui sur " + Capturer.HotName(s.HotClip, true) + " en fait un clip. Il reste allumé, même après un redémarrage, tant que tu ne l'éteins pas. Encodé par la carte graphique, ça ne coûte presque rien en jeu."));
+            cl.Children.Add(new Border { Height = 1, Margin = new Thickness(0, 12, 0, 10), Background = new SolidColorBrush(Color.FromArgb(0x14, 255, 255, 255)) });
+            cl.Children.Add(GamesBlock(s));
             recView.Children.Add(Section("Clips de jeu", null, cl));
 
             // ---- enregistrement
@@ -240,13 +261,38 @@ namespace MyDashboard.CaptureApp
             // ---- réglages
             var st2 = new StackPanel();
             Action changed = () => { s.Save(); Capturer.RestartBuffer(); };
+            recView.Children.Add(Section("Ce qui est filmé", "Pour les clips comme pour les vidéos. Un changement relance le tampon de clips.", SourceBlock(s, changed)));
             st2.Children.Add(Row("Images par seconde", Chips("cap-fps", new[] { new[] { "30", "30" }, new[] { "60", "60" } }, s.Fps.ToString(), v => { s.Fps = int.Parse(v); changed(); })));
             st2.Children.Add(Row("Qualité", Chips("cap-q", new[] { new[] { "0", "Normale (fichiers légers)" }, new[] { "1", "Haute" }, new[] { "2", "Très haute" } }, s.Quality.ToString(), v => { s.Quality = int.Parse(v); changed(); })));
             var pcName = demo ? "Casque (Arctis Nova 3P Wireless)" : AudioTap.DefaultName(true);
             var micName = demo ? "Microphone sur casque (Arctis Nova 3P Wireless)" : AudioTap.DefaultName(false);
             var t1 = Ui.Toggle("Son du PC" + (pcName != null ? "  ·  " + pcName : ""), s.PcSound, v => { s.PcSound = v; changed(); });
             var t2 = Ui.Toggle("Micro" + (micName != null ? "  ·  " + micName : "  ·  aucun micro trouvé"), s.Mic, v => { s.Mic = v; changed(); }); t2.Margin = new Thickness(0, 6, 0, 0);
-            st2.Children.Add(Row("Son", t1, t2));
+            var sound = new List<UIElement> { t1, t2 };
+            if (s.Mic)
+            {
+                var mm = Chips("cap-mic", new[] { new[] { "always", "Toujours ouvert" }, new[] { "ptt", "Appuyer pour parler" } }, s.MicMode, v => { s.MicMode = v; changed(); BuildRec(); });
+                mm.Margin = new Thickness(36, 6, 0, 0);
+                sound.Add(mm);
+                if (s.MicMode == "ptt")
+                {
+                    var ptt = new HotkeyBox(s.PttKey, "", 0, v => { s.PttKey = v; s.Save(); BuildRec(); }, !still || demo, true) { AllowSingle = true };
+                    ptt.Margin = new Thickness(36, 2, 0, 0);
+                    sound.Add(ptt);
+                    sound.Add(Indent(Small("Le micro n'est enregistré que pendant que tu tiens cette touche (une touche seule ou un bouton latéral de la souris, comme dans Discord).")));
+                }
+            }
+            var t3 = Ui.Toggle("Pistes séparées", s.SplitTracks, v => { s.SplitTracks = v; changed(); BuildRec(); }); t3.Margin = new Thickness(0, 10, 0, 0);
+            sound.Add(t3);
+            sound.Add(Small("La vidéo garde le mélange en première piste (lu partout), plus une piste par source : tu peux baisser le micro ou couper Discord au montage."));
+            if (s.SplitTracks && s.PcSound)
+            {
+                bool dOn = demo || AudioPlan.DiscordRunning;
+                var t4 = Ui.Toggle("Discord sur sa propre piste" + (dOn ? "" : "  ·  Discord n'est pas lancé"), s.DiscordTrack, v => { s.DiscordTrack = v; changed(); BuildRec(); }); t4.Margin = new Thickness(36, 6, 0, 0);
+                sound.Add(t4);
+                sound.Add(Indent(Small("Les voix de Discord vont à part, le son du jeu n'en contient plus. Windows 11 ou Windows 10 récent.")));
+            }
+            st2.Children.Add(Row("Son", sound.ToArray()));
             st2.Children.Add(Row("Durée des clips", Chips("cap-len", new[] { new[] { "15", "15 s" }, new[] { "30", "30 s" }, new[] { "60", "1 min" }, new[] { "120", "2 min" }, new[] { "300", "5 min" } }, s.ClipSeconds.ToString(), v => { s.ClipSeconds = int.Parse(v); changed(); BuildRec(); })));
             var folder = new WrapPanel();
             var fl = Ui.Text(s.VideoFolder, 12.5, FontWeights.Normal, "Text", new Thickness(0, 7, 10, 0)); fl.TextTrimming = TextTrimming.CharacterEllipsis; fl.MaxWidth = 420;
@@ -274,6 +320,149 @@ namespace MyDashboard.CaptureApp
             st2.Children.Add(Row("Encodeur", encRow));
             recView.Children.Add(Section("Réglages", null, st2));
             Tick();
+        }
+
+        static UIElement Indent(FrameworkElement e) { e.Margin = new Thickness(36, e.Margin.Top, 0, 0); return e; }
+
+        // ---- jeux
+
+        UIElement GamesBlock(CapSettings s)
+        {
+            var sp = new StackPanel();
+            var t = Ui.Toggle("Allumer tout seul pendant mes parties", s.AutoGame, v => { s.AutoGame = v; s.Save(); BuildRec(); });
+            t.IsEnabled = !still || demo;
+            sp.Children.Add(t);
+            string now = demo ? "Rust" : GameWatch.CurrentName;
+            sp.Children.Add(Small(s.AutoGame
+                ? (now != null ? "En jeu : " + now + (BufOn ? ", les clips tournent." : ".") : "Aucun jeu en cours.") + " Le tampon s'allume au lancement d'un jeu et s'éteint 15 secondes après l'avoir quitté, avec un petit bandeau en haut de l'écran."
+                : "Les jeux Steam, Epic, Riot, Xbox, GOG, Ubisoft, EA, Rockstar et Battle.net sont reconnus tout seuls.", "SubText"));
+            var w = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
+            foreach (var g in s.GameExtra.ToList())
+            {
+                var name = g;
+                var chip = Ui.Button("Ghost", Ui.IconLabel("\uE711", name), () => { s.GameExtra.Remove(name); s.Save(); BuildRec(); });
+                chip.ToolTip = "Ne plus le compter comme un jeu"; chip.Margin = new Thickness(0, 0, 6, 6); chip.IsEnabled = !still;
+                w.Children.Add(chip);
+            }
+            foreach (var g in s.GameSkip.ToList())
+            {
+                var name = g;
+                var chip = Ui.Button("Ghost", Ui.IconLabel("\uE7BA", "ignoré : " + name), () => { s.GameSkip.Remove(name); s.Save(); BuildRec(); });
+                chip.ToolTip = "Le reconnaître de nouveau"; chip.Margin = new Thickness(0, 0, 6, 6); chip.IsEnabled = !still;
+                w.Children.Add(chip);
+            }
+            var add = Ui.Button("Link", Ui.IconLabel("\uE710", "Ajouter un jeu ouvert"), null);
+            add.IsEnabled = !still; add.Margin = new Thickness(0, 0, 12, 6);
+            add.Click += (o, e) => ProgramMenu(add, exe => { if (!s.GameExtra.Contains(exe)) s.GameExtra.Add(exe); s.GameSkip.Remove(exe); s.Save(); BuildRec(); });
+            w.Children.Add(add);
+            if (!demo && GameWatch.Current != null)
+            {
+                var cur = GameWatch.Current;
+                var skip = Ui.Button("Link", Ui.IconLabel("\uE7BA", "Ce n'est pas un jeu : " + (GameWatch.CurrentName ?? cur)), () => { if (!s.GameSkip.Contains(cur)) s.GameSkip.Add(cur); s.GameExtra.Remove(cur); s.Save(); BuildRec(); });
+                skip.Margin = new Thickness(0, 0, 0, 6);
+                w.Children.Add(skip);
+            }
+            sp.Children.Add(w);
+            return sp;
+        }
+
+        /// <summary>Menu des programmes qui ont une fenêtre ouverte.</summary>
+        void ProgramMenu(FrameworkElement anchor, Action<string> pick)
+        {
+            var menu = new ContextMenu { PlacementTarget = anchor, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+            var wins = Screens.Windows().GroupBy(x => x.Exe, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).OrderBy(x => x.Exe).ToList();
+            if (wins.Count == 0) menu.Items.Add(new MenuItem { Header = "Aucune fenêtre ouverte", IsEnabled = false });
+            foreach (var x in wins)
+            {
+                var exe = x.Exe;
+                var mi = new MenuItem { Header = Screens.Pretty(exe) + (Screens.Pretty(exe) != exe ? "  (" + exe + ")" : "") };
+                mi.Click += (o, e) => pick(exe);
+                menu.Items.Add(mi);
+            }
+            menu.IsOpen = true;
+        }
+
+        // ---- ce qu'on filme
+
+        UIElement SourceBlock(CapSettings s, Action changed)
+        {
+            var sp = new StackPanel();
+            sp.Children.Add(Row("Source", Chips("cap-src", new[] { new[] { "screen", "Écran entier" }, new[] { "window", "Une fenêtre" }, new[] { "region", "Une zone" } }, s.Source, v => { s.Source = v; changed(); BuildRec(); })));
+            var outs = demo ? new List<Output> { new Output { Index = 0, Bounds = new System.Drawing.Rectangle(0, 0, 2560, 1440), Primary = true }, new Output { Index = 1, Bounds = new System.Drawing.Rectangle(2560, 0, 1920, 1080) } } : Screens.List();
+            if (s.Source == "screen" && outs.Count > 1)
+            {
+                var ch = outs.Select((o, i) => new[] { o.Index.ToString(), o.Label(i + 1) }).ToArray();
+                sp.Children.Add(Row("Écran", Chips("cap-scr", ch, s.Screen.ToString(), v => { s.Screen = int.Parse(v); changed(); BuildRec(); })));
+            }
+            if (s.Source == "window")
+            {
+                var w = new WrapPanel();
+                var name = demo ? "Rust" : string.IsNullOrEmpty(s.WindowExe) ? null : Screens.Pretty(s.WindowExe);
+                w.Children.Add(Ui.Text(name != null ? name + (demo ? "" : "  (" + s.WindowExe + ")") : "aucune fenêtre choisie", 12.5, FontWeights.Normal, name != null ? "Text" : "FaintText", new Thickness(0, 7, 12, 0)));
+                var pickB = Ui.Button("Ghost", Ui.IconLabel("\uE8A7", "Choisir dans la liste"), null); pickB.IsEnabled = !still; pickB.Margin = new Thickness(0, 0, 6, 0);
+                pickB.Click += (o, e) => ProgramMenu(pickB, exe => { s.WindowExe = exe; changed(); BuildRec(); });
+                var aim = Ui.Button("Ghost", Ui.IconLabel("\uE7C9", "Viser à l'écran"), () => PickArea(true, s, changed)); aim.IsEnabled = !still;
+                w.Children.Add(pickB); w.Children.Add(aim);
+                sp.Children.Add(Row("Fenêtre", w, Small("Seule la fenêtre de ce programme est filmée, à l'endroit où elle est au lancement (si elle bouge ensuite, le cadre reste). Introuvable : tout l'écran.")));
+            }
+            if (s.Source == "region")
+            {
+                var w = new WrapPanel();
+                var has = s.Region != null && s.Region.Length == 4;
+                w.Children.Add(Ui.Text(demo ? "1280×720 à 640, 360" : has ? s.Region[2] + "×" + s.Region[3] + " à " + s.Region[0] + ", " + s.Region[1] : "aucune zone tracée", 12.5, FontWeights.Normal, has || demo ? "Text" : "FaintText", new Thickness(0, 7, 12, 0)));
+                var draw = Ui.Button("Ghost", Ui.IconLabel("\uE7A8", has ? "Retracer" : "Tracer la zone"), () => PickArea(false, s, changed)); draw.IsEnabled = !still;
+                w.Children.Add(draw);
+                sp.Children.Add(Row("Zone", w, Small("Glisse pour tracer un rectangle (ou clique une fenêtre pour prendre son cadre). Échap annule.")));
+            }
+            var res = new List<UIElement> { Chips("cap-res", new[] { new[] { "0", "Comme la source" }, new[] { "1440", "1440p" }, new[] { "1080", "1080p" }, new[] { "720", "720p" } }, s.Scale.ToString(), v => { s.Scale = int.Parse(v); changed(); BuildRec(); }) };
+            if (s.Scale > 0) res.Add(Small("Réduire passe par le processeur : un peu plus lourd en jeu, mais des fichiers bien plus légers. Rien n'est agrandi si la source est plus petite."));
+            sp.Children.Add(Row("Taille", res.ToArray()));
+            if (!demo)
+            {
+                Target tg = null;
+                try { tg = Screens.Resolve(s); } catch { }
+                if (tg != null) sp.Children.Add(Row("Résultat", Small((tg.W > 0 ? tg.W + "×" + tg.H : "écran " + (outs.FindIndex(o => o.Index == tg.Output) + 1) + " entier") + (tg.OutH > 0 ? ", enregistré en " + tg.OutW + "×" + tg.OutH : "") + (tg.Note != null ? "  ·  " + tg.Note : ""), "SubText")));
+            }
+            return sp;
+        }
+
+        /// <summary>Range MyDashboard, fige l'écran, et laisse tracer une zone ou viser une fenêtre.</summary>
+        void PickArea(bool window, CapSettings s, Action changed)
+        {
+            var shell = Shell.Current;
+            var was = shell.WindowState;
+            shell.WindowState = WindowState.Minimized;
+            var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
+            t.Tick += (o, e) =>
+            {
+                t.Stop();
+                ColisApp.Frozen fr = null;
+                Action back = () => { shell.WindowState = was == WindowState.Minimized ? WindowState.Normal : was; shell.Activate(); BuildRec(); };
+                try
+                {
+                    fr = ColisApp.Capture.Grab();
+                    var vx = fr.Virtual.X; var vy = fr.Virtual.Y;
+                    new ColisApp.CaptureOverlay(fr, r =>
+                    {
+                        fr.Dispose();
+                        if (r != null)
+                        {
+                            var rc = r.Value;
+                            int ax = rc.X + vx, ay = rc.Y + vy;
+                            if (window)
+                            {
+                                var exe = Screens.ExeAt(ax + rc.Width / 2, ay + rc.Height / 2);
+                                if (exe != null) { s.WindowExe = exe; s.Source = "window"; changed(); }
+                                else shell.Toast("Pas de fenêtre de programme à cet endroit", "\uE7BA");
+                            }
+                            else { s.Region = new[] { ax, ay, rc.Width, rc.Height }; s.Source = "region"; changed(); }
+                        }
+                        back();
+                    }).Show();
+                }
+                catch (Exception ex) { if (fr != null) fr.Dispose(); back(); MessageBox.Show("Impossible de figer l'écran :\n\n" + ex.Message, "Capture"); }
+            };
+            t.Start();
         }
 
         UIElement Problem(string what)
@@ -323,66 +512,7 @@ namespace MyDashboard.CaptureApp
             return Section("Un outil à installer", null, sp);
         }
 
-        // =============================================================== onglet 2 : mes vidéos
-
-        void BuildLib()
-        {
-            libView.Children.Clear();
-            var s = CapSettings.Get();
-            var items = demo ? dItems : Library.List(60);
-            var head = new DockPanel { Margin = new Thickness(4, 0, 0, 10) };
-            var op = Ui.Button("Ghost", Ui.IconLabel("\uE838", "Ouvrir le dossier"), () => { Directory.CreateDirectory(s.VideoFolder); Library.Open(s.VideoFolder); }); op.IsEnabled = !still;
-            DockPanel.SetDock(op, Dock.Right); head.Children.Add(op);
-            head.Children.Add(Ui.Text(items.Count == 0 ? "Aucune vidéo pour l'instant" : items.Count + " vidéo" + (items.Count > 1 ? "s" : "") + "  ·  " + Library.Size(items.Sum(x => x.Size)), 13, FontWeights.Normal, "SubText", new Thickness(0, 8, 0, 0)));
-            libView.Children.Add(head);
-            if (items.Count == 0)
-            {
-                libView.Children.Add(Small("Les clips (" + Capturer.HotName(s.HotClip, true) + ") et les vidéos de l'écran apparaîtront ici. Elles sont rangées dans " + s.VideoFolder + "."));
-                return;
-            }
-            foreach (var it in items) libView.Children.Add(VideoRow(it));
-        }
-
-        UIElement VideoRow(Library.Item it)
-        {
-            var dp = new DockPanel();
-            var thumb = new Border { Width = 160, Height = 90, CornerRadius = new CornerRadius(8), Margin = new Thickness(0, 0, 16, 0), ClipToBounds = true,
-                Background = new LinearGradientBrush(Modules.C("#1E293B"), Modules.C("#3B1D2E"), 30) };
-            var badge = new Border { CornerRadius = new CornerRadius(5), Padding = new Thickness(6, 1, 6, 2), Margin = new Thickness(6), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom,
-                Background = new SolidColorBrush(Color.FromArgb(0xC0, 0, 0, 0)), Child = new TextBlock { Text = it.Clip ? "CLIP" : "VIDÉO", FontSize = 10, FontWeight = FontWeights.Bold, Foreground = Brushes.White } };
-            var tg = new Grid(); tg.Children.Add(badge); thumb.Child = tg;
-            if (!demo)
-            {
-                var path = it.Path;
-                Task.Run(() => { var b = Library.Thumb(path, 320); if (b != null) b.Freeze(); return b; })
-                    .ContinueWith(t => Dispatcher.BeginInvoke(new Action(() => { if (t.Result != null) thumb.Background = new ImageBrush(t.Result) { Stretch = Stretch.UniformToFill }; })));
-            }
-            DockPanel.SetDock(thumb, Dock.Left); dp.Children.Add(thumb);
-            var acts = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            var play = Ui.Button("Ghost", Ui.IconLabel("\uE768", "Voir"), () => Library.Open(it.Path)); play.Margin = new Thickness(0, 0, 6, 0);
-            var dir = Ui.Button("Ghost", Ui.IconLabel("\uE838", ""), () => Library.Reveal(it.Path)); dir.Margin = new Thickness(0, 0, 6, 0); dir.ToolTip = "Montrer dans le dossier";
-            var colis = Ui.Button("Ghost", Ui.IconLabel("\uE7C3", "Réduire"), () => SendToColis(it.Path)); colis.Margin = new Thickness(0, 0, 6, 0); colis.ToolTip = "Réduire la vidéo pour Discord avec Colis";
-            var del = Ui.Button("Ghost", Ui.IconLabel("\uE74D", ""), () => Delete(it.Path)); del.ToolTip = "Mettre à la corbeille";
-            foreach (var b in new[] { play, dir, colis, del }) { b.IsEnabled = !still; acts.Children.Add(b); }
-            DockPanel.SetDock(acts, Dock.Right); dp.Children.Add(acts);
-            var tx = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            var nm = Ui.Text(Path.GetFileNameWithoutExtension(it.Path), 14, FontWeights.SemiBold, "Text", new Thickness(0)); nm.TextTrimming = TextTrimming.CharacterEllipsis;
-            tx.Children.Add(nm);
-            var meta = Ui.Text(it.When.ToString("dddd d MMMM à HH:mm", Fr) + "  ·  " + Library.Size(it.Size), 12, FontWeights.Normal, "SubText", new Thickness(0, 3, 0, 0));
-            tx.Children.Add(meta);
-            if (!demo)
-            {
-                var path = it.Path;
-                Task.Run(() => ColisApp.Video.Probe(path)).ContinueWith(t => Dispatcher.BeginInvoke(new Action(() =>
-                {
-                    if (!t.IsFaulted && t.Result != null) meta.Text = ColisApp.Video.Clock(t.Result.Duration) + "  ·  " + meta.Text;
-                })));
-            }
-            else meta.Text = (it.Clip ? "0:30" : "12:44") + "  ·  " + meta.Text;
-            dp.Children.Add(tx);
-            var card = Ui.Card(dp, new Thickness(12, 12, 16, 12)); card.Margin = new Thickness(0, 0, 0, 8);
-            return card;
-        }
+        // onglet 2 : mes vidéos → CaptureLib.cs
 
         void SendToColis(string path)
         {
@@ -451,7 +581,7 @@ namespace MyDashboard.CaptureApp
 
         // =============================================================== rendus
 
-        /// <summary>0 = tampon allumé, 1 = mes vidéos, 2 = pipette, 3 = enregistrement en cours, 4 = la pipette elle-même.</summary>
+        /// <summary>0 = tampon allumé, 1 = mes vidéos, 2 = pipette, 3 = enregistrement en cours, 4 = la pipette elle-même, 5 = montage, 6 = images.</summary>
         public void Demo(int i)
         {
             demo = true;
@@ -459,11 +589,22 @@ namespace MyDashboard.CaptureApp
             var now = DateTime.Now;
             dItems = new List<Library.Item>
             {
-                new Library.Item { Path = @"C:\Users\x\Videos\MyDashboard\Clips\Rust 2026-12-06 21-44-12.mp4", When = now.AddMinutes(-8), Size = 61L << 20, Clip = true },
-                new Library.Item { Path = @"C:\Users\x\Videos\MyDashboard\Clips\Rust 2026-12-06 21-12-40.mp4", When = now.AddMinutes(-40), Size = 58L << 20, Clip = true },
-                new Library.Item { Path = @"C:\Users\x\Videos\MyDashboard\Valheim 2026-12-05 22-03-51.mp4", When = now.AddDays(-1), Size = 1324L << 20, Clip = false },
+                new Library.Item { Path = @"C:\Users\x\Videos\MyDashboard\Clips\Rust 2026-12-06 21-44-12.mp4", When = now.AddMinutes(-8), Size = 61L << 20, Clip = true, Game = "Rust", Fav = true, Duration = 30 },
+                new Library.Item { Path = @"C:\Users\x\Videos\MyDashboard\Clips\Rust 2026-12-06 21-12-40.mp4", When = now.AddMinutes(-40), Size = 58L << 20, Clip = true, Game = "Rust", Duration = 30 },
+                new Library.Item { Path = @"C:\Users\x\Videos\MyDashboard\Clips\Le raid de la base nord.mp4", When = now.AddHours(-20), Size = 118L << 20, Clip = true, Game = "Rust", Duration = 60 },
+                new Library.Item { Path = @"C:\Users\x\Videos\MyDashboard\Valheim 2026-12-05 22-03-51.mp4", When = now.AddDays(-1), Size = 1324L << 20, Clip = false, Game = "Valheim", Duration = 764 },
             };
-            SetTab(i == 1 ? 1 : i == 2 || i == 4 ? 2 : 0);
+            if (i == 5)
+            {
+                pieces = new List<Piece>
+                {
+                    new Piece { Path = dItems[0].Path, Start = 4.2, End = 21.5, Duration = 30, W = 1920, H = 1080, Fps = 60, HasAudio = true },
+                    new Piece { Path = dItems[2].Path, Start = 12, End = 48.4, Duration = 60, W = 1920, H = 1080, Fps = 60, HasAudio = true },
+                };
+                sel = 0; pos = 9.8; editing = true; editRoot = null;
+                workText = "Prêt : Rust 2026-12-06 21-44-12 (montage).mp4  ·  74 Mo"; donePath = dItems[0].Path;
+            }
+            SetTab(i == 1 || i == 5 ? 1 : i == 2 || i == 4 ? 2 : i == 6 ? 3 : 0);
             if (i == 4)
             {
                 pickView.Children.Clear();

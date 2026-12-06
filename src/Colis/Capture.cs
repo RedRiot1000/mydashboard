@@ -20,7 +20,7 @@ namespace MyDashboard.ColisApp
     public class CaptureSettings
     {
         public string Hotkey { get; set; }     // "ctrlprint", "ctrlaltc" ou "off"
-        public string After { get; set; }      // après une capture au raccourci : "copy", "link" ou "none"
+        public string After { get; set; }      // après une capture au raccourci : "copy", "link", "edit" ou "none"
         public CaptureSettings() { Hotkey = "ctrlprint"; After = "copy"; }
 
         static string PathOf { get { return System.IO.Path.Combine(ColisInfo.Dir, "capture.json"); } }
@@ -221,9 +221,13 @@ namespace MyDashboard.ColisApp
             t.Start();
         }
 
-        static void AfterHotkey(string path)
+        public static void RaiseTaken(string path) { var h = Taken; if (h != null) h(path); }
+
+        /// <summary>Après une capture au raccourci : copier, lien, annoter ou juste enregistrer (réglage commun à Colis et Capture).</summary>
+        public static void AfterHotkey(string path)
         {
             var cs = CaptureSettings.Load();
+            if (cs.After == "edit") { CaptureApp.Annotate.Open(path); return; }
             if (cs.After == "link")
             {
                 CapturePopup.Show(path, "Envoi de la capture…", "Le lien sera copié tout seul");
@@ -256,7 +260,7 @@ namespace MyDashboard.ColisApp
         public static void AtStartup(Shell shell)
         {
             if (shell.Still) return;
-            if (!shell.VisibleModules.Any(m => m.Id == "colis")) return;
+            if (!shell.VisibleModules.Any(m => m.Id == "colis" || m.Id == "capture")) return;
             ApplyHotkey();
         }
 

@@ -25,6 +25,7 @@ namespace MyDashboard.CaptureApp
 
         static Dispatcher D { get { return Application.Current.Dispatcher; } }
         static void Raise() { var h = Changed; if (h != null) D.BeginInvoke(h); }
+        public static void Refresh() { Raise(); }
 
         public static bool BufferOn { get { return Buffer != null && Buffer.Running; } }
         public static bool Recording { get { return Record != null && Record.Running; } }
@@ -85,6 +86,7 @@ namespace MyDashboard.CaptureApp
                     {
                         Record = null; Raise();
                         if (r.Error == null || File.Exists(r.Output)) Popup(r.Output, "Enregistrement terminé", Library.Describe(r.Output));
+                        Cleanup.Soon();
                     }));
                 });
             }
@@ -127,8 +129,10 @@ namespace MyDashboard.CaptureApp
                 saving = false;
                 if (t.IsFaulted) { LastError = "Clip : " + t.Exception.InnerException.Message; Toast("Clip raté", t.Exception.InnerException.Message); Raise(); return; }
                 try { System.Media.SystemSounds.Asterisk.Play(); } catch { }
-                Popup(path, "Clip enregistré", Library.Describe(path));
+                if (GameWatch.Current != null) Banner("Clip enregistré", Secs(sec) + "  ·  " + System.IO.Path.GetFileNameWithoutExtension(path));
+                else Popup(path, "Clip enregistré", Library.Describe(path));
                 Raise();
+                Cleanup.Soon();
             })));
         }
 
@@ -138,6 +142,51 @@ namespace MyDashboard.CaptureApp
             if (Buffer != null) try { Buffer.Dispose(); } catch { }
             Record = null; Buffer = null;
             try { Directory.Delete(BufferDir, true); } catch { }
+        }
+
+        static string Secs(int s) { return s >= 60 ? (s / 60) + " min" : s + " s"; }
+
+        // ================================================================== bandeau par-dessus le jeu
+
+        [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
+        [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int i, int v);
+        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+        static Window banner;
+
+        /// <summary>Petit bandeau en haut de l'écran du jeu : ne prend pas le clavier, les clics passent au travers.</summary>
+        public static void Banner(string title, string sub)
+        {
+            if (Shell.Current == null || Shell.Current.Still) return;
+            if (banner != null) try { banner.Close(); } catch { }
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            row.Children.Add(new Border { Width = 10, Height = 10, CornerRadius = new CornerRadius(5), Background = new SolidColorBrush(Color.FromRgb(0x34, 0xD3, 0x99)), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) });
+            var tx = new StackPanel();
+            tx.Children.Add(new TextBlock { Text = title, Foreground = Brushes.White, FontSize = 14, FontWeight = FontWeights.SemiBold });
+            tx.Children.Add(new TextBlock { Text = sub, Foreground = new SolidColorBrush(Color.FromRgb(0xA5, 0xAE, 0xC0)), FontSize = 12, Margin = new Thickness(0, 2, 0, 0) });
+            row.Children.Add(tx);
+            var card = new Border { Child = row, CornerRadius = new CornerRadius(12), Padding = new Thickness(16, 10, 20, 11),
+                Background = new SolidColorBrush(Color.FromArgb(0xE8, 0x14, 0x19, 0x2A)), BorderBrush = new SolidColorBrush(Color.FromArgb(0x60, 0x34, 0xD3, 0x99)), BorderThickness = new Thickness(1) };
+            var w = new Window { WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = Brushes.Transparent, Topmost = true, ShowInTaskbar = false, ShowActivated = false,
+                SizeToContent = SizeToContent.WidthAndHeight, ResizeMode = ResizeMode.NoResize, Content = card, Focusable = false };
+            w.SourceInitialized += (o, e) =>
+            {
+                var h = new WindowInteropHelper(w).Handle;
+                SetWindowLong(h, -20, GetWindowLong(h, -20) | 0x20 | 0x80000 | 0x8000000 | 0x80);   // clics au travers, sans activation, hors Alt+Tab
+            };
+            w.Loaded += (o, e) =>
+            {
+                double k = 1;
+                try { using (var g = System.Drawing.Graphics.FromHwnd(IntPtr.Zero)) k = g.DpiX / 96.0; } catch { }
+                var b = System.Windows.Forms.Screen.FromHandle(GetForegroundWindow()).Bounds;
+                w.Left = (b.X + (b.Width - w.ActualWidth * k) / 2) / k;
+                w.Top = b.Y / k + 28;
+            };
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3.5) };
+            timer.Tick += (o, e) => { timer.Stop(); w.Close(); };
+            w.Closed += (o, e) => { timer.Stop(); if (banner == w) banner = null; };
+            banner = w;
+            w.Show();
+            timer.Start();
         }
 
         // ================================================================== petite vignette
@@ -177,7 +226,8 @@ namespace MyDashboard.CaptureApp
 
         public const int IdClip = 0xCA01, IdRecord = 0xCA02, IdPicker = 0xCA03;
         public static readonly Dictionary<string, string> HotkeyProblems = new Dictionary<string, string>();
-        public const string DefClip = "Alt+F10", DefRecord = "Alt+F9", DefPicker = "Ctrl+Alt+P";
+        public const string DefClip = "Alt+F10", DefRecord = "Alt+F9", DefPicker = "Ctrl+Alt+P", DefShotWin = "Alt+Snapshot", DefShotScroll = "Ctrl+Alt+Snapshot";
+        public const int IdShotWin = 0xCA04, IdShotScroll = 0xCA05;
 
         public static string HotName(string id, bool any)
         {
@@ -190,8 +240,10 @@ namespace MyDashboard.CaptureApp
             if (shell.Still) return;
             if (!shell.VisibleModules.Any(m => m.Id == "capture")) return;
             ApplyHotkeys();
+            GameWatch.Start(shell);
             var s = CapSettings.Get();
             if (s.BufferOn && ColisApp.Video.Ready) shell.Dispatcher.BeginInvoke(new Action(() => StartBuffer()), DispatcherPriority.ApplicationIdle);
+            shell.Dispatcher.BeginInvoke(new Action(() => Cleanup.Soon()), DispatcherPriority.ApplicationIdle);
             shell.Closed += (o, e) => StopAll();
             AppDomain.CurrentDomain.ProcessExit += (o, e) => StopAll();
         }
@@ -205,6 +257,8 @@ namespace MyDashboard.CaptureApp
             Note("clip", Hotkeys.Set(IdClip, "Capture : garder un clip", s.HotClip, SaveClip));
             Note("record", Hotkeys.Set(IdRecord, "Capture : lancer ou arrêter la vidéo", s.HotRecord, () => { var t = ToggleRecord(); }));
             Note("picker", Hotkeys.Set(IdPicker, "Capture : pipette et règle", s.HotPicker, () => Picker.Open(false)));
+            Note("shotwin", Hotkeys.Set(IdShotWin, "Capture : la fenêtre active", s.HotShotWin, () => Shots.ActiveWindow(true)));
+            Note("shotscroll", Hotkeys.Set(IdShotScroll, "Capture : capture défilante", s.HotShotScroll, () => Shots.Scrolling(true)));
         }
 
         static void Note(string what, string problem) { if (problem != null) HotkeyProblems[what] = problem; }
@@ -213,7 +267,11 @@ namespace MyDashboard.CaptureApp
     /// <summary>Les vidéos enregistrées (dossier Vidéos › MyDashboard et son sous-dossier Clips).</summary>
     public static class Library
     {
-        public class Item { public string Path; public DateTime When; public long Size; public bool Clip; }
+        public class Item
+        {
+            public string Path; public DateTime When; public long Size; public bool Clip;
+            public string Game; public bool Fav; public double Duration;     // durée 0 : pas encore mesurée
+        }
 
         public static List<Item> List(int max)
         {
@@ -226,9 +284,10 @@ namespace MyDashboard.CaptureApp
                 {
                     var ext = System.IO.Path.GetExtension(f).ToLowerInvariant();
                     if (ext != ".mp4" && ext != ".mkv") continue;
-                    if (f.EndsWith(".en-cours.mkv", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (f.EndsWith(".en-cours.mkv", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".partiel.mp4", StringComparison.OrdinalIgnoreCase)) continue;
                     var fi = new FileInfo(f);
-                    l.Add(new Item { Path = f, When = fi.LastWriteTime, Size = fi.Length, Clip = dir == s.ClipFolder });
+                    var e = LibIndex.Get(f);
+                    l.Add(new Item { Path = f, When = fi.LastWriteTime, Size = fi.Length, Clip = dir == s.ClipFolder, Game = e.Game, Fav = e.Fav, Duration = e.Size == fi.Length ? e.Duration : 0 });
                 }
             }
             return l.OrderByDescending(x => x.When).Take(max).ToList();
@@ -280,6 +339,25 @@ namespace MyDashboard.CaptureApp
             if (b >= 1L << 30) return (b / (double)(1L << 30)).ToString("0.0") + " Go";
             if (b >= 1L << 20) return (b / (double)(1L << 20)).ToString("0") + " Mo";
             return Math.Max(1, b / 1024) + " Ko";
+        }
+
+        /// <summary>Mesure les durées manquantes (ffprobe), les garde dans l'index. Renvoie vrai si quelque chose a changé.</summary>
+        public static bool MeasureDurations(List<Item> items)
+        {
+            bool any = false;
+            foreach (var it in items.Where(x => x.Duration <= 0))
+            {
+                try
+                {
+                    var v = ColisApp.Video.Probe(it.Path);
+                    if (v == null || v.Duration <= 0) continue;
+                    var e = LibIndex.Get(it.Path); e.Duration = v.Duration; e.Size = it.Size;
+                    it.Duration = v.Duration; any = true;
+                }
+                catch { }
+            }
+            if (any) LibIndex.Save();
+            return any;
         }
 
         public static void Open(string path) { try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); } catch { } }

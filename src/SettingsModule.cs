@@ -182,16 +182,18 @@ namespace MyDashboard
             keysList.Children.Clear();
             Func<string, bool> shown = id => shell.VisibleModules.Any(m => m.Id == id);
             bool live = !shell.Still;
-            if (shown("colis"))
+            if (shown("colis") || shown("capture"))
             {
                 var cs = ColisApp.CaptureSettings.Load();
-                KeyRow("Colis", "Capture d'écran (choisir une zone)", new HotkeyBox(cs.Hotkey, "Ctrl+Snapshot", ColisApp.Capture.HotId, v => { var c = ColisApp.CaptureSettings.Load(); c.Hotkey = v.Length == 0 ? "off" : v; c.Save(); ColisApp.Capture.ApplyHotkey(); }, live));
+                KeyRow(shown("capture") ? "Capture" : "Colis", "Capture d'écran (choisir une zone)", new HotkeyBox(cs.Hotkey, "Ctrl+Snapshot", ColisApp.Capture.HotId, v => { var c = ColisApp.CaptureSettings.Load(); c.Hotkey = v.Length == 0 ? "off" : v; c.Save(); ColisApp.Capture.ApplyHotkey(); }, live));
             }
             if (shown("capture"))
             {
                 var s = CaptureApp.CapSettings.Get();
                 KeyRow("Capture", "Garder un clip des dernières secondes", new HotkeyBox(s.HotClip, CaptureApp.Capturer.DefClip, CaptureApp.Capturer.IdClip, v => { s.HotClip = v.Length == 0 ? "off" : v; s.Save(); CaptureApp.Capturer.ApplyHotkeys(); }, live));
                 KeyRow("Capture", "Lancer / arrêter une vidéo de l'écran", new HotkeyBox(s.HotRecord, CaptureApp.Capturer.DefRecord, CaptureApp.Capturer.IdRecord, v => { s.HotRecord = v.Length == 0 ? "off" : v; s.Save(); CaptureApp.Capturer.ApplyHotkeys(); }, live));
+                KeyRow("Capture", "Capture de la fenêtre active", new HotkeyBox(s.HotShotWin, CaptureApp.Capturer.DefShotWin, CaptureApp.Capturer.IdShotWin, v => { s.HotShotWin = v.Length == 0 ? "off" : v; s.Save(); CaptureApp.Capturer.ApplyHotkeys(); }, live));
+                KeyRow("Capture", "Capture défilante (page entière)", new HotkeyBox(s.HotShotScroll, CaptureApp.Capturer.DefShotScroll, CaptureApp.Capturer.IdShotScroll, v => { s.HotShotScroll = v.Length == 0 ? "off" : v; s.Save(); CaptureApp.Capturer.ApplyHotkeys(); }, live));
                 KeyRow("Capture", "Pipette, loupe et règle", new HotkeyBox(s.HotPicker, CaptureApp.Capturer.DefPicker, CaptureApp.Capturer.IdPicker, v => { s.HotPicker = v.Length == 0 ? "off" : v; s.Save(); CaptureApp.Capturer.ApplyHotkeys(); }, live));
             }
             if (shown("notes"))

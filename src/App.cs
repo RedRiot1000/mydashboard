@@ -50,6 +50,14 @@ namespace MyDashboard
             if (bxe >= 0 && bxe + 1 < args.Length) { ServeursApp.SelfTest.BoxTry(args[bxe + 1]); return; }
             int syt = Array.IndexOf(args, "--systeme-test");
             if (syt >= 0 && syt + 1 < args.Length) { SystemeApp.SelfTest.Run(args[syt + 1]); return; }
+            int cpl = Array.IndexOf(args, "--capture-plus-test");
+            if (cpl >= 0 && cpl + 2 < args.Length) { CaptureApp.PlusTest.Run(args[cpl + 1], args[cpl + 2]); return; }
+            int imt = Array.IndexOf(args, "--images-test");
+            if (imt >= 0 && imt + 2 < args.Length) { CaptureApp.ShotsTest.Run(args[imt + 1], args[imt + 2]); return; }
+            int anr = Array.IndexOf(args, "--annotate-render");
+            if (anr >= 0 && anr + 1 < args.Length) { CaptureApp.ShotsTest.Render(args[anr + 1]); return; }
+            int mtg = Array.IndexOf(args, "--montage-test");
+            if (mtg >= 0 && mtg + 2 < args.Length) { CaptureApp.MontageTest.Run(args[mtg + 1], args[mtg + 2]); return; }
             int ent = Array.IndexOf(args, "--enregistreur-test");
             if (ent >= 0 && ent + 2 < args.Length) { CaptureApp.SelfTest.Run(args[ent + 1], args[ent + 2]); return; }
             int sme = Array.IndexOf(args, SanteApp.Health.Flag);
