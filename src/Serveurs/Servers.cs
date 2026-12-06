@@ -55,6 +55,14 @@ namespace MyDashboard.ServeursApp
     /// <summary>Installation, lancement, surveillance et arrêt des serveurs de jeux.</summary>
     public static class Servers
     {
+        /// <summary>Alerte (cloche + bulle près de l'horloge) ; rien pendant les tests sans fenêtre.</summary>
+        static void Warn(string title, string text)
+        {
+            var app = System.Windows.Application.Current;
+            if (app == null) return;
+            app.Dispatcher.BeginInvoke(new Action(() => { if (Shell.Current != null && !Shell.Current.Still) Shell.Current.Notify(title, text, "serveurs"); }));
+        }
+
         public const string CtrlCFlag = "--serveur-ctrlc";
         public const string FirewallFlag = "--serveur-parefeu";
         public const string FakeFlag = "--faux-serveur";
@@ -370,6 +378,7 @@ namespace MyDashboard.ServeursApp
                     var err = Start(e);
                     r.Message = err == null ? "Le serveur s'est arrêté tout seul à " + DateTime.Now.ToString("HH:mm") + " : relancé automatiquement." : "Relance impossible : " + err;
                     r.MessageBad = true;
+                    Warn(e.Name + (err == null ? " relancé" : " planté"), r.Message);
                     return;
                 }
                 e.WantRunning = false; Save();
@@ -378,6 +387,7 @@ namespace MyDashboard.ServeursApp
                 r.Message = !r.SeenRunning ? "Le serveur s'est fermé pendant le démarrage. Regarde la fin de la console."
                     : r.Restarts.Count >= 3 ? "Le serveur a planté 3 fois en 10 minutes : il reste arrêté. Regarde la console."
                     : "Le serveur s'est arrêté tout seul à " + DateTime.Now.ToString("HH:mm") + ".";
+                if (r.SeenRunning) Warn(e.Name + " planté", r.Message);   // pas au lancement de MyDashboard pour un serveur éteint avec le PC
                 return;
             }
             r.State = e.Installed || File.Exists(g.InstalledExe(e)) ? ServerState.Stopped : ServerState.NotInstalled;

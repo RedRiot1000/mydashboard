@@ -63,6 +63,19 @@ namespace MyDashboard.FormatageApp
                 check(!oth.Any(o => o.Path.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.Windows), StringComparison.OrdinalIgnoreCase) || o.Title == "AppData" || o.Title == "Program Files"), "Dossiers « aussi effacés » : " + oth.Count + " (rien de Windows ni AppData en entier)");
 
                 // ---- copie (reprise, garder le plus récent)
+                // réglages de MyDashboard : copie (jamais de restauration ici : elle écraserait les vrais réglages)
+                {
+                    var dd = Path.Combine(dir, "dash"); if (Directory.Exists(dd)) Directory.Delete(dd, true);
+                    int dfiles; long dbytes = DashData.Size(out dfiles);
+                    int copied = DashData.Save(dd);
+                    var droot = Path.Combine(dd, DashData.Folder);
+                    check(copied == dfiles && File.Exists(Path.Combine(droot, "reglages", "reglages.json")), "Réglages MyDashboard copiés : " + copied + " fichiers, " + (dbytes / 1024) + " Ko");
+                    check(!Directory.Exists(Path.Combine(droot, "donnees", "ffmpeg")) && !File.Exists(Path.Combine(droot, "reglages", "erreurs.log")), "ffmpeg et le journal d'erreurs laissés de côté");
+                    var sec = Path.Combine(droot, "secrets.json");
+                    int ids = MasqueApp.Store.LoadIdentities().Count;
+                    check(ids == 0 || (File.Exists(sec) && File.ReadAllText(sec).Contains("\"Masque\"")), "Identités Masque (" + ids + ") mises à part, lisibles sur un Windows neuf");
+                    check(DashData.Present(dd), "Sauvegarde des réglages reconnue");
+                }
                 var src = Path.Combine(dir, "source"); var dst = Path.Combine(dir, "copie");
                 foreach (var x in new[] { src, dst }) if (Directory.Exists(x)) Directory.Delete(x, true);
                 Directory.CreateDirectory(Path.Combine(src, "sous", "dossier"));

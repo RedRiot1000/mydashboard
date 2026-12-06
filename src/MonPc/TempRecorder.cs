@@ -113,6 +113,33 @@ namespace MyDashboard.MonPcApp
 
         static void Raise() { var h = Changed; if (h != null) try { h(); } catch { } }
 
+        // ----------------------------------------------------------------- alerte de surchauffe
+
+        public const double CpuHot = 96, GpuHot = 88;   // au-dessus de ce que les puces tiennent normalement en jeu
+        const double HotSeconds = 60;
+        static TempSession hotSession; static double cpuHotFrom = -1, gpuHotFrom = -1; static bool cpuWarned, gpuWarned;
+
+        /// <summary>Une minute d'affilée trop chaude pendant l'enregistrement : une alerte par composant et par séance.</summary>
+        static void CheckHot(TempSession s, TempPoint p)
+        {
+            if (hotSession != s) { hotSession = s; cpuHotFrom = gpuHotFrom = -1; cpuWarned = gpuWarned = false; }
+            double v;
+            bool cpu = p.V.TryGetValue("cpu.temp", out v) && v >= CpuHot; double cpuV = cpu ? v : 0;
+            bool gpu = p.V.TryGetValue("gpu.temp", out v) && v >= GpuHot; double gpuV = gpu ? v : 0;
+            cpuHotFrom = cpu ? (cpuHotFrom < 0 ? p.T : cpuHotFrom) : -1;
+            gpuHotFrom = gpu ? (gpuHotFrom < 0 ? p.T : gpuHotFrom) : -1;
+            string during = string.IsNullOrEmpty(s.Label) ? "" : "Pendant " + s.Label + ", d";
+            if (cpu && !cpuWarned && p.T - cpuHotFrom >= HotSeconds) { cpuWarned = true; Hot("Processeur à " + Math.Round(cpuV) + " °C", (during.Length > 0 ? during : "D") + "epuis plus d'une minute. Regarde « Mon PC » › « Suivi en jeu »."); }
+            if (gpu && !gpuWarned && p.T - gpuHotFrom >= HotSeconds) { gpuWarned = true; Hot("Carte graphique à " + Math.Round(gpuV) + " °C", (during.Length > 0 ? during : "D") + "epuis plus d'une minute. Regarde « Mon PC » › « Suivi en jeu »."); }
+        }
+
+        static void Hot(string title, string text)
+        {
+            var app = System.Windows.Application.Current;
+            if (app == null) return;
+            app.Dispatcher.BeginInvoke(new Action(() => { if (Shell.Current != null && !Shell.Current.Still) Shell.Current.Notify(title, text, "monpc"); }));
+        }
+
         static void Tick(object _)
         {
             TempSession s = current;
@@ -145,6 +172,7 @@ namespace MyDashboard.MonPcApp
                     }
                     File.AppendAllText(s.File, new JavaScriptSerializer().Serialize(line) + "\n", Encoding.UTF8);
                 }
+                CheckHot(s, p);
                 if ((DateTime.Now - s.Start).TotalHours >= MaxHours) Stop();
                 Raise();
             }

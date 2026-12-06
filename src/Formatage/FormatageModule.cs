@@ -216,7 +216,8 @@ namespace MyDashboard.FormatageApp
         string appsError;
         int driverCount = -1, wifiCount;
         List<SaveChoice> folders;
-        bool saveDrivers = true, saveWifi = true, showApps;
+        bool saveDrivers = true, saveWifi = true, saveDash = true, showApps;
+        long dashBytes = -1; int dashFiles;
         string dest;
         string bStep; double bPct = -1; string bDone, bError; List<string> bFailed = new List<string>();
 
@@ -238,6 +239,7 @@ namespace MyDashboard.FormatageApp
             var all = folders.Concat(others).ToList();
             Task.Run(() => { foreach (var f in all) MeasureOne(f); Dispatcher.BeginInvoke(new Action(Redraw)); });
             Task.Run(() => { driverCount = Backup.DriverCount(); wifiCount = Backup.WifiCount(); Dispatcher.BeginInvoke(new Action(Redraw)); });
+            Task.Run(() => { int nf; long b = DashData.Size(out nf); dashFiles = nf; dashBytes = b; Dispatcher.BeginInvoke(new Action(Redraw)); });
             Task.Run(() =>
             {
                 List<AppItem> a; List<string> m; Backup.Apps(out a, out m); var det = Backup.Details(m);
@@ -459,6 +461,9 @@ namespace MyDashboard.FormatageApp
                 var wf = new SaveChoice { Title = "Les réseaux Wi-Fi", Glyph = "\uE701", On = saveWifi, Measured = true, Disabled = bWorking, Detail = wifiCount + " réseau" + (wifiCount > 1 ? "x" : "") + " avec leur mot de passe" };
                 wp.Children.Add(ChoiceRow(wf, PcTint, null, false, null, b => saveWifi = b));
             }
+            var dash = new SaveChoice { Title = "Tes réglages MyDashboard", Glyph = "", On = saveDash, Measured = true, Disabled = bWorking, Bytes = Math.Max(0, dashBytes),
+                Detail = (dashBytes < 0 ? "mesure…" : dashFiles + " fichiers") + "  ·  ta barre, tes sites surveillés, tes serveurs, Colis, Masque, Régie, Garage" };
+            wp.Children.Add(ChoiceRow(dash, PcTint, null, false, null, b => saveDash = b));
 
             // à penser
             var note = new StackPanel();
@@ -716,7 +721,7 @@ namespace MyDashboard.FormatageApp
             bWorking = true; cancel = false; bError = null; bDone = null; bFailed = new List<string>(); bStep = "Préparation…"; bPct = 0;
             var chosen = Choices.Where(f => f.On && !f.Disabled && f.Bytes != 0).ToList();
             var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            bool drv = saveDrivers && driverCount > 0, wifi = saveWifi && wifiCount > 0;
+            bool drv = saveDrivers && driverCount > 0, wifi = saveWifi && wifiCount > 0, dashOn = saveDash;
             string dir = Backup.NewDir(dest + "\\");
             lastDir = dir;
             Redraw();
@@ -751,6 +756,7 @@ namespace MyDashboard.FormatageApp
                     Backup.Save(m);
                 }
                 if (cancel) throw new OperationCanceledException();
+                if (dashOn) { Set("Réglages de MyDashboard…", -1); m.Dash = DashData.Save(dir); Backup.Save(m); }
                 if (drv || wifi)
                 {
                     Set("Pilotes et Wi-Fi : Windows demande l'autorisation…", -1);
@@ -772,7 +778,7 @@ namespace MyDashboard.FormatageApp
                 {
                     var m = r.Result;
                     bDone = "Dans " + dir + " : " + m.Apps.Count + " applis listées, " + m.Folders.Count + " dossier" + (m.Folders.Count > 1 ? "s" : "") + " (" + Disks.Gb(m.Folders.Sum(f => f.Bytes)) + ")"
-                        + (m.Drivers > 0 ? ", " + m.Drivers + " pilotes" : "") + (m.Wifi > 0 ? ", " + m.Wifi + " réseaux Wi-Fi" : "") + ". Un fichier LISEZ-MOI y résume tout.";
+                        + (m.Drivers > 0 ? ", " + m.Drivers + " pilotes" : "") + (m.Wifi > 0 ? ", " + m.Wifi + " réseaux Wi-Fi" : "") + (m.Dash > 0 ? ", tes réglages MyDashboard" : "") + ". Un fichier LISEZ-MOI y résume tout.";
                     Shell.Current.Toast("Sauvegarde d'avant formatage finie", "\uE896");
                 }
                 found = null;
@@ -957,6 +963,33 @@ namespace MyDashboard.FormatageApp
                 dp.Children.Add(b);
                 v.Children.Add(Section("Pilotes" + (m.Wifi > 0 ? " et Wi-Fi" : ""), null, dp));
             }
+
+            // ---- MyDashboard lui-même
+            if (m.Dash > 0)
+            {
+                var mp = new StackPanel();
+                mp.Children.Add(Small(dashMsg ?? "Ta barre, tes favoris, tes sites surveillés, tes serveurs, l'historique de Colis, tes identités Masque, Régie et Garage, comme avant le formatage. MyDashboard redémarre ensuite.",
+                    dashMsg != null && !dashMsgBad ? "Text" : "SubText", 0));
+                if (dashMsg != null && !dashMsgBad) ((TextBlock)mp.Children[0]).Foreground = new SolidColorBrush(Green);
+                var b = Ui.Button("Ghost", Ui.IconLabel("", "Remettre mes réglages"), () => RestoreDash(m));
+                b.IsEnabled = !still && !aWorking; b.HorizontalAlignment = HorizontalAlignment.Left; b.Margin = new Thickness(0, 10, 0, 0);
+                mp.Children.Add(b);
+                v.Children.Add(Section("Réglages de MyDashboard", null, mp));
+            }
+        }
+
+        string dashMsg; bool dashMsgBad;
+
+        void RestoreDash(Manifest m)
+        {
+            if (still) return;
+            var r = MessageBox.Show(Window.GetWindow(this), "Remettre les réglages de MyDashboard sauvegardés le " + m.When.ToString("dd/MM/yyyy") + " ?\n\nCeux d'aujourd'hui sont remplacés, puis MyDashboard redémarre.",
+                "MyDashboard", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (r != MessageBoxResult.Yes) return;
+            var err = DashData.Restore(m.Dir);
+            if (err != null) { dashMsg = "Réglages remis en partie : " + err + "."; dashMsgBad = true; Redraw(); return; }
+            dashMsg = "Réglages remis."; dashMsgBad = false; Redraw();
+            Shell.Current.RestartFresh();
         }
 
         void PickBackup()
@@ -1259,7 +1292,7 @@ namespace MyDashboard.FormatageApp
                     new ManualApp { Name = "NVIDIA Control Panel", Kind = "pilote" }, new ManualApp { Name = "AMD Chipset Software", Kind = "pilote", Url = "https://www.amd.com" }, new ManualApp { Name = "MSI Center", Kind = "appli", Url = "https://www.msi.com" },
                     new ManualApp { Name = "Samsung Notes", Kind = "appli" }, new ManualApp { Name = "Overwolf", Kind = "appli", Url = "https://www.overwolf.com" } };
                 skipApps.Add("Speccy"); skipManual.Add("Samsung Notes");
-                driverCount = 42; wifiCount = 0;
+                driverCount = 42; wifiCount = 0; dashBytes = 1700L << 10; dashFiles = 25;
                 folders = Backup.PersonalFolders();
                 var sizes = new long[] { 1200L << 20, 8400L << 20, 23100L << 20, 61000L << 20, 900L << 20, 15300L << 20 };
                 for (int k = 0; k < folders.Count; k++) { if (!folders[k].Disabled) { folders[k].Bytes = sizes[k % sizes.Length]; folders[k].Detail = (1200 + k * 731) + " fichiers"; } }
@@ -1287,6 +1320,7 @@ namespace MyDashboard.FormatageApp
                 m.Manual = new List<string> { "NVIDIA Control Panel", "MSI Center", "Rust", "Project Zomboid", "Factorio" };
                 m.ManualInfo = new List<ManualApp> { new ManualApp { Name = "Rust", Kind = "steam", SteamId = 252490 }, new ManualApp { Name = "Project Zomboid", Kind = "steam", SteamId = 108600 }, new ManualApp { Name = "Factorio", Kind = "steam", SteamId = 427520 },
                     new ManualApp { Name = "NVIDIA Control Panel", Kind = "pilote" }, new ManualApp { Name = "MSI Center", Kind = "appli", Url = "https://www.msi.com" } };
+                m.Dash = 25;
                 m.Folders = new List<FolderItem> { new FolderItem { Key = "documents", Name = "Documents", Bytes = 8400L << 20, Files = 3120 }, new FolderItem { Key = "images", Name = "Images", Bytes = 23100L << 20, Files = 9811 }, new FolderItem { Key = "bureau", Name = "Bureau", Bytes = 1200L << 20, Files = 214 } };
                 found = new List<Manifest> { m };
                 already = new HashSet<string> { "Steam" };

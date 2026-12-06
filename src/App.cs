@@ -138,6 +138,7 @@ namespace MyDashboard
                     {
                         try { mutex.WaitOne(15000); } catch (AbandonedMutexException) { }
                     }
+                    else if (argList.Contains(Shell.BackgroundFlag)) return;   // lancé avec Windows alors qu'il tourne déjà : rien à faire
                     else if (SendToRunning(argList)) return;
                 }
             }
@@ -180,6 +181,8 @@ namespace MyDashboard
                     var tm = shell.AllModules.FirstOrDefault(m => m.Id == page);
                     if (tm != null && tm.Built) tm.SelectTab(tab);
                 }
+                // --alertes : le panneau de la cloche ouvert, avec des alertes d'exemple
+                if (args.Contains("--alertes")) shell.ShowAlertsForRender();
                 // --hauteur n : rendu plus haut, pour voir le bas d'une page longue
                 int rh = Array.IndexOf(args, "--hauteur");
                 shell.RenderTo(args[render + 1], 1240, rh >= 0 && rh + 1 < args.Length ? int.Parse(args[rh + 1]) : 820);
@@ -189,6 +192,8 @@ namespace MyDashboard
             // lancé avec Windows pour Régie : MyDashboard reste réduit, Régie s'ouvre sur son écran
             bool regieFlag = argList.Contains(RegieApp.RegieModule.ScreenFlag);
             if (regieFlag) shell.WindowState = WindowState.Minimized;
+            // lancé avec Windows : rangé près de l'horloge, aucune fenêtre
+            if (argList.Contains(Shell.BackgroundFlag)) shell.StartHidden();
 
             StartPipeServer(shell);
             shell.Loaded += (s, e) =>
@@ -237,7 +242,9 @@ namespace MyDashboard
                             var ms = new MemoryStream();
                             s.CopyTo(ms);
                             var lines = Encoding.UTF8.GetString(ms.ToArray()).Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries).ToList();
-                            shell.Dispatcher.BeginInvoke(new Action(() => { shell.BringToFront(); shell.HandleArgs(lines); }));
+                            // Régie lancée avec Windows en même temps : elle s'ouvre sur son écran sans sortir MyDashboard
+                            bool quiet = lines.All(l => l == Shell.BackgroundFlag || l == RegieApp.RegieModule.ScreenFlag);
+                            shell.Dispatcher.BeginInvoke(new Action(() => { if (!quiet) shell.BringToFront(); shell.HandleArgs(lines); }));
                         }
                     }
                     catch { Thread.Sleep(500); }

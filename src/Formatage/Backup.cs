@@ -31,6 +31,7 @@ namespace MyDashboard.FormatageApp
         public List<ManualApp> ManualInfo = new List<ManualApp>();   // les mêmes, avec site / jeu Steam
         public List<FolderItem> Folders = new List<FolderItem>();
         public int Drivers, Wifi;
+        public int Dash;   // fichiers de réglages de MyDashboard sauvegardés (dossier « MyDashboard »)
         [ScriptIgnore] public string Dir = "";
     }
 
@@ -458,6 +459,7 @@ namespace MyDashboard.FormatageApp
             }
             if (m.Drivers > 0) sb.AppendLine("Pilotes sauvegardés : " + m.Drivers + " (dossier « pilotes »).");
             if (m.Wifi > 0) sb.AppendLine("Réseaux Wi-Fi sauvegardés : " + m.Wifi + " (dossier « wifi », avec les mots de passe : garde ce dossier pour toi).");
+            if (m.Dash > 0) sb.AppendLine("Réglages de MyDashboard sauvegardés (dossier « MyDashboard » : barre, sites surveillés, serveurs, Colis, Masque, Régie, Garage ; les identités de Masque y sont lisibles : garde ce dossier pour toi).");
             sb.AppendLine();
             sb.AppendLine("Applis réinstallables automatiquement (" + m.Apps.Count + ") :");
             foreach (var a in m.Apps) sb.AppendLine("  - " + a.Name + "  [" + a.Id + "]");

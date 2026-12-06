@@ -3,6 +3,25 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.3.0 — 6 décembre 2026
+- Une cloche à côté du nom MyDashboard, en haut de la barre latérale. Toutes les alertes des outils y arrivent :
+  - un disque qui lâche ;
+  - un site surveillé qui change ;
+  - une batterie presque vide ;
+  - un serveur qui plante ou qui est relancé ;
+  - une température trop haute.
+- La pastille rouge compte les alertes pas encore vues. Un clic sur une alerte ouvre l'outil concerné ; la croix l'efface ; « Tout effacer » vide la liste.
+- Nouvelles alertes :
+  - un serveur de jeu planté ou relancé tout seul ;
+  - le processeur (96 °C ou plus) ou la carte graphique (88 °C ou plus) trop chauds pendant plus d'une minute en jeu, quand le suivi des températures enregistre.
+- Réglages › Fenêtre : « Lancer MyDashboard avec Windows, rangé près de l'horloge ».
+  - Aucune fenêtre ne s'ouvre au démarrage : MyDashboard surveille en fond et prévient par une bulle.
+  - Un clic sur l'icône l'ouvre. Le clic droit propose les alertes, les outils et « Quitter ».
+- Formatage, onglet Avant : « Tes réglages MyDashboard » est sauvegardé avec le reste.
+  - Il comprend ta barre, tes favoris, tes sites surveillés, tes serveurs, l'historique de Colis, tes identités Masque, la connexion Discord de Régie et Garage.
+  - Dans l'onglet Après, « Remettre mes réglages » les remet en place puis redémarre MyDashboard.
+  - Les identités de Masque sont lisibles dans la sauvegarde, pour pouvoir les remettre sur un Windows neuf : garde-la pour toi.
+
 ## 0.2.9 — 6 décembre 2026
 - Chaque outil a maintenant sa propre couleur, bien distincte des autres : rouge pour Capture, orange pour Surveille Rust, ambre pour Espace disque, jaune pour Fichiers, vert citron pour Batteries, vert pour PC à Jour, émeraude pour Colis, turquoise pour Santé des disques, cyan pour Veille de sites, bleu ciel pour Trafic réseau, bleu pour Serveurs, indigo pour Mon PC, violet pour Formatage, fuchsia pour Masque, rose pour Garage et framboise pour Système. Toute la page prend la couleur de l'outil ouvert.
 - Accueil, bouton « Personnaliser » :

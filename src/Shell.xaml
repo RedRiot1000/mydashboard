@@ -30,7 +30,9 @@
         <Border Background="#0CFFFFFF" BorderBrush="#12FFFFFF" BorderThickness="0,0,1,0">
             <DockPanel Margin="16,22,16,18">
                 <!-- Logo -->
-                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="6,0,0,28">
+                <Grid DockPanel.Dock="Top" Margin="6,0,0,28">
+                <Border x:Name="BellHost" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,-4,0"/>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
                     <Border Width="40" Height="40" CornerRadius="12">
                         <Border.Background>
                             <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
@@ -48,6 +50,7 @@
                         <TextBlock Text="Tes outils maison" FontSize="11.5" Foreground="{StaticResource FaintText}" Margin="0,-1,0,0"/>
                     </StackPanel>
                 </StackPanel>
+                </Grid>
 
                 <!-- Bas : mise à jour, réglages, version -->
                 <StackPanel DockPanel.Dock="Bottom">

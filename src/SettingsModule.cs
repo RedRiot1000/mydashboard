@@ -44,6 +44,12 @@ namespace MyDashboard
                 on => { shell.Settings.CloseToTray = on; shell.Settings.Save(); shell.UpdateTray(); }));
             win.Children.Add(Ui.Text("Pratique pour laisser tourner Régie, Surveille Rust ou la boîte mail de Masque. Clic droit sur l'icône pour ouvrir un outil ou quitter.",
                 12.5, FontWeights.Normal, "FaintText", new Thickness(0, 8, 0, 10)));
+            var boot = Ui.Toggle("Lancer MyDashboard avec Windows, rangé près de l'horloge", shell.Settings.StartWithWindows,
+                on => { shell.Settings.StartWithWindows = on; shell.Settings.Save(); shell.ApplyStartWithWindows(); shell.UpdateTray(); });
+            boot.Margin = new Thickness(0, 4, 0, 0);
+            win.Children.Add(boot);
+            win.Children.Add(Ui.Text("Aucune fenêtre ne s'ouvre au démarrage : il surveille en fond (disques, sites, serveurs, batteries, températures) et te prévient par une bulle près de l'horloge. La croix le range au lieu de le quitter.",
+                12.5, FontWeights.Normal, "FaintText", new Thickness(0, 8, 0, 10)));
             win.Children.Add(Ui.Text("Raccourcis : Ctrl+1 à Ctrl+9 ouvrent les outils dans l'ordre de la barre latérale, Ctrl+0 ouvre les Réglages. "
                 + "Des fichiers lâchés sur la fenêtre partent dans l'outil affiché s'il sait les prendre, sinon dans Colis.",
                 12.5, FontWeights.Normal, "FaintText", new Thickness(0)));

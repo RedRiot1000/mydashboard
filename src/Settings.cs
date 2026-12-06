@@ -21,6 +21,7 @@ namespace MyDashboard
         public double Left { get; set; }
         public double Top { get; set; }
         public bool CloseToTray { get; set; }         // la croix range MyDashboard près de l'horloge au lieu de le quitter
+        public bool StartWithWindows { get; set; }    // lancé avec Windows, directement rangé près de l'horloge
         public List<string> Order { get; set; }       // ordre choisi des outils (accueil et barre latérale)
         public List<string> Favorites { get; set; }   // outils en favori : en haut de la barre et de l'accueil
         public List<string> OffBar { get; set; }      // outils actifs mais pas dans la barre latérale (seulement à l'accueil)

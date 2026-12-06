@@ -123,7 +123,181 @@ namespace MyDashboard
                 if (start != null) { try { Navigate("home"); } catch (Exception ex2) { Program.LogError("accueil", ex2); } }
             }
             UpdateTray();
+            if (!still)
+            {
+                ApplyStartWithWindows();
+                BuildBell();
+                Alerts.Changed += () => Dispatcher.BeginInvoke(new Action(() => { RefreshBell(); UpdateTrayText(); }));
+            }
         }
+
+        // =============================================================== cloche des alertes
+
+        Border bellBadge; TextBlock bellCount; System.Windows.Controls.Primitives.Popup bellPopup; Border bellButton;
+
+        void BuildBell()
+        {
+            var host = F<Border>("BellHost");
+            var g = new Grid { Width = 34, Height = 34 };
+            bellButton = new Border { CornerRadius = new CornerRadius(10), Background = Brushes.Transparent, Cursor = System.Windows.Input.Cursors.Hand, ToolTip = "Alertes" };
+            var icon = Ui.Icon("", 15, "SubText");
+            icon.HorizontalAlignment = HorizontalAlignment.Center; icon.VerticalAlignment = VerticalAlignment.Center;
+            bellButton.Child = icon;
+            bellButton.MouseEnter += (s, e) => bellButton.Background = new SolidColorBrush(Color.FromArgb(0x1A, 255, 255, 255));
+            bellButton.MouseLeave += (s, e) => bellButton.Background = Brushes.Transparent;
+            bellButton.MouseLeftButtonUp += (s, e) => ToggleAlerts();
+            g.Children.Add(bellButton);
+            bellCount = new TextBlock { FontSize = 10, FontWeight = FontWeights.Bold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, -1, 0, 0) };
+            bellBadge = new Border { MinWidth = 16, Height = 16, CornerRadius = new CornerRadius(8), Background = new SolidColorBrush(Color.FromRgb(0xEF, 0x44, 0x44)), Padding = new Thickness(4, 0, 4, 0),
+                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 1, 0, 0), IsHitTestVisible = false, Child = bellCount,
+                BorderBrush = new SolidColorBrush(Color.FromRgb(12, 15, 26)), BorderThickness = new Thickness(1.5) };
+            g.Children.Add(bellBadge);
+            host.Child = g;
+            bellPopup = new System.Windows.Controls.Primitives.Popup { PlacementTarget = g, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom, HorizontalOffset = -8, VerticalOffset = 6,
+                StaysOpen = false, AllowsTransparency = true, PopupAnimation = System.Windows.Controls.Primitives.PopupAnimation.Fade };
+            bellPopup.Closed += (s, e) => Alerts.MarkAllRead();
+            RefreshBell();
+        }
+
+        void RefreshBell()
+        {
+            if (bellBadge == null) return;
+            int n = Alerts.Unread;
+            bellBadge.Visibility = n > 0 ? Visibility.Visible : Visibility.Collapsed;
+            bellCount.Text = n > 9 ? "9+" : n.ToString();
+            ((TextBlock)bellButton.Child).Foreground = n > 0 ? Brushes.White : Ui.Res("SubText");
+            bellButton.ToolTip = n > 0 ? n + " alerte" + (n > 1 ? "s" : "") + " pas encore vue" + (n > 1 ? "s" : "") : "Alertes";
+            if (bellPopup != null && bellPopup.IsOpen) bellPopup.Child = AlertsPanel();
+        }
+
+        public void ToggleAlerts()
+        {
+            if (bellPopup == null) return;
+            if (bellPopup.IsOpen) { bellPopup.IsOpen = false; return; }
+            bellPopup.Child = AlertsPanel();
+            bellPopup.IsOpen = true;
+        }
+
+        /// <summary>Le panneau des alertes : les plus récentes en haut, un clic ouvre l'outil concerné.</summary>
+        FrameworkElement AlertsPanel()
+        {
+            var card = new Border { Width = 370, CornerRadius = new CornerRadius(14), Background = new SolidColorBrush(Color.FromRgb(0x17, 0x1B, 0x2E)),
+                BorderBrush = new SolidColorBrush(Color.FromArgb(0x30, 255, 255, 255)), BorderThickness = new Thickness(1), Margin = new Thickness(10),
+                Effect = new DropShadowEffect { BlurRadius = 24, ShadowDepth = 4, Opacity = 0.55, Color = Colors.Black } };
+            System.Windows.Documents.TextElement.SetFontFamily(card, (FontFamily)Application.Current.FindResource("Ui"));
+            var sp = new StackPanel();
+            var head = new DockPanel { Margin = new Thickness(16, 14, 12, 8) };
+            if (Alerts.All.Count > 0)
+            {
+                var clear = Ui.Button("Link", Ui.Text("Tout effacer", 12, FontWeights.Normal, "FaintText", new Thickness(0)), () => Alerts.Clear());
+                DockPanel.SetDock(clear, Dock.Right); head.Children.Add(clear);
+            }
+            head.Children.Add(Ui.Text("Alertes", 15, FontWeights.Bold, "Text", new Thickness(0)));
+            sp.Children.Add(head);
+            if (Alerts.All.Count == 0)
+            {
+                var empty = new StackPanel { Margin = new Thickness(16, 18, 16, 26), HorizontalAlignment = HorizontalAlignment.Center };
+                var ok = Ui.Icon("", 22, "FaintText"); ok.HorizontalAlignment = HorizontalAlignment.Center;
+                empty.Children.Add(ok);
+                empty.Children.Add(Ui.Text("Rien à signaler", 13, FontWeights.SemiBold, "SubText", new Thickness(0, 8, 0, 2), TextAlignment.Center));
+                var sub = Ui.Text("Disques, sites surveillés, serveurs, batteries, températures : tout arrive ici.", 12, FontWeights.Normal, "FaintText", new Thickness(0), TextAlignment.Center);
+                sub.TextWrapping = TextWrapping.Wrap;
+                empty.Children.Add(sub);
+                sp.Children.Add(empty);
+            }
+            else
+            {
+                var list = new StackPanel { Margin = new Thickness(6, 0, 6, 8) };
+                foreach (var a in Alerts.All) list.Children.Add(AlertRow(a));
+                sp.Children.Add(new ScrollViewer { Content = list, MaxHeight = 440, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+            }
+            card.Child = sp;
+            return card;
+        }
+
+        FrameworkElement AlertRow(Alert a)
+        {
+            var mod = AllModules.FirstOrDefault(m => m.Id == a.Module);
+            var row = new Border { CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 9, 8, 10), Margin = new Thickness(0, 1, 0, 1), Background = Brushes.Transparent };
+            if (mod != null) row.Cursor = System.Windows.Input.Cursors.Hand;
+            if (!a.Read) row.Background = new SolidColorBrush(Color.FromArgb(0x10, 255, 255, 255));
+            var bg = row.Background;
+            row.MouseEnter += (s, e) => row.Background = new SolidColorBrush(Color.FromArgb(0x1E, 255, 255, 255));
+            row.MouseLeave += (s, e) => row.Background = bg;
+            var dp = new DockPanel();
+            var tile = Ui.GlyphTile(mod != null ? mod.Glyph : "", 30, 13, 9, mod != null ? mod.Colors : Modules.Brand);
+            tile.VerticalAlignment = VerticalAlignment.Top; tile.Margin = new Thickness(0, 1, 10, 0);
+            DockPanel.SetDock(tile, Dock.Left); dp.Children.Add(tile);
+            var x = Ui.Button("Link", Ui.Icon("", 9, "FaintText"), () => Alerts.Remove(a));
+            x.VerticalAlignment = VerticalAlignment.Top; x.Margin = new Thickness(6, 2, 0, 0); x.ToolTip = "Effacer";
+            DockPanel.SetDock(x, Dock.Right); dp.Children.Add(x);
+            var tx = new StackPanel();
+            var t1 = new DockPanel();
+            if (!a.Read)
+            {
+                var dot = new System.Windows.Shapes.Ellipse { Width = 7, Height = 7, Fill = new SolidColorBrush(Color.FromRgb(0xEF, 0x44, 0x44)), Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
+                DockPanel.SetDock(dot, Dock.Left); t1.Children.Add(dot);
+            }
+            var title = Ui.Text(a.Title, 13, FontWeights.SemiBold, "Text", new Thickness(0)); title.TextTrimming = TextTrimming.CharacterEllipsis;
+            t1.Children.Add(title);
+            tx.Children.Add(t1);
+            if (!string.IsNullOrEmpty(a.Text)) { var b = Ui.Text(a.Text, 12, FontWeights.Normal, "SubText", new Thickness(0, 2, 0, 0)); b.TextWrapping = TextWrapping.Wrap; tx.Children.Add(b); }
+            tx.Children.Add(Ui.Text(Alerts.Ago(a.Time()) + (mod != null ? "  ·  " + mod.Title : ""), 11, FontWeights.Normal, "FaintText", new Thickness(0, 3, 0, 0)));
+            dp.Children.Add(tx);
+            row.Child = dp;
+            if (mod != null) row.MouseLeftButtonUp += (s, e) => { if (e.Handled) return; bellPopup.IsOpen = false; if (IsShown(mod)) Navigate(mod.Id); };
+            return row;
+        }
+
+        /// <summary>Rendu de vérification : le panneau ouvert, posé sous la cloche (pas de vraie fenêtre surgissante hors écran).</summary>
+        public void ShowAlertsForRender()
+        {
+            Alerts.IsDemo = true;
+            BuildBell();
+            var p = AlertsPanel();
+            p.HorizontalAlignment = HorizontalAlignment.Left; p.VerticalAlignment = VerticalAlignment.Top;
+            p.Margin = new Thickness(176, 62, 0, 0);
+            Panel.SetZIndex(p, 100);
+            ((Panel)root).Children.Add(p);
+        }
+
+        // =============================================================== lancement avec Windows
+
+        const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+        const string RunName = "MyDashboard";
+        public const string BackgroundFlag = "--fond";
+
+        /// <summary>Écrit (ou retire) le lancement avec Windows ; refait si l'exe a changé de place.</summary>
+        public void ApplyStartWithWindows()
+        {
+            try
+            {
+                using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey, true))
+                {
+                    if (k == null) return;
+                    var want = "\"" + Updater.ExePath + "\" " + BackgroundFlag;
+                    if (Settings.StartWithWindows) { if ((k.GetValue(RunName) as string) != want) k.SetValue(RunName, want); }
+                    else if (k.GetValue(RunName) != null) k.DeleteValue(RunName);
+                }
+            }
+            catch { }
+        }
+
+        /// <summary>Lancé avec Windows : la fenêtre se construit sans se montrer, seule l'icône près de l'horloge apparaît.</summary>
+        public void StartHidden()
+        {
+            ShowInTaskbar = false;
+            WindowState = WindowState.Minimized;
+            Loaded += (s, e) =>
+            {
+                Hide();
+                ShowInTaskbar = true;
+                WindowState = Settings.Maximized ? WindowState.Maximized : WindowState.Normal;
+                UpdateTray();
+            };
+        }
+
+        bool KeepInTray { get { return Settings.CloseToTray || Settings.StartWithWindows; } }
 
         // =============================================================== navigation
 
@@ -498,7 +672,7 @@ namespace MyDashboard
         public void UpdateTray()
         {
             if (still) return;
-            if (!Settings.CloseToTray) { DisposeTray(); return; }
+            if (!KeepInTray) { DisposeTray(); return; }
             if (tray == null)
             {
                 tray = new System.Windows.Forms.NotifyIcon { Text = "MyDashboard" };
@@ -510,6 +684,14 @@ namespace MyDashboard
                 FillTrayMenu();
             }
             tray.Visible = true;
+            UpdateTrayText();
+        }
+
+        void UpdateTrayText()
+        {
+            if (tray == null) return;
+            int n = Alerts.Unread;
+            try { tray.Text = n > 0 ? "MyDashboard : " + n + " alerte" + (n > 1 ? "s" : "") : "MyDashboard"; } catch { }
         }
 
         void FillTrayMenu()
@@ -518,6 +700,8 @@ namespace MyDashboard
             menu.Items.Clear();
             var open = menu.Items.Add("Ouvrir MyDashboard", null, (s, e) => BringToFront());
             open.Font = new System.Drawing.Font(open.Font, System.Drawing.FontStyle.Bold);
+            int unread = Alerts.Unread;
+            menu.Items.Add(unread > 0 ? "Alertes (" + unread + ")" : "Alertes", null, (s, e) => { BringToFront(); Dispatcher.BeginInvoke(new Action(ToggleAlerts), DispatcherPriority.ApplicationIdle); });
             menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
             foreach (var m in VisibleModules.Where(x => x.Id != "home" && x.Ready).ToList())
             {
@@ -598,6 +782,7 @@ namespace MyDashboard
         public void Notify(string title, string text, string moduleId)
         {
             if (still) return;
+            Alerts.Add(title, text, moduleId);
             Toast(title + (string.IsNullOrEmpty(text) ? "" : " : " + text), "");
             bool visible = IsVisible && WindowState != WindowState.Minimized && IsActive;
             if (visible) return;
@@ -641,7 +826,7 @@ namespace MyDashboard
         {
             SaveBounds();
             // la croix range MyDashboard près de l'horloge : Régie, Surveille Rust, la relève des mails… continuent
-            if (Settings.CloseToTray && !quitting && !forceClose && !still)
+            if (KeepInTray && !quitting && !forceClose && !still)
             {
                 e.Cancel = true;
                 UpdateTray();
@@ -663,9 +848,21 @@ namespace MyDashboard
             }
         }
 
+        bool discardSettings;
+
+        /// <summary>Réglages remplacés sur le disque (restauration après formatage) : redémarre sans réécrire ceux d'avant.</summary>
+        public void RestartFresh()
+        {
+            discardSettings = true;
+            foreach (var m in AllModules.Where(x => x.Built && x.Busy)) m.Cancel();
+            try { Process.Start(Updater.ExePath, "--after-update"); } catch { discardSettings = false; return; }
+            quitting = true;
+            Application.Current.Shutdown();
+        }
+
         void SaveBounds()
         {
-            if (still) return;
+            if (still || discardSettings) return;
             if (IsVisible) Settings.Maximized = WindowState == WindowState.Maximized;
             var b = WindowState == WindowState.Normal ? new Rect(Left, Top, Width, Height) : RestoreBounds;
             if (!b.IsEmpty && b.Width > 0 && !double.IsNaN(b.Left))
