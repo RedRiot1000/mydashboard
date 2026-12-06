@@ -1,0 +1,115 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+
+namespace MyDashboard.VeilleApp
+{
+    /// <summary>--veille-test &lt;fichier&gt; [url] : tests sans fenêtre (rien n'est enregistré dans la liste de Scotty).</summary>
+    public static class SelfTest
+    {
+        const string Product = @"<html><head><title>Clavier Logitech G915 TKL - LDLC</title>
+<script type=""application/ld+json"">{""@type"":""Product"",""offers"":{""@type"":""Offer"",""price"":""{P}"",""priceCurrency"":""EUR""}}</script>
+<style>.a{color:red}</style></head><body>
+<div>Clavier Logitech G915 TKL</div><div>Prix <span>{P2} €</span></div>
+<div>Prix conseillé 229,99 €</div><p>Livraison à domicile 5,99&nbsp;€</p>
+<div>Vous aimerez aussi</div><div>Logitech G PRO X TKL</div><div>139<sup>99</sup>€</div>
+<div>{STOCK}</div><div>Mis à jour il y a {N} minutes</div>
+</body></html>";
+
+        static string Page(string p, string p2, string stock, int n)
+        {
+            return Product.Replace("{P}", p).Replace("{P2}", p2).Replace("{STOCK}", stock).Replace("{N}", n.ToString());
+        }
+
+        public static void Run(string outFile, string url)
+        {
+            var sb = new StringBuilder();
+            int ok = 0, ko = 0;
+            Action<bool, string> check = (c, what) => { if (c) ok++; else ko++; sb.AppendLine((c ? "OK   " : "ÉCHEC ") + what); };
+            var t0 = DateTime.Now;
+            try
+            {
+                // ------------------------------------------------------------------ lecture
+                var p = Watcher.Parse(Page("169.99", "169,99", "En stock", 5));
+                check(p.Title == "Clavier Logitech G915 TKL - LDLC", "Titre : « " + p.Title + " »");
+                check(!p.Lines.Any(l => l.Contains("color:red") || l.Contains("@type")), "Scripts et styles ignorés");
+                check(p.Lines.Contains("En stock") && p.Lines.Contains("Prix conseillé 229,99 €"), "Texte visible ligne par ligne");
+                sb.AppendLine("(info) prix : " + string.Join(" | ", p.Prices.Select(h => h.Text + " ← " + h.Context)));
+                check(p.Prices.Count > 0 && p.Prices[0].Structured && Math.Abs(p.Prices[0].Value - 169.99) < 0.001, "Prix des données produit trouvé en premier");
+                check(p.Prices.Any(h => !h.Structured && h.Value == 229.99 && h.Context.Contains("Prix conseillé")), "Prix conseillé avec son contexte");
+                check(p.Prices.Any(h => Math.Abs(h.Value - 5.99) < 0.001), "Prix avec espace insécable (5,99 €)");
+                check(p.Prices.Any(h => Math.Abs(h.Value - 139.99) < 0.001) && !p.Prices.Any(h => h.Value == 99), "Centimes en exposant (139<sup>99</sup> €)");
+                check(Watcher.ToNumber("1 299", "9") == 1299.9 && Watcher.ToNumber("1.299", null) == 1299 && Watcher.ToNumber("49", "") == 49, "Nombres : 1 299,9 / 1.299 / 49");
+                check(Watcher.Money(1299.9) == "1 299,90 €".Replace(' ', ' ') || Watcher.Money(1299.9).Replace(' ', ' ').Replace(' ', ' ') == "1 299,90 €", "Format : « " + Watcher.Money(1299.9) + " »");
+                var dollars = Watcher.Parse("<div>Price</div><div>$1,049.50</div>");
+                check(dollars.Prices.Any(h => Math.Abs(h.Value - 1049.5) < 0.001), "Prix en dollars ($1,049.50)");
+
+                // ------------------------------------------------------------------ retrouver le bon prix
+                var conseil = p.Prices.First(h => h.Context.Contains("Prix conseillé"));
+                var p2 = Watcher.Parse("<div>Nouveau : promo de Noël 10 €</div>" + Page("149.99", "149,99", "En stock", 5).Replace("229,99", "219,99"));
+                var again = Watcher.Pick(p2.Prices, conseil.Context, conseil.Index);
+                check(again != null && Math.Abs(again.Value - 219.99) < 0.001, "Prix retrouvé par son contexte même si la page a bougé (" + (again == null ? "rien" : again.Text) + ")");
+                check(Math.Abs(Watcher.Pick(p2.Prices, Watcher.Structured, 0).Value - 149.99) < 0.001, "Prix des données produit retrouvé");
+
+                // ------------------------------------------------------------------ mode prix
+                var w = new Watch { Mode = "prix", PriceContext = Watcher.Structured };
+                Watcher.Baseline(w, p);
+                check(w.Value == Watcher.Money(169.99) && w.History.Count == 0 && !w.Unseen, "Départ : " + w.Value + ", pas d'alerte");
+                check(Watcher.Apply(w, Watcher.Parse(Page("169.99", "169,99", "En stock", 9)), false) == null, "Même prix → rien");
+                var c = Watcher.Apply(w, p2, false);
+                check(c != null && c.Alert && w.Unseen && w.Number == 149.99, "Baisse détectée");
+                check(c != null && Watcher.Describe(w, c).Contains("baisse de 20 €"), "Alerte : « " + (c == null ? "" : Watcher.Describe(w, c)) + " »");
+                var wb = new Watch { Mode = "prix", PriceContext = Watcher.Structured, Below = 150 };
+                Watcher.Baseline(wb, p);
+                var c1 = Watcher.Apply(wb, Watcher.Parse(Page("159.99", "159,99", "", 1)), false);
+                var c2 = Watcher.Apply(wb, p2, false);
+                check(c1 != null && !c1.Alert && c2 != null && c2.Alert, "Seuil 150 € : 159,99 noté sans alerte, 149,99 alerte");
+                var gone = Watcher.Apply(wb, Watcher.Parse("<div>Produit retiré</div>"), false);
+                check(gone == null && wb.Error != null, "Prix disparu → erreur affichée, pas d'alerte");
+
+                // ------------------------------------------------------------------ mode texte
+                var wt = new Watch { Mode = "texte", Text = "rupture de STOCK", WhenAppears = false };
+                Watcher.Baseline(wt, Watcher.Parse(Page("1", "1", "Rupture de stock", 1)));
+                check(wt.Value == "présent", "Texte trouvé sans tenir compte des majuscules");
+                var ct = Watcher.Apply(wt, p, false);
+                check(ct != null && ct.Alert && Watcher.Describe(wt, ct) == "« rupture de STOCK » a disparu", "Disparition → alerte");
+                var ct2 = Watcher.Apply(wt, Watcher.Parse(Page("1", "1", "Rupture de stock", 1)), false);
+                check(ct2 != null && !ct2.Alert, "Réapparition notée sans alerte (on attendait la disparition)");
+
+                // ------------------------------------------------------------------ mode page
+                var wp = new Watch { Mode = "page", IgnoreNumbers = true };
+                Watcher.Baseline(wp, p);
+                check(Watcher.Apply(wp, Watcher.Parse(Page("169.99", "169,99", "En stock", 42)), false) == null, "Seuls des chiffres changent → ignoré");
+                var cp = Watcher.Apply(wp, Watcher.Parse(Page("169.99", "169,99", "Plus que 2 en stock", 5)), false);
+                check(cp != null && cp.Alert && cp.Added.Contains("Plus que 2 en stock") && cp.Removed.Contains("En stock"), "Ligne ajoutée et enlevée montrées");
+                var wn = new Watch { Mode = "page", IgnoreNumbers = false };
+                Watcher.Baseline(wn, p);
+                check(Watcher.Apply(wn, Watcher.Parse(Page("169.99", "169,99", "En stock", 42)), false) != null, "Sans « ignorer les chiffres », le compteur compte");
+
+                // ------------------------------------------------------------------ rythme
+                var now = DateTime.Now;
+                var d = new Watch { Minutes = 5, LastCheck = now.AddMinutes(-10) };
+                check(!Watcher.Due(d, now) && Watcher.Due(new Watch { Minutes = 60, LastCheck = now.AddMinutes(-61) }, now), "Jamais plus d'une fois par quart d'heure");
+                check(!Watcher.Due(new Watch { Minutes = 15, LastCheck = now.AddMinutes(-20), Fails = 2 }, now) && !Watcher.Due(new Watch { Minutes = 15, Paused = true }, now), "Site en panne espacé, pause respectée");
+
+                // ------------------------------------------------------------------ vraie page (lecture seule)
+                if (!string.IsNullOrEmpty(url))
+                {
+                    var t = DateTime.Now;
+                    try
+                    {
+                        var r = Watcher.Read(url);
+                        check(r.Lines.Count > 0, "Vraie page lue en " + (int)(DateTime.Now - t).TotalMilliseconds + " ms : « " + r.Title + " », " + r.Lines.Count + " lignes, " + r.Prices.Count + " prix");
+                        foreach (var h in r.Prices.Take(6)) sb.AppendLine("   " + h.Text + "  ← " + h.Context);
+                    }
+                    catch (Exception ex) { check(false, "Vraie page : " + ex.Message); }
+                }
+            }
+            catch (Exception ex) { ko++; sb.AppendLine("EXCEPTION " + ex); }
+            sb.AppendLine("Durée : " + (int)(DateTime.Now - t0).TotalMilliseconds + " ms");
+            File.WriteAllText(outFile, ok + " OK, " + ko + " échec(s)\r\n\r\n" + sb, new UTF8Encoding(false));
+        }
+    }
+}

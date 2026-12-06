@@ -3,6 +3,20 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.2.6 — 6 décembre 2026
+- Nouvelle page « Fichiers », avec trois outils.
+- Renommer : des dizaines de fichiers d'un coup. Remplacer un mot (ou une expression régulière), ajouter au début ou à la fin, changer les majuscules, numéroter, ajouter la date de prise de vue des photos (ou de modification), changer l'extension. Un aperçu montre chaque nouveau nom avant de valider, les soucis (nom déjà pris, caractère interdit) sont en rouge, et le dernier renommage peut être annulé.
+- Convertir : images (JPG, PNG, WebP, icône ICO, BMP, GIF, TIFF, avec réduction de taille), vidéos (MP4, MKV, WebM, GIF animé, ou juste le son) et sons (MP3, WAV, FLAC, OGG, M4A, Opus). Le fichier converti est rangé à côté de l'original, qui n'est pas touché. Les photos de téléphone sont remises à l'endroit.
+- Fichier bloqué : glisse un fichier (ou un dossier) que Windows refuse de supprimer, et MyDashboard dit quel programme le tient ouvert, avec un bouton pour le fermer (proprement ou de force), puis pour le mettre à la corbeille.
+- Nouvelle page « Système », avec deux outils.
+- Extinction programmée : éteindre, redémarrer ou mettre en veille le PC dans un moment, à une heure précise, quand les téléchargements sont finis (la connexion redevient calme) ou quand un programme se ferme. Une minute avant, une petite fenêtre laisse annuler.
+- Plantages : les écrans bleus, arrêts brutaux, jeux et applis plantés, soucis de carte graphique, de matériel et de disques des 7 derniers jours à 3 mois, expliqués en clair avec la cause probable (pilote NVIDIA, overlay, RAM…) et quoi faire. Les incidents qui reviennent sont regroupés.
+- Nouvelle page « Veille de sites » : colle l'adresse d'une page et MyDashboard prévient (notification Windows) quand elle change. Trois façons de surveiller : un prix (choisi parmi ceux trouvés sur la page, avec un seuil « seulement sous 150 € » si tu veux), un texte qui apparaît ou disparaît (« Rupture de stock », « Ajouter au panier »…), ou toute la page (avec les lignes ajoutées et enlevées). Vérification de 15 minutes à 1 jour, tant que MyDashboard est ouvert, avec un historique des changements.
+- Nouvelle page « Capture », avec trois outils.
+- Clips de jeu : une fois allumé, MyDashboard garde en continu les 15 secondes à 5 dernières minutes de l'écran et du son ; Alt+F10 en fait un clip sans quitter le jeu (nommé d'après le jeu, avec une petite vignette pour confirmer). L'image est encodée par la carte graphique (NVIDIA, AMD ou Intel), donc presque aucun impact en jeu.
+- Vidéo de l'écran : Alt+F9 lance et arrête un enregistrement de l'écran, sans limite de durée, avec le son du PC et/ou le micro. Les vidéos se retrouvent dans l'onglet « Mes vidéos » (vignettes, lecture, réduction pour Discord avec Colis, corbeille).
+- Pipette, loupe et règle : Ctrl+Alt+P fige l'écran avec une loupe ; un clic copie la couleur (#RRGGBB), glisser mesure en pixels. Les couleurs prises sont gardées, copiables en HEX, RGB ou HSL.
+
 ## 0.2.5 — 5 décembre 2026
 - Serveurs : les ports déjà pris par un autre appareil de la maison sont repérés tout seuls, plus besoin de les chercher et de les noter.
 - Freebox : un bouton « Autoriser sur la Freebox » (une seule fois, à valider avec la flèche sur l'écran du Freebox Server) permet à MyDashboard de lire toutes les redirections de ports de la box, même celles faites à la main. Il ne modifie rien dans la box.

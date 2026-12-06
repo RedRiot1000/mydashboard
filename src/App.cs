@@ -44,6 +44,16 @@ namespace MyDashboard
             if (mde >= 0 && mde + 1 < args.Length) { ServeursApp.SelfTest.ModsTry(args[mde + 1], mde + 2 < args.Length ? args[mde + 2] : null); return; }
             int bxe = Array.IndexOf(args, "--box-essai");
             if (bxe >= 0 && bxe + 1 < args.Length) { ServeursApp.SelfTest.BoxTry(args[bxe + 1]); return; }
+            int syt = Array.IndexOf(args, "--systeme-test");
+            if (syt >= 0 && syt + 1 < args.Length) { SystemeApp.SelfTest.Run(args[syt + 1]); return; }
+            int ent = Array.IndexOf(args, "--enregistreur-test");
+            if (ent >= 0 && ent + 2 < args.Length) { CaptureApp.SelfTest.Run(args[ent + 1], args[ent + 2]); return; }
+            int vet = Array.IndexOf(args, "--veille-test");
+            if (vet >= 0 && vet + 1 < args.Length) { VeilleApp.SelfTest.Run(args[vet + 1], vet + 2 < args.Length ? args[vet + 2] : null); return; }
+            int fit = Array.IndexOf(args, "--fichiers-test");
+            if (fit >= 0 && fit + 1 < args.Length) { FichiersApp.SelfTest.Run(args[fit + 1]); return; }
+            int mvr = Array.IndexOf(args, "--mods-vrai");
+            if (mvr >= 0 && mvr + 3 < args.Length) { ServeursApp.SelfTest.ModsReal(args[mvr + 1], args[mvr + 2], args[mvr + 3]); return; }
             int fba = Array.IndexOf(args, "--freebox-autoriser");
             if (fba >= 0 && fba + 1 < args.Length) { ServeursApp.SelfTest.FreeboxAuth(args[fba + 1]); return; }
             int bxt = Array.IndexOf(args, "--box-test");
@@ -172,6 +182,7 @@ namespace MyDashboard
                 RegieApp.RegieModule.AtStartup(shell, regieFlag);
                 RustDiagApp.RustDiagModule.AtStartup(shell);
                 ColisApp.Capture.AtStartup(shell);
+                CaptureApp.Capturer.AtStartup(shell);
                 if (argList.Count > 0) shell.HandleArgs(argList);
                 shell.StartUpdateCheck();
             };

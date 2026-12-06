@@ -433,6 +433,38 @@ namespace MyDashboard
             toastTimer.Stop(); toastTimer.Start();
         }
 
+        /// <summary>
+        /// Alerte qui doit se voir même si MyDashboard est réduit ou rangé près de l'horloge :
+        /// bulle Windows (si l'icône de la zone de notification existe) + message dans la fenêtre. click : ouvre la bonne page.
+        /// </summary>
+        public void Notify(string title, string text, string moduleId)
+        {
+            if (still) return;
+            Toast(title + (string.IsNullOrEmpty(text) ? "" : " : " + text), "");
+            bool visible = IsVisible && WindowState != WindowState.Minimized && IsActive;
+            if (visible) return;
+            if (tray != null)
+            {
+                try
+                {
+                    System.EventHandler h = null;
+                    h = (s, e) => { tray.BalloonTipClicked -= h; Dispatcher.BeginInvoke(new Action(() => { BringToFront(); if (moduleId != null) Navigate(moduleId); })); };
+                    tray.BalloonTipClicked += h;
+                    tray.ShowBalloonTip(8000, title, string.IsNullOrEmpty(text) ? " " : text, System.Windows.Forms.ToolTipIcon.Info);
+                }
+                catch { }
+            }
+            else
+            {
+                // pas d'icône près de l'horloge : on fait clignoter MyDashboard dans la barre des tâches
+                try { var fi = new FLASHWINFO { cbSize = (uint)System.Runtime.InteropServices.Marshal.SizeOf(typeof(FLASHWINFO)), hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle, dwFlags = 3 | 12, uCount = 5 }; FlashWindowEx(ref fi); } catch { }
+            }
+        }
+
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        struct FLASHWINFO { public uint cbSize; public IntPtr hwnd; public uint dwFlags; public uint uCount; public uint dwTimeout; }
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool FlashWindowEx(ref FLASHWINFO fi);
+
         static void Fade(UIElement e, double to)
         {
             e.BeginAnimation(OpacityProperty, new DoubleAnimation(to, TimeSpan.FromMilliseconds(to > 0 ? 160 : 260)));

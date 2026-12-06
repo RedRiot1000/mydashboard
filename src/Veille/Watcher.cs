@@ -1,0 +1,438 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Web.Script.Serialization;
+
+namespace MyDashboard.VeilleApp
+{
+    public class WatchChange
+    {
+        public DateTime When;
+        public string Before, After;          // prix / texte : ancienne et nouvelle valeur
+        public List<string> Added = new List<string>(), Removed = new List<string>();   // page entière
+        public bool Alert;                    // a déclenché une alerte
+    }
+
+    /// <summary>Une page surveillée.</summary>
+    public class Watch
+    {
+        public string Id, Name, Url;
+        public string Mode = "page";          // prix, texte, page
+        public string Text = "";              // texte : ce qu'on cherche
+        public bool WhenAppears = true;       // texte : prévenir quand il apparaît (sinon quand il disparaît)
+        public string PriceContext = "";      // prix : texte juste avant le prix choisi
+        public int PriceIndex;
+        public double Below;                  // prix : prévenir seulement sous ce prix (0 = à chaque changement)
+        public bool IgnoreNumbers = true;     // page : ignorer les chiffres (heures, compteurs)
+        public int Minutes = 60;
+        public bool Paused;
+        public DateTime LastCheck, LastChange, Added;
+        public string Value = "";             // prix affiché, « présent » / « absent », ou « N lignes »
+        public double Number;                 // prix en nombre
+        public string Hash = "";
+        public List<string> Lines = new List<string>();
+        public string Error;
+        public int Fails;
+        public bool Unseen;                   // un changement pas encore regardé
+        public List<WatchChange> History = new List<WatchChange>();
+    }
+
+    public class PriceHit
+    {
+        public double Value;
+        public string Text, Context;
+        public int Index;
+        public bool Structured;               // donnée produit de la page (la plus fiable)
+    }
+
+    public class PageInfo
+    {
+        public string Title = "", FinalUrl;
+        public List<string> Lines = new List<string>();
+        public List<PriceHit> Prices = new List<PriceHit>();
+        public string Html;
+    }
+
+    public static class Watcher
+    {
+        public const string Structured = "données produit de la page";
+        static readonly CultureInfo Inv = CultureInfo.InvariantCulture, Fr = CultureInfo.GetCultureInfo("fr-FR");
+
+        // ================================================================== stockage
+
+        public static List<Watch> All = new List<Watch>();
+        static string Dir { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MyDashboard", "veille"); } }
+        static string FilePath { get { return Path.Combine(Dir, "veille.json"); } }
+        static readonly object fileLock = new object();
+
+        public static void Load()
+        {
+            try
+            {
+                if (!File.Exists(FilePath)) return;
+                var l = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<List<Watch>>(File.ReadAllText(FilePath, Encoding.UTF8));
+                if (l != null) All = l;
+                foreach (var w in All)
+                {
+                    w.LastCheck = w.LastCheck.ToLocalTime(); w.LastChange = w.LastChange.ToLocalTime(); w.Added = w.Added.ToLocalTime();
+                    foreach (var h in w.History) h.When = h.When.ToLocalTime();
+                }
+            }
+            catch { }
+        }
+
+        public static void Save()
+        {
+            lock (fileLock)
+                try
+                {
+                    Directory.CreateDirectory(Dir);
+                    var tmp = FilePath + ".tmp";
+                    List<Watch> copy; lock (All) copy = All.ToList();
+                    File.WriteAllText(tmp, new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Serialize(copy), Encoding.UTF8);
+                    if (File.Exists(FilePath)) File.Delete(FilePath);
+                    File.Move(tmp, FilePath);
+                }
+                catch { }
+        }
+
+        // ================================================================== lecture d'une page
+
+        public static string Fetch(string url, out string finalUrl)
+        {
+            var rq = (HttpWebRequest)WebRequest.Create(url);
+            rq.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
+            rq.Accept = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
+            rq.Headers["Accept-Language"] = "fr-FR,fr;q=0.9,en;q=0.7";
+            rq.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
+            rq.AllowAutoRedirect = true; rq.MaximumAutomaticRedirections = 8;
+            rq.Timeout = 20000; rq.ReadWriteTimeout = 20000;
+            rq.CookieContainer = new CookieContainer();
+            HttpWebResponse r;
+            try { r = (HttpWebResponse)rq.GetResponse(); }
+            catch (WebException ex)
+            {
+                var er = ex.Response as HttpWebResponse;
+                if (er != null) throw new Exception("le site répond « " + (int)er.StatusCode + " " + er.StatusDescription + " »" + ((int)er.StatusCode == 403 || (int)er.StatusCode == 503 ? " (il bloque peut-être les robots)" : ""));
+                throw new Exception(ex.Status == WebExceptionStatus.Timeout ? "le site ne répond pas" : ex.Message);
+            }
+            using (r)
+            {
+                finalUrl = r.ResponseUri.ToString();
+                using (var s = r.GetResponseStream())
+                using (var ms = new MemoryStream())
+                {
+                    var buf = new byte[65536]; int n; long total = 0;
+                    while ((n = s.Read(buf, 0, buf.Length)) > 0) { ms.Write(buf, 0, n); total += n; if (total > 8 << 20) break; }
+                    var bytes = ms.ToArray();
+                    var enc = Encoding.UTF8;
+                    var cs = r.CharacterSet;
+                    if (string.IsNullOrEmpty(cs) || cs.Equals("ISO-8859-1", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var head = Encoding.ASCII.GetString(bytes, 0, Math.Min(bytes.Length, 4096));
+                        var m = Regex.Match(head, @"charset=[""']?([\w\-]+)", RegexOptions.IgnoreCase);
+                        if (m.Success) cs = m.Groups[1].Value;
+                    }
+                    try { if (!string.IsNullOrEmpty(cs)) enc = Encoding.GetEncoding(cs.Trim('"')); } catch { }
+                    return enc.GetString(bytes);
+                }
+            }
+        }
+
+        public static PageInfo Read(string url)
+        {
+            string final;
+            var html = Fetch(url, out final);
+            var p = Parse(html);
+            p.FinalUrl = final;
+            return p;
+        }
+
+        public static PageInfo Parse(string html)
+        {
+            var p = new PageInfo { Html = html };
+            var tm = Regex.Match(html, @"<title[^>]*>(.*?)</title>", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+            if (tm.Success) p.Title = Squash(WebUtility.HtmlDecode(tm.Groups[1].Value));
+            p.Lines = TextLines(html);
+            p.Prices = FindPrices(html, p.Lines);
+            return p;
+        }
+
+        static string Squash(string s) { return Regex.Replace(s ?? "", @"[\s  ]+", " ").Trim(); }
+
+        /// <summary>Le texte visible de la page, ligne par ligne (sans scripts, styles, balises).</summary>
+        public static List<string> TextLines(string html)
+        {
+            var s = Regex.Replace(html, @"<!--.*?-->", " ", RegexOptions.Singleline);
+            s = Regex.Replace(s, @"<(script|style|noscript|svg|template|head)\b.*?</\1\s*>", " ", RegexOptions.Singleline | RegexOptions.IgnoreCase);
+            s = Regex.Replace(s, @"(\d)\s*<sup[^>]*>\s*(\d{2})\s*</sup>", "$1,$2", RegexOptions.IgnoreCase);   // 139<sup>99</sup> €
+            s = Regex.Replace(s, @"<(br|/p|/div|/li|/h[1-6]|/tr|/td|/th|/section|/article|/header|/footer|/button|/a|/span|/option|/label|/dt|/dd)\b[^>]*>", "\n", RegexOptions.IgnoreCase);
+            s = Regex.Replace(s, @"<[^>]+>", " ");
+            s = WebUtility.HtmlDecode(s);
+            var l = new List<string>();
+            foreach (var raw in s.Split('\n'))
+            {
+                var t = Squash(raw);
+                if (t.Length == 0) continue;
+                if (l.Count > 0 && l[l.Count - 1] == t) continue;
+                l.Add(t.Length > 400 ? t.Substring(0, 400) : t);
+            }
+            return l;
+        }
+
+        static readonly Regex PriceEuro = new Regex(@"(?<![\d.,])(\d{1,3}(?:[   .]\d{3})+|\d+)(?:[.,](\d{1,2}))?\s?(?:€|EUR\b)(?:\s?(\d{2})\b)?", RegexOptions.Compiled);
+        static readonly Regex PriceBefore = new Regex(@"(?:€|\$|£)\s?(\d{1,3}(?:[,  ]\d{3})+|\d+)(?:[.,](\d{1,2}))?(?![\d])", RegexOptions.Compiled);
+
+        public static double ToNumber(string whole, string cents)
+        {
+            var w = Regex.Replace(whole ?? "", @"[^\d]", "");
+            double v; double.TryParse(w + (string.IsNullOrEmpty(cents) ? "" : "." + cents.PadRight(2, '0')), NumberStyles.Float, Inv, out v);
+            return v;
+        }
+
+        public static string Money(double v) { return v.ToString(v == Math.Floor(v) ? "#,0" : "#,0.00", Fr) + " €"; }
+
+        public static List<PriceHit> FindPrices(string html, List<string> lines)
+        {
+            var hits = new List<PriceHit>();
+            // 1) données produit (JSON-LD, balises meta) : présentes même quand la page s'affiche en JavaScript
+            foreach (Match m in Regex.Matches(html, @"""price""\s*:\s*""?(\d+(?:\.\d{1,2})?)""?"))
+            {
+                double v; if (double.TryParse(m.Groups[1].Value, NumberStyles.Float, Inv, out v) && v > 0) { hits.Add(new PriceHit { Value = v, Text = Money(v), Context = Structured, Structured = true }); break; }
+            }
+            if (hits.Count == 0)
+                foreach (Match m in Regex.Matches(html, @"(?:product:price:amount|itemprop=[""']price[""'])[^>]*content=[""'](\d+(?:[.,]\d{1,2})?)[""']|content=[""'](\d+(?:[.,]\d{1,2})?)[""'][^>]*(?:product:price:amount|itemprop=[""']price[""'])", RegexOptions.IgnoreCase))
+                {
+                    var g = m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value;
+                    double v; if (double.TryParse(g.Replace(',', '.'), NumberStyles.Float, Inv, out v) && v > 0) { hits.Add(new PriceHit { Value = v, Text = Money(v), Context = Structured, Structured = true }); break; }
+                }
+            // 2) les prix écrits dans le texte, avec ce qui est écrit juste avant
+            int idx = 0;
+            for (int i = 0; i < lines.Count && hits.Count < 60; i++)
+            {
+                var line = lines[i];
+                foreach (Match m in PriceEuro.Matches(line))
+                {
+                    string cents = m.Groups[2].Success ? m.Groups[2].Value : m.Groups[3].Success ? m.Groups[3].Value : null;
+                    var v = ToNumber(m.Groups[1].Value, cents);
+                    if (v <= 0) continue;
+                    hits.Add(new PriceHit { Value = v, Text = Money(v), Context = ContextOf(lines, i, m.Index), Index = idx++ });
+                }
+                foreach (Match m in PriceBefore.Matches(line))
+                {
+                    var v = ToNumber(m.Groups[1].Value, m.Groups[2].Success ? m.Groups[2].Value : null);
+                    if (v <= 0) continue;
+                    hits.Add(new PriceHit { Value = v, Text = line.Substring(m.Index, m.Length), Context = ContextOf(lines, i, m.Index), Index = idx++ });
+                }
+            }
+            // doublons (même prix, même contexte)
+            return hits.GroupBy(h => h.Text + "|" + h.Context).Select(g => g.First()).ToList();
+        }
+
+        static string ContextOf(List<string> lines, int i, int pos)
+        {
+            var before = lines[i].Substring(0, pos).Trim();
+            if (before.Length < 25 && i > 0) before = lines[i - 1] + " · " + before;
+            if (before.Length < 25 && i > 1) before = lines[i - 2] + " · " + before;
+            before = before.Trim(' ', '·');
+            return before.Length > 70 ? "…" + before.Substring(before.Length - 70) : before;
+        }
+
+        static string Norm(string s) { return Regex.Replace((s ?? "").ToLowerInvariant(), @"[\d\s .,€$£·…]+", " ").Trim(); }
+
+        /// <summary>Retrouve le prix choisi au départ : même contexte (texte juste avant), sinon même position.</summary>
+        public static PriceHit Pick(List<PriceHit> hits, string context, int index)
+        {
+            if (hits.Count == 0) return null;
+            if (context == Structured) return hits.FirstOrDefault(h => h.Structured);
+            var cands = hits.Where(x => !x.Structured).ToList();
+            if (cands.Count == 0) return null;
+            var want = Norm(context);
+            PriceHit best = null; int bestScore = int.MinValue, bestK = 0;
+            foreach (var h in cands)
+            {
+                var c = Norm(h.Context);
+                int k = 0;
+                while (k < c.Length && k < want.Length && c[c.Length - 1 - k] == want[want.Length - 1 - k]) k++;
+                int score = k * 10 - Math.Min(5, Math.Abs(h.Index - index));
+                if (score > bestScore) { bestScore = score; best = h; bestK = k; }
+            }
+            if (want.Length >= 3 && bestK >= Math.Min(want.Length, 6)) return best;
+            return cands.FirstOrDefault(h => h.Index == index) ?? best;
+        }
+
+        static string Hash(IEnumerable<string> lines)
+        {
+            using (var sha = SHA1.Create())
+                return string.Concat(sha.ComputeHash(Encoding.UTF8.GetBytes(string.Join("\n", lines))).Select(b => b.ToString("x2")));
+        }
+
+        static List<string> PageLines(Watch w, List<string> lines)
+        {
+            return w.IgnoreNumbers ? lines.Select(l => Regex.Replace(l, @"\d+", "#")).ToList() : lines;
+        }
+
+        public static bool Contains(List<string> lines, string text)
+        {
+            var t = Squash(text).ToLowerInvariant();
+            if (t.Length == 0) return false;
+            return string.Join("\n", lines).ToLowerInvariant().Contains(t);
+        }
+
+        // ================================================================== vérifier
+
+        /// <summary>Première lecture : enregistre l'état de départ (aucune alerte).</summary>
+        public static void Baseline(Watch w, PageInfo p)
+        {
+            Apply(w, p, true);
+        }
+
+        /// <summary>Vérifie une page. Renvoie le changement (null si rien n'a changé ou en cas d'erreur).</summary>
+        public static WatchChange Check(Watch w)
+        {
+            PageInfo p;
+            try { p = Read(w.Url); }
+            catch (Exception ex)
+            {
+                w.Error = ex.Message; w.Fails++; w.LastCheck = DateTime.Now;
+                return null;
+            }
+            return Apply(w, p, false);
+        }
+
+        /// <summary>Compare la page lue à l'état connu (séparé pour les tests).</summary>
+        public static WatchChange Apply(Watch w, PageInfo p, bool first)
+        {
+            w.LastCheck = DateTime.Now;
+            w.Error = null; w.Fails = 0;
+            WatchChange ch = null;
+            switch (w.Mode)
+            {
+                case "prix":
+                    {
+                        var h = Pick(p.Prices, w.PriceContext, w.PriceIndex);
+                        if (h == null) { w.Error = "le prix n'est plus trouvé sur la page (produit retiré, ou page changée)"; return null; }
+                        if (!first && Math.Abs(h.Value - w.Number) > 0.004)
+                        {
+                            ch = new WatchChange { When = DateTime.Now, Before = w.Value, After = h.Text };
+                            ch.Alert = w.Below <= 0 || h.Value <= w.Below;
+                        }
+                        w.Number = h.Value; w.Value = h.Text; w.PriceIndex = h.Index;
+                        break;
+                    }
+                case "texte":
+                    {
+                        bool present = Contains(p.Lines, w.Text);
+                        var v = present ? "présent" : "absent";
+                        if (!first && v != w.Value)
+                        {
+                            ch = new WatchChange { When = DateTime.Now, Before = w.Value, After = v };
+                            ch.Alert = present == w.WhenAppears;
+                        }
+                        w.Value = v;
+                        break;
+                    }
+                default:
+                    {
+                        var norm = PageLines(w, p.Lines);
+                        var hash = Hash(norm);
+                        if (!first && hash != w.Hash)
+                        {
+                            var old = new HashSet<string>(w.Lines);
+                            var now = new HashSet<string>(norm);
+                            ch = new WatchChange { When = DateTime.Now, Alert = true };
+                            for (int i = 0; i < norm.Count && ch.Added.Count < 6; i++) if (!old.Contains(norm[i])) ch.Added.Add(p.Lines[i]);
+                            foreach (var l in w.Lines) { if (ch.Removed.Count >= 6) break; if (!now.Contains(l)) ch.Removed.Add(l); }
+                            if (ch.Added.Count == 0 && ch.Removed.Count == 0) ch = null;   // seulement l'ordre a bougé
+                        }
+                        w.Hash = hash;
+                        w.Lines = norm.Take(1500).ToList();
+                        w.Value = p.Lines.Count + " lignes de texte";
+                        break;
+                    }
+            }
+            if (ch != null)
+            {
+                w.LastChange = ch.When;
+                if (ch.Alert) w.Unseen = true;
+                w.History.Insert(0, ch);
+                if (w.History.Count > 50) w.History.RemoveRange(50, w.History.Count - 50);
+            }
+            return ch;
+        }
+
+        /// <summary>Ce qui s'affiche dans l'alerte.</summary>
+        public static string Describe(Watch w, WatchChange c)
+        {
+            if (w.Mode == "prix")
+            {
+                double a, b;
+                string arrow = TryMoney(c.Before, out a) && TryMoney(c.After, out b) ? (b < a ? " (baisse de " + Money(a - b) + ")" : " (hausse de " + Money(b - a) + ")") : "";
+                return c.Before + " → " + c.After + arrow;
+            }
+            if (w.Mode == "texte") return "« " + w.Text + " » " + (c.After == "présent" ? "est apparu" : "a disparu");
+            var l = c.Added.FirstOrDefault() ?? c.Removed.FirstOrDefault() ?? "";
+            return "la page a changé" + (l.Length > 0 ? " : « " + (l.Length > 80 ? l.Substring(0, 80) + "…" : l) + " »" : "");
+        }
+
+        static bool TryMoney(string s, out double v)
+        {
+            v = 0;
+            var m = Regex.Match(s ?? "", @"(\d[\d\s  .]*)(?:,(\d{1,2}))?");
+            if (!m.Success) return false;
+            v = ToNumber(m.Groups[1].Value.Replace(".", ""), m.Groups[2].Success ? m.Groups[2].Value : null);
+            return v > 0;
+        }
+
+        // ================================================================== en fond
+
+        public static event Action<Watch, WatchChange> Changed;
+        public static event Action Refreshed;
+        static Timer loop;
+        static int busy;
+
+        public static void Start()
+        {
+            if (loop != null) return;
+            loop = new Timer(_ => Round(), null, TimeSpan.FromSeconds(20), TimeSpan.FromSeconds(60));
+        }
+
+        public static bool Due(Watch w, DateTime now)
+        {
+            if (w.Paused) return false;
+            int min = Math.Max(15, w.Minutes);
+            if (w.Fails > 0) min = Math.Min(min * (1 << Math.Min(w.Fails, 4)), 24 * 60);   // site en panne : on espace
+            return (now - w.LastCheck).TotalMinutes >= min;
+        }
+
+        static void Round()
+        {
+            if (Interlocked.Exchange(ref busy, 1) == 1) return;
+            try
+            {
+                List<Watch> todo; lock (All) todo = All.Where(w => Due(w, DateTime.Now)).ToList();
+                if (todo.Count == 0) return;
+                foreach (var w in todo)
+                {
+                    var c = Check(w);
+                    if (c != null && c.Alert && Changed != null) Changed(w, c);
+                    Thread.Sleep(1500);
+                }
+                Save();
+                if (Refreshed != null) Refreshed();
+            }
+            catch { }
+            finally { Interlocked.Exchange(ref busy, 0); }
+        }
+
+        public static string NewId() { return Guid.NewGuid().ToString("N").Substring(0, 10); }
+    }
+}

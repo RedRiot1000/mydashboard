@@ -479,6 +479,64 @@ namespace MyDashboard.ServeursApp
             finally { say("FIN"); }
         }
 
+        /// <summary>--mods-vrai &lt;dossier du serveur&gt; &lt;Auteur-Paquet&gt; &lt;fichier&gt; : chargeur + mod Thunderstore sur un vrai serveur, démarrage, vérif du chargement, arrêt.</summary>
+        public static void ModsReal(string dir, string package, string outFile)
+        {
+            Action<string> say = line => { try { File.AppendAllText(outFile, DateTime.Now.ToString("HH:mm:ss") + "  " + line + Environment.NewLine, new UTF8Encoding(false)); } catch { } };
+            try
+            {
+                var e = Servers.Data.Servers.FirstOrDefault(s => string.Equals(s.Dir, dir, StringComparison.OrdinalIgnoreCase));
+                if (e == null) { say("Aucun serveur dans ce dossier"); return; }
+                var g = Catalog.Get(e.Game);
+                var r = Servers.Rt(e.Id);
+                Servers.Tick();
+                if (Servers.Alive(e).Count > 0) { say("Le serveur tourne : test annulé"); return; }
+                var d = Mods.Def(e.Game);
+                if (!d.Loader.IsInstalled(e))
+                {
+                    var le = Mods.InstallLoader(e, m => say("  " + m));
+                    say(le == null ? "Chargeur " + d.Loader.Name + " installé" : "ÉCHEC chargeur : " + le);
+                    if (le != null) return;
+                }
+                else say("Chargeur déjà là");
+                string o, n;
+                if (!Mods.ParsePackage(package, out o, out n)) { say("Paquet illisible"); return; }
+                var me = Mods.InstallThunderstore(e, o, n, m => say("  " + m));
+                say(me == null ? "Mod installé" : "ÉCHEC mod : " + me);
+                if (me != null) return;
+                foreach (var m in Mods.List(e)) say("Mod : " + m.Display + " " + m.Version + (m.Enabled ? "" : " (de côté)") + " — " + Maintenance.Size(m.Size));
+                var bepLog = Path.Combine(e.Dir, "BepInEx", "LogOutput.log");
+                var t1 = DateTime.Now;
+                string se = Servers.Start(e);
+                say(se == null ? "Démarrage lancé" : "ÉCHEC démarrage : " + se);
+                if (se != null) return;
+                bool online = false;
+                while ((DateTime.Now - t1).TotalSeconds < 240)
+                {
+                    Thread.Sleep(1000); Servers.Tick();
+                    if (r.State == ServerState.Online) { online = true; break; }
+                    if (r.State == ServerState.Crashed || r.State == ServerState.Stopped) break;
+                }
+                say(online ? "EN LIGNE en " + (int)(DateTime.Now - t1).TotalSeconds + " s" : "PAS EN LIGNE (état " + r.State + ") " + r.Message);
+                Thread.Sleep(10000); Servers.Tick();
+                say("Mémoire " + Servers.Gb(r.Ram));
+                if (File.Exists(bepLog) && File.GetLastWriteTime(bepLog) > t1)
+                {
+                    string txt;
+                    using (var fs = new FileStream(bepLog, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) using (var sr = new StreamReader(fs)) txt = sr.ReadToEnd();
+                    foreach (var l in txt.Split((char)10).Select(x => x.TrimEnd()).Where(x => x.Contains("Loading [") || x.Contains("Chainloader") || x.Contains("BepInEx 5") || x.Contains("Error") || x.Contains("Exception")).Take(25)) say("  BepInEx | " + l);
+                }
+                else say("Pas de journal BepInEx récent : BepInEx ne s'est pas chargé");
+                var t2 = DateTime.Now;
+                Servers.Stop(e);
+                say("ARRÊT en " + (int)(DateTime.Now - t2).TotalSeconds + " s : " + r.Message + " (encore vivants : " + Servers.Alive(e).Count + ")");
+                say("----- fin du journal du serveur -----");
+                foreach (var l in Servers.Tail(g.LogPath(e), 6000).Split((char)10).Select(x => x.TrimEnd()).Where(x => x.Length > 0).Reverse().Take(12).Reverse()) say("  | " + l);
+            }
+            catch (Exception ex) { say("EXCEPTION " + ex); }
+            finally { say("FIN"); }
+        }
+
         /// <summary>--freebox-autoriser &lt;fichier&gt; : demande l'autorisation à la Freebox (flèche sur son écran), puis lit ses redirections. Écrit au fil de l'eau.</summary>
         public static void FreeboxAuth(string outFile)
         {

@@ -1,0 +1,410 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.IO.Pipes;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using System.Web.Script.Serialization;
+
+namespace MyDashboard.CaptureApp
+{
+    /// <summary>Réglages de la page Capture (%LOCALAPPDATA%\MyDashboard\capture\reglages.json).</summary>
+    public class CapSettings
+    {
+        public int Fps = 60;
+        public int Quality = 1;                  // 0 normale, 1 haute, 2 très haute
+        public bool PcSound = true, Mic = false;
+        public int ClipSeconds = 30;
+        public bool BufferOn;                    // garder les dernières secondes en permanence (relancé au démarrage)
+        public string Folder = "";
+        public string HotClip = "altf10", HotRecord = "altf9", HotPicker = "ctrlaltp";
+        public string Encoder = "";              // encodeur trouvé (cache)
+        public bool EncoderDirect;
+        public int Screen;
+        public List<string> Colors = new List<string>();
+
+        public static string Dir { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MyDashboard", "capture"); } }
+        static string PathOf { get { return Path.Combine(Dir, "reglages.json"); } }
+        static CapSettings current;
+
+        public static CapSettings Get()
+        {
+            if (current != null) return current;
+            try { if (File.Exists(PathOf)) current = new JavaScriptSerializer().Deserialize<CapSettings>(File.ReadAllText(PathOf, Encoding.UTF8)); } catch { }
+            if (current == null) current = new CapSettings();
+            if (current.Colors == null) current.Colors = new List<string>();
+            return current;
+        }
+
+        public void Save()
+        {
+            try
+            {
+                Directory.CreateDirectory(Dir);
+                var tmp = PathOf + ".tmp";
+                File.WriteAllText(tmp, new JavaScriptSerializer().Serialize(this), new UTF8Encoding(false));
+                if (File.Exists(PathOf)) File.Replace(tmp, PathOf, null); else File.Move(tmp, PathOf);
+            }
+            catch { }
+        }
+
+        [ScriptIgnore]
+        public string VideoFolder
+        {
+            get { return string.IsNullOrEmpty(Folder) ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "MyDashboard") : Folder; }
+        }
+        [ScriptIgnore]
+        public string ClipFolder { get { return Path.Combine(VideoFolder, "Clips"); } }
+    }
+
+    public class EncoderInfo
+    {
+        public string Name, Label;
+        public bool Gpu, Direct;
+    }
+
+    /// <summary>Un enregistrement en cours : ffmpeg (image) + son du PC / micro envoyés par des tuyaux nommés.
+    /// Soit un fichier (enregistrement), soit un tampon tournant de segments d'une seconde (clips).</summary>
+    public class Session : IDisposable
+    {
+        public readonly bool IsBuffer;
+        public string Output { get; private set; }        // fichier final (enregistrement) ou dossier du tampon
+        public DateTime Started { get; private set; }
+        public string Error { get; private set; }
+        public string Warning { get; private set; }       // ex. micro introuvable (on enregistre quand même)
+        public bool Running { get { return ff != null && !ended; } }
+        public event Action<Session> Ended;
+        public AudioTap Pc, Mic;
+
+        Process ff;
+        bool ended, stopping;
+        readonly List<NamedPipeServerStream> pipes = new List<NamedPipeServerStream>();
+        readonly StringBuilder log = new StringBuilder();
+        string mkv;
+        int wrap;
+
+        Session(bool buffer) { IsBuffer = buffer; }
+
+        public TimeSpan Elapsed { get { return DateTime.Now - Started; } }
+
+        public static string FfmpegPath { get { return ColisApp.Video.Tool("ffmpeg"); } }
+
+        // ================================================================== encodeur
+
+        static readonly string[][] Candidates =
+        {
+            new[] { "h264_nvenc", "NVIDIA NVENC (carte graphique)" },
+            new[] { "h264_amf", "AMD AMF (carte graphique)" },
+            new[] { "h264_qsv", "Intel Quick Sync (processeur graphique)" },
+            new[] { "libx264", "x264 (processeur, plus lourd)" },
+        };
+
+        public static EncoderInfo Encoder(CapSettings s)
+        {
+            var c = Candidates.FirstOrDefault(x => x[0] == s.Encoder);
+            if (c == null) return null;
+            return new EncoderInfo { Name = c[0], Label = c[1], Gpu = c[0] != "libx264", Direct = s.EncoderDirect };
+        }
+
+        /// <summary>Essaie les encodeurs du plus léger au plus lourd sur 3 images de l'écran (rien n'est enregistré).</summary>
+        public static EncoderInfo Detect(CapSettings s, StringBuilder report)
+        {
+            var ffmpeg = FfmpegPath;
+            if (ffmpeg == null) return null;
+            foreach (var c in Candidates)
+                foreach (bool direct in c[0] == "libx264" ? new[] { false } : new[] { true, false })
+                {
+                    var args = "-hide_banner -loglevel error -f lavfi -i \"ddagrab=output_idx=" + s.Screen + ":framerate=10\" -frames:v 3 "
+                        + (direct ? "" : "-vf hwdownload,format=bgra ") + "-c:v " + c[0] + (c[0] == "libx264" ? " -pix_fmt yuv420p" : "") + " -f null -";
+                    string err;
+                    int code = Run(ffmpeg, args, 20000, out err);
+                    if (report != null) report.AppendLine("   " + c[0] + (direct ? " (direct)" : " (copie)") + " → " + (code == 0 ? "OK" : "non : " + FirstLine(err)));
+                    if (code == 0)
+                    {
+                        s.Encoder = c[0]; s.EncoderDirect = direct;   // l'appelant enregistre
+                        return Encoder(s);
+                    }
+                }
+            return null;
+        }
+
+        static string FirstLine(string s) { s = (s ?? "").Trim(); int i = s.IndexOf('\n'); return (i > 0 ? s.Substring(0, i) : s).Trim(); }
+
+        public static int Run(string exe, string args, int timeoutMs, out string stderr)
+        {
+            var psi = new ProcessStartInfo(exe, args) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true };
+            using (var p = Process.Start(psi))
+            {
+                var err = p.StandardError.ReadToEndAsync();
+                p.StandardOutput.ReadToEndAsync();
+                if (!p.WaitForExit(timeoutMs)) { try { p.Kill(); } catch { } stderr = "trop long"; return -1; }
+                stderr = err.Result;
+                return p.ExitCode;
+            }
+        }
+
+        static string VideoCodec(EncoderInfo e, int quality, int fps)
+        {
+            int q;
+            switch (e.Name)
+            {
+                case "h264_nvenc": q = new[] { 27, 23, 19 }[quality]; return "-c:v h264_nvenc -preset p4 -tune hq -rc vbr -cq " + q + " -b:v 0 -maxrate 90M -bufsize 180M -bf 0 -g " + fps;
+                case "h264_amf": q = new[] { 26, 22, 18 }[quality]; return "-c:v h264_amf -quality balanced -rc cqp -qp_i " + q + " -qp_p " + (q + 2) + " -bf 0 -g " + fps;
+                case "h264_qsv": q = new[] { 27, 23, 19 }[quality]; return "-c:v h264_qsv -preset faster -global_quality " + q + " -bf 0 -g " + fps;
+                default: q = new[] { 26, 22, 19 }[quality]; return "-c:v libx264 -preset veryfast -crf " + q + " -pix_fmt yuv420p -bf 0 -g " + fps;
+            }
+        }
+
+        // ================================================================== démarrer
+
+        /// <summary>buffer = tampon de clips (dossier), sinon enregistrement dans output (.mp4).</summary>
+        public static Session Start(CapSettings s, EncoderInfo enc, bool buffer, string output)
+        {
+            var ses = new Session(buffer);
+            try { ses.Launch(s, enc, output); }
+            catch { ses.Dispose(); throw; }
+            return ses;
+        }
+
+        void Launch(CapSettings s, EncoderInfo enc, string output)
+        {
+            var ffmpeg = FfmpegPath;
+            if (ffmpeg == null) throw new Exception("ffmpeg n'est pas installé");
+            if (enc == null) throw new Exception("aucun encodeur vidéo trouvé");
+            var warn = new List<string>();
+            if (s.PcSound) try { Pc = AudioTap.Open(true); } catch (Exception ex) { warn.Add("son du PC : " + ex.Message); }
+            if (s.Mic) try { Mic = AudioTap.Open(false); } catch (Exception ex) { warn.Add("micro : " + ex.Message); }
+            if (warn.Count > 0) Warning = string.Join(" ; ", warn);
+
+            // temps zéro commun : l'heure (même horloge que ffmpeg) au lancement
+            double t0 = (DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds;
+            string T0 = t0.ToString("0.000000", CultureInfo.InvariantCulture);
+            var a = new StringBuilder("-hide_banner -nostats -loglevel error -y ");
+            a.Append("-use_wallclock_as_timestamps 1 -f lavfi -i \"ddagrab=output_idx=" + s.Screen + ":framerate=" + s.Fps + ":draw_mouse=1\" ");
+            var taps = new List<AudioTap>();
+            foreach (var t in new[] { Pc, Mic })
+            {
+                if (t == null) continue;
+                var name = "md-capture-" + Guid.NewGuid().ToString("N").Substring(0, 12);
+                var pipe = new NamedPipeServerStream(name, PipeDirection.Out, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 0, 1 << 20);
+                pipes.Add(pipe); taps.Add(t);
+                a.Append("-use_wallclock_as_timestamps 1 -f " + t.FfmpegFormat + " -ar " + t.Rate + " -ac " + t.Channels + " -i \\\\.\\pipe\\" + name + " ");
+            }
+            var g = new StringBuilder("[0:v]setpts=PTS-" + T0 + "/TB" + (enc.Direct ? "" : ",hwdownload,format=bgra") + "[v]");
+            for (int i = 0; i < taps.Count; i++)
+                g.Append(";[" + (i + 1) + ":a]asetpts=PTS-" + T0 + "/TB,aresample=async=1000,aformat=sample_rates=48000:channel_layouts=stereo[a" + i + "]");
+            if (taps.Count == 2) g.Append(";[a0][a1]amix=inputs=2:duration=longest:normalize=0[a]");
+            a.Append("-filter_complex \"" + g + "\" -map \"[v]\" ");
+            if (taps.Count > 0) a.Append("-map \"[" + (taps.Count == 2 ? "a" : "a0") + "]\" -c:a aac -b:a 160k ");
+            a.Append("-fps_mode cfr -r " + s.Fps + " " + VideoCodec(enc, Math.Max(0, Math.Min(2, s.Quality)), s.Fps) + " -copyts ");
+            if (IsBuffer)
+            {
+                Output = output;
+                Directory.CreateDirectory(output);
+                foreach (var f in Directory.GetFiles(output)) try { File.Delete(f); } catch { }
+                wrap = s.ClipSeconds + 4;
+                a.Append("-f segment -segment_time 1 -segment_format mpegts -segment_wrap " + wrap + " -segment_list \"" + Path.Combine(output, "liste.csv") + "\" -segment_list_type csv -segment_list_size " + wrap
+                    + " -reset_timestamps 0 \"" + Path.Combine(output, "t%03d.ts") + "\"");
+            }
+            else
+            {
+                Output = output;
+                Directory.CreateDirectory(Path.GetDirectoryName(output));
+                mkv = Path.Combine(Path.GetDirectoryName(output), Path.GetFileNameWithoutExtension(output) + ".en-cours.mkv");
+                a.Append("-avoid_negative_ts make_zero \"" + mkv + "\"");
+            }
+
+            var psi = new ProcessStartInfo(ffmpeg, a.ToString()) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardError = true, RedirectStandardOutput = true };
+            ff = new Process { StartInfo = psi, EnableRaisingEvents = true };
+            ff.ErrorDataReceived += (o, e) => { if (e.Data != null) lock (log) { if (log.Length < 20000) log.AppendLine(e.Data); } };
+            ff.OutputDataReceived += (o, e) => { };
+            ff.Exited += (o, e) => OnExit();
+            Started = DateTime.Now;
+            ff.Start();
+            ff.BeginErrorReadLine(); ff.BeginOutputReadLine();
+            try { ff.PriorityClass = ProcessPriorityClass.AboveNormal; } catch { }
+            for (int i = 0; i < pipes.Count; i++)
+            {
+                var pipe = pipes[i]; var tap = taps[i];
+                pipe.BeginWaitForConnection(ar =>
+                {
+                    try { pipe.EndWaitForConnection(ar); tap.Attach(pipe); } catch { }
+                }, null);
+            }
+        }
+
+        public string Log { get { lock (log) return log.ToString(); } }
+
+        void OnExit()
+        {
+            foreach (var t in new[] { Pc, Mic }) if (t != null) t.Detach();
+            if (!stopping)
+            {
+                var l = Log.Trim();
+                Error = "l'enregistrement s'est arrêté tout seul" + (l.Length > 0 ? " : " + FirstLine(l.Split('\n').Last()) : "");
+            }
+            if (!IsBuffer) Finish();
+            ended = true;
+            Cleanup();
+            var h = Ended; if (h != null) h(this);
+        }
+
+        /// <summary>Enregistrement : transforme le .mkv (sûr en cas de plantage) en .mp4 lisible partout.</summary>
+        void Finish()
+        {
+            if (mkv == null || !File.Exists(mkv)) return;
+            if (new FileInfo(mkv).Length < 1024) { try { File.Delete(mkv); } catch { } if (Error == null) Error = "rien n'a été enregistré"; return; }
+            string err;
+            int code = Run(FfmpegPath, "-hide_banner -loglevel error -y -i \"" + mkv + "\" -map 0 -c copy -movflags +faststart \"" + Output + "\"", 120000, out err);
+            if (code == 0 && File.Exists(Output) && new FileInfo(Output).Length > 0) { try { File.Delete(mkv); } catch { } }
+            else Output = mkv;      // on garde le .mkv, lisible lui aussi
+        }
+
+        /// <summary>Arrête proprement (ffmpeg termine le fichier). Bloque au plus quelques secondes.</summary>
+        public void Stop()
+        {
+            if (ff == null || ended) return;
+            stopping = true;
+            try { ff.StandardInput.Write("q"); ff.StandardInput.Flush(); } catch { }
+            if (!ff.WaitForExit(8000)) try { ff.Kill(); } catch { }
+            ff.WaitForExit(3000);
+            for (int i = 0; i < 2400 && !ended; i++) Thread.Sleep(50);   // la conversion en .mp4 peut prendre un moment
+        }
+
+        void Cleanup()
+        {
+            foreach (var t in new[] { Pc, Mic }) if (t != null) t.Dispose();
+            foreach (var p in pipes) try { p.Dispose(); } catch { }
+            pipes.Clear();
+        }
+
+        public void Dispose()
+        {
+            if (Running) Stop();
+            Cleanup();
+            if (ff != null) try { ff.Dispose(); } catch { }
+        }
+
+        // ================================================================== clips
+
+        /// <summary>Durée déjà gardée dans le tampon (secondes).</summary>
+        public double Buffered
+        {
+            get
+            {
+                var segs = Segments();
+                return segs.Count == 0 ? 0 : segs.Last().End - segs.First().Start;
+            }
+        }
+
+        class Seg { public string File; public double Start, End; }
+
+        List<Seg> Segments()
+        {
+            var l = new List<Seg>();
+            var csv = Path.Combine(Output, "liste.csv");
+            try
+            {
+                string text;
+                using (var fs = new FileStream(csv, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                using (var r = new StreamReader(fs)) text = r.ReadToEnd();
+                foreach (var line in text.Split('\n'))
+                {
+                    var p = line.Trim().Split(',');
+                    double st, en;
+                    if (p.Length >= 3 && double.TryParse(p[1], NumberStyles.Float, CultureInfo.InvariantCulture, out st) && double.TryParse(p[2], NumberStyles.Float, CultureInfo.InvariantCulture, out en))
+                        l.Add(new Seg { File = Path.Combine(Output, p[0]), Start = st, End = en });
+                }
+            }
+            catch { }
+            // la liste peut contenir d'anciens tours du tampon : on garde la suite la plus récente
+            l = l.OrderBy(x => x.Start).ToList();
+            return l;
+        }
+
+        /// <summary>Enregistre les dernières secondes du tampon dans un .mp4. Renvoie le chemin.</summary>
+        public string SaveClip(int seconds, string output)
+        {
+            if (!IsBuffer || !Running) throw new Exception("le tampon de clips n'est pas lancé");
+            var segs = Segments();
+            if (segs.Count == 0) throw new Exception("le tampon est encore vide, réessaie dans une seconde");
+            double end = segs.Last().End;
+            var pick = segs.Where(x => x.End > end - seconds).ToList();
+            // le segment en cours d'écriture (après le dernier de la liste)
+            int last; string next = null;
+            if (int.TryParse(Path.GetFileNameWithoutExtension(pick.Last().File).Substring(1), out last))
+            {
+                next = Path.Combine(Output, "t" + ((last + 1) % wrap).ToString("000") + ".ts");
+                if (!File.Exists(next) || File.GetLastWriteTimeUtc(next) < File.GetLastWriteTimeUtc(pick.Last().File)) next = null;
+            }
+            var tmp = Path.Combine(Path.GetTempPath(), "md-clip-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            Directory.CreateDirectory(tmp);
+            try
+            {
+                var parts = new List<string>();
+                int i = 0;
+                foreach (var f in pick.Select(x => x.File).Concat(next != null ? new[] { next } : new string[0]))
+                {
+                    var dst = Path.Combine(tmp, (i++).ToString("000") + ".ts");
+                    try
+                    {
+                        using (var src = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                        using (var d = File.Create(dst)) src.CopyTo(d);
+                        parts.Add(dst);
+                    }
+                    catch { }
+                }
+                if (parts.Count == 0) throw new Exception("le tampon n'a pas pu être lu");
+                Directory.CreateDirectory(Path.GetDirectoryName(output));
+                string err;
+                int code = Run(FfmpegPath, "-hide_banner -loglevel error -y -i \"concat:" + string.Join("|", parts) + "\" -map 0 -c copy -avoid_negative_ts make_zero -movflags +faststart \"" + output + "\"", 120000, out err);
+                if (code != 0 || !File.Exists(output)) throw new Exception("le clip n'a pas pu être écrit : " + FirstLine(err));
+                return output;
+            }
+            finally { try { Directory.Delete(tmp, true); } catch { } }
+        }
+
+        // ================================================================== noms de fichiers
+
+        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] static extern int GetWindowThreadProcessId(IntPtr h, out int pid);
+
+        /// <summary>Nom du programme au premier plan (le jeu), pour nommer les clips.</summary>
+        public static string ForegroundName()
+        {
+            try
+            {
+                int pid; GetWindowThreadProcessId(GetForegroundWindow(), out pid);
+                if (pid == 0 || pid == Process.GetCurrentProcess().Id) return null;
+                using (var p = Process.GetProcessById(pid))
+                {
+                    if (p.ProcessName.Equals("explorer", StringComparison.OrdinalIgnoreCase)) return null;
+                    string name = null;
+                    try { name = FileVersionInfo.GetVersionInfo(p.MainModule.FileName).ProductName; } catch { }
+                    if (string.IsNullOrWhiteSpace(name) || name.Length > 40 || name.StartsWith("Microsoft", StringComparison.OrdinalIgnoreCase)) name = p.ProcessName;
+                    return Clean(name);
+                }
+            }
+            catch { return null; }
+        }
+
+        public static string Clean(string s)
+        {
+            foreach (var c in Path.GetInvalidFileNameChars()) s = s.Replace(c, ' ');
+            s = s.Replace("™", "").Replace("®", "").Trim();
+            return s.Length == 0 ? null : s;
+        }
+
+        public static string NewName(string folder, string prefix)
+        {
+            var b = Path.Combine(folder, prefix + " " + DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss"));
+            var p = b + ".mp4"; int n = 2;
+            while (File.Exists(p)) p = b + " (" + (n++) + ").mp4";
+            return p;
+        }
+    }
+}
