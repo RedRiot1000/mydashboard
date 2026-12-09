@@ -51,7 +51,7 @@ namespace MyDashboard.CaptureApp
         public static CapSettings Get()
         {
             if (current != null) return current;
-            try { if (File.Exists(PathOf)) current = new JavaScriptSerializer().Deserialize<CapSettings>(File.ReadAllText(PathOf, Encoding.UTF8)); } catch { }
+            current = MyDashboard.Json.Load<CapSettings>(PathOf);   // occupé ou abîmé : copie de secours, jamais écrasé par des réglages vides
             if (current == null) current = new CapSettings();
             if (current.Colors == null) current.Colors = new List<string>();
             if (current.GameExtra == null) current.GameExtra = new List<string>();
@@ -63,14 +63,7 @@ namespace MyDashboard.CaptureApp
 
         public void Save()
         {
-            try
-            {
-                Directory.CreateDirectory(Dir);
-                var tmp = PathOf + ".tmp";
-                File.WriteAllText(tmp, new JavaScriptSerializer().Serialize(this), new UTF8Encoding(false));
-                if (File.Exists(PathOf)) File.Replace(tmp, PathOf, null); else File.Move(tmp, PathOf);
-            }
-            catch { }
+            MyDashboard.Json.Save(PathOf, this);   // un échec est signalé par la cloche
         }
 
         [ScriptIgnore]

@@ -312,10 +312,10 @@ namespace MyDashboard.MasqueApp
             cur.Site = F<TextBox>("SiteBox").Text.Trim();
             int i = ids.FindIndex(x => x.Id == cur.Id);
             if (i >= 0) ids[i] = cur.Clone(); else ids.Insert(0, cur.Clone());
-            if (!demo) Store.Save(ids);
+            bool written = demo || Store.Save(ids);
             UpdateSaveState();
             RefreshHist();
-            if (explicitClick) ToastMsg("Identité enregistrée");
+            if (explicitClick) ToastMsg(written ? "Identité enregistrée" : "L'identité n'a pas pu être enregistrée sur le disque");
         }
 
         void UpdateSaveState()

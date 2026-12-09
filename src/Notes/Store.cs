@@ -118,7 +118,7 @@ namespace MyDashboard.NotesApp
             Pages.Remove(p);
             if (!IsDemo)
             {
-                foreach (var f in new[] { ContentFile(p) })
+                foreach (var f in new[] { ContentFile(p), ContentFile(p) + ".bak" })   // la copie de secours part avec la note
                     try { if (File.Exists(f)) Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(f, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin); } catch { }
                 var d = ImagesDir(p);
                 try { if (Directory.Exists(d)) Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(d, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin); } catch { }

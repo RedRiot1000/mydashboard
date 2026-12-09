@@ -158,14 +158,31 @@ namespace MyDashboard.NotesApp
             {
                 if (demo) { FillDemo(box.Document); return; }
                 var f = Store.ContentFile(page);
-                if (!File.Exists(f)) return;
-                using (var s = File.OpenRead(f))
-                    new TextRange(box.Document.ContentStart, box.Document.ContentEnd).Load(s, DataFormats.XamlPackage);
+                bool failed;
+                SafeFile.Load(f, b =>
+                {
+                    box.Document.Blocks.Clear();
+                    using (var s = new MemoryStream(b))
+                        new TextRange(box.Document.ContentStart, box.Document.ContentEnd).Load(s, DataFormats.XamlPackage);
+                    return "ok";
+                }, out failed);
+                if (failed)
+                {
+                    // la note existe mais ne se lit pas : on ne l'ouvre pas vide, sinon la première frappe enregistrerait ce vide par-dessus
+                    unreadable = true;
+                    box.IsReadOnly = true;
+                    box.Document.Blocks.Clear();
+                    box.Document.Blocks.Add(new Paragraph(new Run("Cette note n'a pas pu être lue. Elle n'est pas modifiée : ferme-la et rouvre-la un peu plus tard. Son fichier est gardé tel quel dans le dossier des notes.")));
+                }
                 Normalize(box.Document);
             }
             catch { }
             finally { loading = false; }
         }
+
+        /// <summary>Vrai si le fichier de la note existe mais n'a pas pu être lu : rien n'est alors enregistré par-dessus.</summary>
+        public bool Unreadable { get { return unreadable; } }
+        bool unreadable;
 
         /// <summary>Le thème décide de la couleur du texte : on retire celle gravée par l'enregistrement.</summary>
         static void Normalize(FlowDocument d)
@@ -177,15 +194,16 @@ namespace MyDashboard.NotesApp
 
         public void Save()
         {
+            if (unreadable) return;   // rien n'a été chargé : ne pas écraser la note par le message affiché
             page.Preview = PlainText(box.Document);
             page.Touch();
             if (demo) return;
             Directory.CreateDirectory(Store.PagesDir);
-            var f = Store.ContentFile(page);
-            var tmp = f + ".tmp";
-            using (var s = File.Create(tmp))
+            using (var s = new MemoryStream())
+            {
                 new TextRange(box.Document.ContentStart, box.Document.ContentEnd).Save(s, DataFormats.XamlPackage);
-            if (File.Exists(f)) File.Replace(tmp, f, null); else File.Move(tmp, f);
+                SafeFile.Write(Store.ContentFile(page), s.ToArray());   // d'un coup, l'ancienne version reste en .bak
+            }
         }
 
         public static string PlainText(FlowDocument d)
@@ -200,13 +218,25 @@ namespace MyDashboard.NotesApp
         {
             var d = new FlowDocument();
             var f = Store.ContentFile(p);
-            try { if (File.Exists(f)) using (var s = File.OpenRead(f)) new TextRange(d.ContentStart, d.ContentEnd).Load(s, DataFormats.XamlPackage); } catch { }
+            bool failed;
+            SafeFile.Load(f, b =>
+            {
+                d.Blocks.Clear();
+                using (var s = new MemoryStream(b)) new TextRange(d.ContentStart, d.ContentEnd).Load(s, DataFormats.XamlPackage);
+                return "ok";
+            }, out failed);
+            // note illisible : on n'ajoute rien, sinon elle serait réduite à cette seule ligne
+            if (failed) throw new IOException("la note « " + p.Title + " » n'a pas pu être lue, rien n'a été ajouté.");
             var head = new Paragraph(new Run(DateTime.Now.ToString("dddd d MMMM, HH:mm", new System.Globalization.CultureInfo("fr-FR")))) { FontSize = 12, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 12, 0, 2) };
             head.Foreground = new SolidColorBrush(Color.FromRgb(0x94, 0xA3, 0xB8));
             d.Blocks.Add(head);
             foreach (var line in text.Replace("\r", "").Split('\n')) d.Blocks.Add(new Paragraph(new Run(line)) { Margin = new Thickness(0) });
             Directory.CreateDirectory(Store.PagesDir);
-            using (var s = File.Create(f)) new TextRange(d.ContentStart, d.ContentEnd).Save(s, DataFormats.XamlPackage);
+            using (var s = new MemoryStream())
+            {
+                new TextRange(d.ContentStart, d.ContentEnd).Save(s, DataFormats.XamlPackage);
+                SafeFile.Write(f, s.ToArray());
+            }
             p.Preview = PlainText(d);
             p.Touch();
         }

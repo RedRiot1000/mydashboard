@@ -280,7 +280,7 @@ namespace MyDashboard.TraficApp
         // ----------------------------------------------------------------- test
 
         /// <summary>--trafic-test f : journal des parties sur des données inventées, puis (si activé) lecture réelle avec un téléchargement de test.</summary>
-        public static void SelfTest(string file)
+        public static void SelfTest(string file, bool net = false)
         {
             var sb = new StringBuilder();
             int fails = 0;
@@ -320,7 +320,9 @@ namespace MyDashboard.TraficApp
                 NetSnapshot s0 = null;
                 for (int i = 0; i < 24 && s0 == null; i++) { s0 = Pull(); if (s0 == null) Thread.Sleep(500); }
                 check(s0 != null && s0.Error == null, "lecteur joint" + (s0 != null && s0.Error != null ? " (" + s0.Error + ")" : ""));
-                if (s0 != null)
+                // règle « pas de réseau dans les tests » : le téléchargement réel (20 Mo) ne se fait que sur demande, avec --reseau
+                if (s0 != null && !net) sb.AppendLine("      téléchargement de test sauté (ajouter --reseau pour le faire)");
+                if (s0 != null && net)
                 {
                     int me = Process.GetCurrentProcess().Id;
                     long before = s0.Procs.Where(p => p.Pid == me).Select(p => p.TotDown).DefaultIfEmpty(0).Sum();

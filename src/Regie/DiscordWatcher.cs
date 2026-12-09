@@ -54,7 +54,11 @@ namespace MyDashboard.RegieApp
             while (!stopping)
             {
                 try { Tick(); } catch (Exception ex) { Log("erreur : " + ex.Message); }
-                for (int i = 0; i < 20 && !stopping; i++) Thread.Sleep(100);
+                // option coupée (ou Régie pas sur l'écran 2) : la liste ne sert qu'aux pastilles « LIVE », un passage toutes les 6 s suffit
+                // (parcourir les boutons de Discord toutes les 2 s le ralentit pour rien)
+                bool slow = false;
+                try { slow = !enabled(); } catch { }
+                for (int i = 0; i < (slow ? 60 : 20) && !stopping; i++) Thread.Sleep(100);
             }
         }
 

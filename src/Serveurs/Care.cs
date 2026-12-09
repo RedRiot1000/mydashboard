@@ -113,7 +113,7 @@ namespace MyDashboard.ServeursApp
                     if (!restart) { r.Message = "Arrêté à " + DateTime.Now.ToString("HH:mm") + " comme prévu" + (why != null ? " (" + why + ")" : "") + "."; r.MessageBad = false; return; }
                     string upd = null;
                     if (update) upd = Servers.Install(e, line => { });
-                    string err = Servers.Start(e);
+                    string err = Servers.StartAgain(e);
                     r.Message = err != null ? "Le serveur n'a pas pu repartir (" + err + ")."
                         : "Redémarré à " + DateTime.Now.ToString("HH:mm") + (why != null ? " (" + why + ")" : "") + (update ? (upd == null ? ", à jour (version " + e.Build + ")" : ", mais la mise à jour a raté : " + upd) : "") + ".";
                     r.MessageBad = err != null || upd != null;

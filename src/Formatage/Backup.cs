@@ -478,12 +478,24 @@ namespace MyDashboard.FormatageApp
             var psi = new ProcessStartInfo(exe, args) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8 };
             using (var p = Process.Start(psi))
             {
+                // Les deux sorties sont lues en parallèle : lire l'une jusqu'au bout avant d'attendre rendait le délai inopérant
+                // (une commande bloquée bloquait la sauvegarde pour toujours).
                 var err = p.StandardError.ReadToEndAsync();
-                var o = p.StandardOutput.ReadToEnd();
-                if (!p.WaitForExit(timeoutMs)) { try { p.Kill(); } catch { } }
-                return o + "\n" + err.Result;
+                var o = p.StandardOutput.ReadToEndAsync();
+                bool ended = p.WaitForExit(timeoutMs);
+                if (!ended) { try { p.Kill(); } catch { } }
+                try { System.Threading.Tasks.Task.WaitAll(new System.Threading.Tasks.Task[] { o, err }, 5000); } catch { }
+                int code = -1;
+                if (ended) { try { code = p.ExitCode; } catch { } }
+                LastCode = code;
+                string so = o.Status == System.Threading.Tasks.TaskStatus.RanToCompletion ? o.Result : "";
+                string se = err.Status == System.Threading.Tasks.TaskStatus.RanToCompletion ? err.Result : "";
+                return so + "\n" + se + (ended ? "" : "\nDélai dépassé : la commande a été arrêtée.");
             }
         }
+
+        /// <summary>Code de sortie de la dernière commande lancée par Run sur ce fil (-1 : arrêtée après le délai).</summary>
+        [ThreadStatic] public static int LastCode;
 
         static string Last(string s) { var l = s.Split('\n').Select(x => x.Trim()).Where(x => x.Length > 0).ToList(); return l.Count == 0 ? "" : l[l.Count - 1]; }
 

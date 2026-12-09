@@ -135,6 +135,8 @@ namespace MyDashboard
                 ApplyStartWithWindows();
                 BuildBell();
                 Alerts.Changed += () => Dispatcher.BeginInvoke(new Action(() => { RefreshBell(); UpdateTrayText(); }));
+                // un fichier de données illisible ou impossible à enregistrer : on le dit (cloche + bandeau), jamais en silence
+                SafeFile.Problem += (sfPath, sfMsg) => Dispatcher.BeginInvoke(new Action(() => { Alerts.Add("Problème de fichier", sfMsg, null); Toast(sfMsg, ""); }));
             }
         }
 

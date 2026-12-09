@@ -94,51 +94,30 @@ namespace MyDashboard.MasqueApp
         public static string LoadProblem;   // message à montrer une fois si le fichier des identités était illisible
         public static List<Identity> LoadIdentities()
         {
-            try
+            // SafeFile : quelques essais si le fichier est occupé, copie de secours s'il est abîmé, et un fichier resté illisible
+            // (autre PC, mot de passe Windows réinitialisé) est mis de côté au prochain enregistrement, jamais écrasé.
+            bool failed;
+            var l = MyDashboard.SafeFile.Load(IdsPath, b =>
             {
-                if (File.Exists(IdsPath))
-                {
-                    var raw = ProtectedData.Unprotect(File.ReadAllBytes(IdsPath), Entropy, DataProtectionScope.CurrentUser);
-                    var l = new JavaScriptSerializer().Deserialize<List<Identity>>(Encoding.UTF8.GetString(raw));
-                    if (l != null) return l;
-                }
-            }
-            catch (IOException) { return new List<Identity>(); }   // fichier occupé : on ne touche à rien
-            catch
-            {
-                // fichier illisible (autre PC, mot de passe Windows réinitialisé, abîmé) : on le met de côté au lieu de l'écraser
-                try
-                {
-                    var keep = IdsPath + ".illisible-" + DateTime.Now.ToString("yyyyMMdd-HHmmss");
-                    File.Move(IdsPath, keep);
-                    LoadProblem = "Les identités enregistrées n'ont pas pu être lues : le fichier a été mis de côté (" + Path.GetFileName(keep) + ").";
-                }
-                catch { }
-            }
-            return new List<Identity>();
+                var raw = ProtectedData.Unprotect(b, Entropy, DataProtectionScope.CurrentUser);
+                return new JavaScriptSerializer().Deserialize<List<Identity>>(Encoding.UTF8.GetString(raw));
+            }, out failed);
+            if (failed) LoadProblem = "Les identités enregistrées n'ont pas pu être lues : le fichier est gardé de côté, rien n'est effacé.";
+            return l ?? new List<Identity>();
         }
 
-        public static void Save(List<Identity> ids)
+        /// <summary>Rend vrai si les identités sont bien enregistrées (un échec est aussi signalé par la cloche).</summary>
+        public static bool Save(List<Identity> ids)
         {
             try
             {
                 var json = Encoding.UTF8.GetBytes(new JavaScriptSerializer().Serialize(ids));
-                WriteBytes(IdsPath, ProtectedData.Protect(json, Entropy, DataProtectionScope.CurrentUser));
+                return WriteBytes(IdsPath, ProtectedData.Protect(json, Entropy, DataProtectionScope.CurrentUser));
             }
-            catch { }
+            catch (Exception ex) { MyDashboard.SafeFile.Report(IdsPath, "Les identités n'ont pas pu être enregistrées : " + ex.Message); return false; }
         }
 
-        static void WriteBytes(string path, byte[] data)
-        {
-            try
-            {
-                Directory.CreateDirectory(MasqueInfo.Dir);
-                var tmp = path + ".tmp";
-                File.WriteAllBytes(tmp, data);
-                if (File.Exists(path)) File.Replace(tmp, path, null); else File.Move(tmp, path);
-            }
-            catch { }
-        }
+        static bool WriteBytes(string path, byte[] data) { return MyDashboard.SafeFile.TryWrite(path, data); }
     }
 
     public static class Fmt

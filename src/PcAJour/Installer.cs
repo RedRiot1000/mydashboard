@@ -189,7 +189,9 @@ namespace MyDashboard.PcAJourApp
 
             // 2a. Les réseaux Wi-Fi enregistrés sont rattachés à la carte : sans ça, la carte redétectée ne les reconnaît plus
             //     (« Impossible de se connecter à ce réseau »). Copie à part, remise juste après, puis effacée.
-            string wlan = Path.Combine(Path.GetTempPath(), "md-wifi-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            // Dossier fixe (et plus un dossier de Temp au nom aléatoire) : si la remise échoue ou si la fenêtre est fermée en route,
+            // MyDashboard retrouve la copie à son prochain démarrage, la remet puis l'efface (WifiKeep.Later).
+            string wlan = WifiKeep.Dir;
             bool saved = false;
             try
             {
@@ -208,13 +210,20 @@ namespace MyDashboard.PcAJourApp
 
             if (saved)
             {
-                System.Threading.Thread.Sleep(3000);
-                int back = 0;
-                foreach (var f in Directory.GetFiles(wlan, "*.xml"))
-                    if (Quiet("netsh", "wlan add profile filename=\"" + f + "\" user=all") == 0) back++;
+                // La carte met parfois du temps à revenir : plusieurs essais, et chaque copie n'est effacée qu'une fois son réseau remis.
+                int back = 0, left = 0;
+                for (int tryNo = 0; tryNo < 8; tryNo++)
+                {
+                    System.Threading.Thread.Sleep(tryNo == 0 ? 3000 : 5000);
+                    foreach (var f in Directory.GetFiles(wlan, "*.xml"))
+                        if (Quiet("netsh", "wlan add profile filename=\"" + f + "\" user=all") == 0) { back++; WifiKeep.Erase(f); }
+                    left = Directory.GetFiles(wlan, "*.xml").Length;
+                    if (left == 0) break;
+                }
                 log("  " + back + " réseau(x) Wi-Fi enregistré(s) remis sur la carte.");
+                if (left > 0) log("  " + left + " réseau(x) pas encore remis (la carte n'est pas prête) : MyDashboard réessaiera tout seul à son prochain démarrage, puis effacera sa copie.");
             }
-            for (int i = 0; i < 5; i++) { try { if (Directory.Exists(wlan)) Directory.Delete(wlan, true); break; } catch { System.Threading.Thread.Sleep(500); } }
+            try { if (Directory.Exists(wlan) && Directory.GetFileSystemEntries(wlan).Length == 0) Directory.Delete(wlan); } catch { }
 
             // 3. Cache réseau
             Quiet("ipconfig", "/flushdns");

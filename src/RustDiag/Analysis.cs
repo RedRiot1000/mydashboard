@@ -56,31 +56,38 @@ namespace MyDashboard.RustDiagApp
             d.NoBaseline = before.Count < 3;
             if (during.Count == 0) return;
 
-            double gpuB = Avg(before, s => s.Gpu), gpuD = Avg(during, s => s.Gpu);
-            double mhzB = Avg(before, s => s.GpuMhz), mhzD = Avg(during, s => s.GpuMhz);
+            // Une mesure qui n'a pas pu être lue vaut 0 dans l'échantillon : elle ne doit pas compter comme « 0 % » ou « 0 Go de libre »,
+            // sinon on accuse à tort la RAM, le processeur ou la carte graphique. Chaque moyenne ne prend que les mesures réellement lues.
+            var gB = before.Where(s => s.HasGpu).ToList(); var gD = during.Where(s => s.HasGpu).ToList();
+            var fB = before.Where(s => s.CpuFreq > 0).ToList(); var fD = during.Where(s => s.CpuFreq > 0).ToList();
+            var rB = before.Where(s => s.RamFreeMo > 0).ToList(); var rD = during.Where(s => s.RamFreeMo > 0).ToList();
+            bool gpuCmp = gB.Count >= 3 && gD.Count > 0;       // la carte graphique peut être comparée à avant
+            bool freqCmp = fB.Count >= 3 && fD.Count > 0;
+            double gpuB = Avg(gB, s => s.Gpu), gpuD = Avg(gD, s => s.Gpu);
+            double mhzB = Avg(gB, s => s.GpuMhz), mhzD = Avg(gD, s => s.GpuMhz);
             double tempD = during.Max(s => s.GpuC);
-            double sharedB = Avg(before, s => s.SharedMo), sharedD = Avg(during, s => s.SharedMo);
-            double vramB = Avg(before, s => s.VramMo), vramD = Avg(during, s => s.VramMo);
+            double sharedB = Avg(gB, s => s.SharedMo), sharedD = Avg(gD, s => s.SharedMo);
+            double vramB = Avg(gB, s => s.VramMo), vramD = Avg(gD, s => s.VramMo);
             double mainB = Avg(before, s => s.Main), mainD = Avg(during, s => s.Main);
-            double freqB = Avg(before, s => s.CpuFreq), freqD = Avg(during, s => s.CpuFreq);
-            double ramD = during.Min(s => s.RamFreeMo), ramB = Avg(before, s => s.RamFreeMo);
+            double freqB = Avg(fB, s => s.CpuFreq), freqD = Avg(fD, s => s.CpuFreq);
+            double ramD = rD.Count == 0 ? -1 : rD.Min(s => s.RamFreeMo), ramB = Avg(rB, s => s.RamFreeMo);
             double pagesB = Avg(before, s => s.PagesIn), pagesD = Avg(during, s => s.PagesIn);
             double diskB = Avg(before, s => s.DiskMo), diskD = Avg(during, s => s.DiskMo);
 
-            d.Rows.Add(R("Carte graphique", before, gpuB, gpuD, "0", " %"));
-            d.Rows.Add(R("Fréquence graphique", before, mhzB, mhzD, "0", " MHz"));
-            d.Rows.Add(R("Mémoire vidéo", before, vramB / 1024, vramD / 1024, "0.0", " Go"));
-            d.Rows.Add(R("Débordement vidéo", before, sharedB, sharedD, "0", " Mo"));
+            d.Rows.Add(R("Carte graphique", gB, gpuB, gpuD, "0", " %", gD.Count > 0));
+            d.Rows.Add(R("Fréquence graphique", gB, mhzB, mhzD, "0", " MHz", gD.Count > 0));
+            d.Rows.Add(R("Mémoire vidéo", gB, vramB / 1024, vramD / 1024, "0.0", " Go", gD.Count > 0));
+            d.Rows.Add(R("Débordement vidéo", gB, sharedB, sharedD, "0", " Mo", gD.Count > 0));
             d.Rows.Add(R("Fil principal du jeu", before, mainB, mainD, "0", " %"));
             double cpuB = Avg(before, s => s.CpuTotal), cpuD = Avg(during, s => s.CpuTotal);
             d.Rows.Add(R("Processeur (total)", before, cpuB, cpuD, "0", " %"));
-            d.Rows.Add(R("Fréquence processeur", before, freqB, freqD, "0", " %"));
-            d.Rows.Add(R("RAM disponible", before, ramB / 1024, ramD / 1024, "0.0", " Go"));
+            d.Rows.Add(R("Fréquence processeur", fB, freqB, freqD, "0", " %", fD.Count > 0));
+            d.Rows.Add(R("RAM disponible", rB, ramB / 1024, ramD / 1024, "0.0", " Go", rD.Count > 0));
 
             bool hasBase = !d.NoBaseline;
 
             // Mémoire vidéo saturée : le jeu doit passer par la RAM, bien plus lente
-            if ((hasBase && sharedD - sharedB >= 200) || (!hasBase && sharedD >= 500))
+            if ((hasBase && gpuCmp && sharedD - sharedB >= 200) || (!(hasBase && gpuCmp) && sharedD >= 500))
                 Add(d, 90, "La mémoire vidéo a débordé",
                     string.Format("{0:0} Mo sont passés dans la RAM, contre {1:0} Mo avant. La carte graphique travaille alors beaucoup plus lentement.", sharedD, sharedB));
 
@@ -89,7 +96,7 @@ namespace MyDashboard.RustDiagApp
             if ((reasons & ThermalBits) != 0 || tempD >= 85)
                 Add(d, 95, "La carte graphique a limité sa puissance",
                     string.Format("Elle a atteint {0:0} °C ou son alimentation l'a freinée. Vérifie la ventilation du boîtier.", tempD));
-            else if (hasBase && mhzD < mhzB * 0.7 && gpuD >= 80)
+            else if (hasBase && gpuCmp && mhzD < mhzB * 0.7 && gpuD >= 80)
                 Add(d, 85, "La carte graphique a ralenti alors qu'elle était chargée",
                     string.Format("Sa fréquence est passée de {0:0} à {1:0} MHz avec {2:0} % d'utilisation.", mhzB, mhzD, gpuD));
 
@@ -108,10 +115,10 @@ namespace MyDashboard.RustDiagApp
                     string.Format("Il prenait en moyenne {0:0} % d'un cœur, contre {1:0} % avant.", worstPct, worstBase));
 
             // Processeur
-            if (hasBase && freqD < freqB * 0.85)
+            if (hasBase && freqCmp && freqD < freqB * 0.85)
                 Add(d, 75, "Le processeur a baissé sa fréquence",
                     string.Format("Il est passé de {0:0} % à {1:0} % de sa vitesse normale : c'est souvent la chaleur.", freqB, freqD));
-            if (mainD >= 85 && (!hasBase || gpuB - gpuD >= 15))
+            if (mainD >= 85 && (!hasBase || (gpuCmp && gpuB - gpuD >= 15)))
                 Add(d, 65, "Le processeur n'arrivait plus à suivre le jeu",
                     string.Format("Le fil principal du jeu était à {0:0} % et la carte graphique attendait. Une scène chargée (beaucoup de joueurs, de constructions) peut faire ça : baisse la distance d'affichage.", mainD));
             else if (cpuD >= 95 && (!hasBase || cpuD - cpuB >= 15))
@@ -119,20 +126,21 @@ namespace MyDashboard.RustDiagApp
                     string.Format("Tout le processeur était occupé à {0:0} %. Ferme ce qui tourne à côté du jeu (navigateur, enregistrement, téléchargements).", cpuD));
 
             // Carte graphique au maximum : les images ne peuvent pas sortir plus vite
-            if (gpuD >= 97 && (!hasBase || gpuD - gpuB >= 4) && !d.Findings.Any(f => f.Score >= 85))
+            if (gpuD >= 97 && (!hasBase || !gpuCmp || gpuD - gpuB >= 4) && !d.Findings.Any(f => f.Score >= 85))
                 Add(d, 55, "La carte graphique était à fond",
                     string.Format("Elle tournait à {0:0} % : le jeu demande plus qu'elle ne peut donner. Baisse la qualité graphique, la résolution, ou active DLSS / FSR.", gpuD));
 
             // Mémoire et disque
-            if (ramD < 1500 || (hasBase && pagesD - pagesB >= 500))
+            if ((ramD >= 0 && ramD < 1500) || (hasBase && pagesD - pagesB >= 500))
                 Add(d, 70, "La RAM était presque pleine",
-                    string.Format("Il restait {0:0.0} Go de libre et Windows relisait le disque ({1:0} pages/s).", ramD / 1024, pagesD));
+                    ramD >= 0 ? string.Format("Il restait {0:0.0} Go de libre et Windows relisait le disque ({1:0} pages/s).", ramD / 1024, pagesD)
+                              : string.Format("Windows relisait beaucoup le disque ({0:0} pages/s), signe d'une mémoire saturée.", pagesD));
             else if (hasBase && diskD - diskB >= 100)
                 Add(d, 45, "Le disque a beaucoup travaillé",
                     string.Format("{0:0} Mo/s en moyenne, contre {1:0} Mo/s avant.", diskD, diskB));
 
             // Carte graphique peu utilisée sans autre explication
-            if (hasBase && d.Findings.Count == 0 && gpuB - gpuD >= 20)
+            if (hasBase && gpuCmp && d.Findings.Count == 0 && gpuB - gpuD >= 20)
                 Add(d, 30, "La carte graphique attendait quelque chose",
                     string.Format("Elle est passée de {0:0} % à {1:0} % sans que ce PC montre de surcharge. Regarde plutôt du côté du jeu ou du serveur.", gpuB, gpuD));
 
@@ -172,9 +180,9 @@ namespace MyDashboard.RustDiagApp
                                              : " Le problème vient donc de ton PC (voir au-dessus), pas du réseau."));
         }
 
-        static Row R(string label, List<Sample> before, double b, double d, string format, string unit)
+        static Row R(string label, List<Sample> before, double b, double d, string format, string unit, bool hasDuring = true)
         {
-            return new Row { Label = label, Before = before.Count == 0 ? "—" : b.ToString(format) + unit, During = d.ToString(format) + unit };
+            return new Row { Label = label, Before = before.Count == 0 ? "—" : b.ToString(format) + unit, During = hasDuring ? d.ToString(format) + unit : "—" };
         }
 
         static void Add(Drop d, int score, string title, string detail)

@@ -128,7 +128,8 @@ namespace MyDashboard.FormatageApp
                         {
                             step("Remise des réseaux Wi-Fi…", -1);
                             int w = 0;
-                            foreach (var x in Directory.GetFiles(Path.Combine(t.Dir, "wifi"), "*.xml")) { Backup.Run("netsh", "wlan add profile filename=\"" + x + "\" user=all", 30000); w++; }
+                            // seuls les réseaux que Windows a vraiment repris sont comptés
+                            foreach (var x in Directory.GetFiles(Path.Combine(t.Dir, "wifi"), "*.xml")) { Backup.Run("netsh", "wlan add profile filename=\"" + x + "\" user=all", 30000); if (Backup.LastCode == 0) w++; }
                             st.Result = w.ToString();
                         }
                         break;
@@ -154,7 +155,7 @@ namespace MyDashboard.FormatageApp
                     case "wifi-import":
                         step("Remise des réseaux Wi-Fi…", -1);
                         foreach (var x in Directory.GetFiles(t.Dir, "*.xml"))
-                            if (Backup.Run("netsh", "wlan add profile filename=\"" + x + "\" user=all", 30000).IndexOf("ajouté", StringComparison.OrdinalIgnoreCase) >= 0) st.Count++;
+                        { Backup.Run("netsh", "wlan add profile filename=\"" + x + "\" user=all", 30000); if (Backup.LastCode == 0) st.Count++; }   // code de sortie : marche aussi sur un Windows en anglais
                         break;
                     case "formater-volume": DiskTools.FormatVolume(t, step); break;
                     case "effacer-disque": DiskTools.WipeDisk(t, step); break;

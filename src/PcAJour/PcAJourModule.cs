@@ -36,6 +36,11 @@ namespace MyDashboard.PcAJourApp
             // les profils par jeu surveillent même si la page n'a pas été ouverte
             if (Application.Current == null) return;
             Application.Current.Dispatcher.BeginInvoke(new Action(() => { if (Shell.Current != null && !Shell.Current.Still) GameWatch.Start(); }), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            // MyDashboard fermé (ou mis à jour) pendant une partie : les applis ralenties et le jeu retrouvent leur priorité d'avant,
+            // sinon Chrome, Spotify… resteraient en priorité basse jusqu'à leur prochain lancement
+            Application.Current.Exit += (s, e) => { try { GameWatch.Stop(); } catch { } };
+            // réparation de carte réseau interrompue : les réseaux Wi-Fi restés de côté sont remis, puis leur copie est effacée
+            Application.Current.Dispatcher.BeginInvoke(new Action(() => { if (Shell.Current != null && !Shell.Current.Still) WifiKeep.Later(); }), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         }
         public override bool Busy { get { return page != null && (page.StartupBusy || page.UninstallBusy || page.OptimBusy); } }
         public override string BusyText { get { return page != null && page.UninstallBusy ? "Une désinstallation est en cours." : "Un réglage du démarrage est en cours."; } }

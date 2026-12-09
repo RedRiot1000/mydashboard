@@ -88,8 +88,8 @@ namespace MyDashboard.VeilleApp
         {
             try
             {
-                if (!File.Exists(FilePath)) return;
-                var l = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<List<Watch>>(File.ReadAllText(FilePath, Encoding.UTF8));
+                // fichier occupé ou abîmé : la copie de secours sert à sa place, et il ne sera pas écrasé par une liste vide (voir SafeFile)
+                var l = SafeFile.Load(FilePath, b => new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<List<Watch>>(SafeFile.Text(b)));
                 if (l != null) All = l;
                 foreach (var w in All)
                 {
@@ -105,16 +105,12 @@ namespace MyDashboard.VeilleApp
         public static void Save()
         {
             lock (fileLock)
-                try
-                {
-                    Directory.CreateDirectory(Dir);
-                    var tmp = FilePath + ".tmp";
-                    List<Watch> copy; lock (All) copy = All.ToList();
-                    File.WriteAllText(tmp, new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Serialize(copy), Encoding.UTF8);
-                    if (File.Exists(FilePath)) File.Delete(FilePath);
-                    File.Move(tmp, FilePath);
-                }
-                catch { }
+            {
+                List<Watch> copy; lock (All) copy = All.ToList();
+                // Json.Save : remplacement d'un coup (plus de moment sans fichier), copie de secours, second essai si la ronde
+                // de fond modifie une veille pendant la mise en texte, et échec signalé au lieu d'être avalé
+                Json.Save(FilePath, copy);
+            }
         }
 
         // ================================================================== lecture d'une page

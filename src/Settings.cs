@@ -66,24 +66,23 @@ namespace MyDashboard
     {
         public static T Load<T>(string path) where T : class
         {
-            try
-            {
-                if (!File.Exists(path)) return null;
-                return new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<T>(File.ReadAllText(path, Encoding.UTF8));
-            }
-            catch { return null; }
+            // fichier occupé ou abîmé : la copie de secours sert à sa place, et il ne sera pas écrasé (voir SafeFile)
+            return SafeFile.Load(path, b => new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<T>(SafeFile.Text(b)));
         }
 
-        public static void Save(string path, object o)
+        /// <summary>Rend vrai si c'est enregistré ; un échec est signalé à l'utilisateur par SafeFile.</summary>
+        public static bool Save(string path, object o)
         {
-            try
+            string json;
+            try { json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Serialize(o); }
+            catch (InvalidOperationException)
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(path));
-                var tmp = path + ".tmp";
-                File.WriteAllText(tmp, new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Serialize(o), new UTF8Encoding(false));
-                if (File.Exists(path)) File.Replace(tmp, path, null); else File.Move(tmp, path);
+                // liste modifiée par un autre fil pendant la mise en texte : un second essai suffit presque toujours
+                try { System.Threading.Thread.Sleep(30); json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Serialize(o); }
+                catch (Exception ex) { SafeFile.Report(path, "« " + Path.GetFileName(path) + " » n'a pas pu être enregistré : " + ex.Message); return false; }
             }
-            catch { }
+            catch (Exception ex) { SafeFile.Report(path, "« " + Path.GetFileName(path) + " » n'a pas pu être enregistré : " + ex.Message); return false; }
+            return SafeFile.TryWriteText(path, json);
         }
     }
 }

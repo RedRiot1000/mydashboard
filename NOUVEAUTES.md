@@ -3,6 +3,30 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.5.5 — 9 décembre 2026
+Corrections après un tour complet des modules.
+- **Tes données ne se perdent plus en silence** (Notes, Veille, Masque, Colis, Garage, Capture, Suggestions, Serveurs, réglages…) :
+  - Un fichier de données occupé ou abîmé n'est plus remplacé par une liste vide : la copie de secours est reprise à sa place.
+  - Chaque enregistrement garde l'ancienne version à côté (`.bak`). Un fichier resté illisible est mis de côté sous un nom daté, jamais écrasé.
+  - Un échec de lecture ou d'enregistrement est signalé dans la cloche.
+  - Une note illisible s'ouvre en lecture seule avec un message, au lieu de s'ouvrir vide. Masque n'annonce « Identité enregistrée » que si c'est vraiment écrit.
+- **PC à Jour** :
+  - Réparation de la carte réseau : les réseaux Wi-Fi enregistrés sont remis en plusieurs essais. Si la carte n'est pas prête, MyDashboard réessaie à son prochain démarrage, efface sa copie et te dit quels réseaux reconnecter.
+  - Profils par jeu : si MyDashboard se ferme pendant une partie, les applis ralenties et le jeu retrouvent leur priorité et leurs cœurs d'avant.
+- **Formatage** :
+  - Une commande de Windows bloquée ne fige plus la sauvegarde pour toujours.
+  - Si la liste des applis ne peut pas être faite (winget en panne), les dossiers sont sauvegardés quand même, avec un message.
+  - Seuls les réseaux Wi-Fi vraiment remis sont comptés.
+- **Serveurs** :
+  - Un double clic sur Démarrer ne lance plus deux fois le même serveur.
+  - Un redémarrage (bouton, quotidien, compte à rebours) qui n'a rien relancé est annoncé comme raté, plus comme « fait ».
+  - Mot de passe : les caractères refusés par les jeux (`" & | < > ^ % ?`) sont retirés pour de bon, avec une alerte, au lieu d'être retirés en cachette au lancement.
+  - La règle du pare-feu n'est notée comme faite que si elle existe ; sinon elle est redemandée au prochain démarrage.
+- **Pourquoi ça lag ?** : une mesure qui n'a pas pu être lue ne compte plus comme un zéro. La RAM, le processeur ou la carte graphique ne sont plus accusés à tort, et le tableau affiche « — ».
+- **Espace disque** : le nettoyage garde un fichier récent par sa date de création ou de modification (avant, une seule date ancienne suffisait à le supprimer).
+- **Coffre-fort** : le presse-papiers est vidé si tu fermes MyDashboard moins de 30 s après avoir copié un mot de passe.
+- **Régie** : Discord est moins sollicité quand « Regarder les lives automatiquement » est coupé.
+
 ## 0.5.4 — 9 décembre 2026
 Corrections après relecture du code de la 0.5.3.
 - **Fichiers › Rechercher** :

@@ -89,24 +89,13 @@ namespace MyDashboard.ColisApp
 
         static T Load<T>(string path) where T : class
         {
-            try
-            {
-                if (!File.Exists(path)) return null;
-                return new JavaScriptSerializer().Deserialize<T>(File.ReadAllText(path, Encoding.UTF8));
-            }
-            catch { return null; }
+            // fichier occupé ou abîmé : copie de secours reprise, et jamais écrasé par une liste vide (voir SafeFile)
+            return MyDashboard.Json.Load<T>(path);
         }
 
         static void Write(string path, object o)
         {
-            try
-            {
-                Directory.CreateDirectory(ColisInfo.Dir);
-                var tmp = path + ".tmp";
-                File.WriteAllText(tmp, new JavaScriptSerializer().Serialize(o), new UTF8Encoding(false));
-                if (File.Exists(path)) File.Replace(tmp, path, null); else File.Move(tmp, path);
-            }
-            catch { }
+            MyDashboard.Json.Save(path, o);   // d'un coup, avec copie de secours ; un échec est signalé par la cloche
         }
     }
 

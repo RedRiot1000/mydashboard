@@ -753,7 +753,10 @@ namespace MyDashboard.FormatageApp
                 Set("Liste des applis…", -1);
                 List<AppItem> a; List<string> man;
                 Directory.CreateDirectory(Path.Combine(dir, "applis"));
-                Backup.Apps(out a, out man, Path.Combine(dir, "applis", "winget.json"));
+                // winget absent, bloqué ou en panne : la liste des applis manque, mais les dossiers sont sauvegardés quand même
+                string appsWarn = null;
+                try { Backup.Apps(out a, out man, Path.Combine(dir, "applis", "winget.json")); }
+                catch (Exception exApps) { a = new List<AppItem>(); man = new List<string>(); appsWarn = "La liste des applis n'a pas pu être faite (" + exApps.Message.Trim() + "). Le reste est bien copié."; }
                 var det2 = Backup.Details(man);
                 Promote(a, man, det2);
                 m.Apps = a.Where(x => !skipApps.Contains(x.Id)).ToList();
@@ -786,6 +789,7 @@ namespace MyDashboard.FormatageApp
                     else { m.Drivers = r.Count; int wc; int.TryParse(r.Result, out wc); m.Wifi = wc; }
                 }
                 Backup.Save(m);
+                if (appsWarn != null) bError = bError == null ? appsWarn : appsWarn + " " + bError;
                 return m;
             }).ContinueWith(r => Dispatcher.BeginInvoke(new Action(() =>
             {

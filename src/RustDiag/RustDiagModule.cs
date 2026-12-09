@@ -190,6 +190,8 @@ namespace MyDashboard.RustDiagApp
                 { "cpu-lent", s => { s.CpuFreq = 70; } },
                 { "ram", s => { s.RamFreeMo = 900; s.PagesIn = 2000; } },
                 { "rien", s => { } },
+                // mesures illisibles pendant la chute (0 partout) : aucun composant ne doit être accusé
+                { "mesures-manquantes", s => { s.HasGpu = false; s.Gpu = 0; s.GpuMhz = 0; s.VramMo = 0; s.SharedMo = 0; s.CpuFreq = 0; s.RamFreeMo = 0; } },
                 { "gpu-attend", s => { s.Gpu = 50; } }
             };
             var o = new StringBuilder();

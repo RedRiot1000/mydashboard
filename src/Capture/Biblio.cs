@@ -33,12 +33,7 @@ namespace MyDashboard.CaptureApp
         static void Load()
         {
             if (map != null) return;
-            try
-            {
-                if (File.Exists(PathOf))
-                    map = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<Dictionary<string, LibEntry>>(File.ReadAllText(PathOf, Encoding.UTF8));
-            }
-            catch { }
+            map = MyDashboard.Json.Load<Dictionary<string, LibEntry>>(PathOf);   // occupé ou abîmé : copie de secours, jamais écrasé par une liste vide
             if (map == null) map = new Dictionary<string, LibEntry>();
         }
 
@@ -51,10 +46,7 @@ namespace MyDashboard.CaptureApp
                 {
                     // on oublie les vidéos qui n'existent plus
                     foreach (var k in map.Keys.Where(k => !File.Exists(k)).ToList()) map.Remove(k);
-                    Directory.CreateDirectory(CapSettings.Dir);
-                    var tmp = PathOf + ".tmp";
-                    File.WriteAllText(tmp, new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Serialize(map), new UTF8Encoding(false));
-                    if (File.Exists(PathOf)) File.Replace(tmp, PathOf, null); else File.Move(tmp, PathOf);
+                    MyDashboard.Json.Save(PathOf, map);
                 }
                 catch { }
             }

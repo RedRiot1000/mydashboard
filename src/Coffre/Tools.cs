@@ -526,7 +526,12 @@ namespace MyDashboard.CoffreApp
             }
             catch { return false; }
             last = text;
-            if (timer == null) { timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(Seconds) }; timer.Tick += (s, e) => { timer.Stop(); Clear(false); }; }
+            if (timer == null)
+            {
+                timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(Seconds) }; timer.Tick += (s, e) => { timer.Stop(); Clear(false); };
+                // MyDashboard fermé avant les 30 s : le secret ne reste pas dans le presse-papiers
+                if (Application.Current != null) Application.Current.Exit += (s, e) => Clear(false);
+            }
             timer.Stop(); timer.Start();
             return true;
         }

@@ -76,11 +76,12 @@ namespace MyDashboard.GarageApp
 
         public static Data Load()
         {
-            try
+            // SafeFile : bibliothèque occupée ou abîmée → la copie .bak est reprise et l'utilisateur est prévenu ;
+            // un fichier resté illisible est mis de côté au prochain enregistrement, jamais écrasé
+            var loaded = MyDashboard.SafeFile.Load(FilePath, b =>
             {
-                if (File.Exists(FilePath))
                 {
-                    var d = Ser().Deserialize<Data>(File.ReadAllText(FilePath, Encoding.UTF8));
+                    var d = Ser().Deserialize<Data>(MyDashboard.SafeFile.Text(b));
                     if (d != null)
                     {
                         if (d.Mods == null) d.Mods = new List<Mod>();
@@ -97,21 +98,15 @@ namespace MyDashboard.GarageApp
                         }
                         return d;
                     }
+                    return null;
                 }
-            }
-            catch
-            {
-                try { File.Copy(FilePath, FilePath + ".abime-" + DateTime.Now.ToString("yyyyMMdd-HHmmss")); } catch { }
-            }
-            return new Data();
+            });
+            return loaded ?? new Data();
         }
 
         public static void Save(Data d)
         {
-            var tmp = FilePath + ".tmp";
-            File.WriteAllText(tmp, Ser().Serialize(d), new UTF8Encoding(false));
-            if (File.Exists(FilePath)) File.Replace(tmp, FilePath, FilePath + ".bak");
-            else File.Move(tmp, FilePath);
+            MyDashboard.SafeFile.Write(FilePath, new UTF8Encoding(false).GetBytes(Ser().Serialize(d)));
         }
     }
 }

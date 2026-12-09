@@ -129,6 +129,7 @@ namespace MyDashboard.PcAJourApp
         public List<string> Report = new List<string>();
         readonly Dictionary<int, ProcessPriorityClass> lowered = new Dictionary<int, ProcessPriorityClass>();
         ProcessPriorityClass? gameBefore;
+        IntPtr? affinityBefore;
 
         public static GameSession Start(GameProfile p, Process game)
         {
@@ -144,7 +145,7 @@ namespace MyDashboard.PcAJourApp
                 if (mask == 0) s.Report.Add("processeur non hybride : pas de cœurs à choisir");
                 else
                 {
-                    try { game.ProcessorAffinity = (IntPtr)(long)mask; s.Report.Add("cœurs performants"); }
+                    try { var was = game.ProcessorAffinity; game.ProcessorAffinity = (IntPtr)(long)mask; s.affinityBefore = was; s.Report.Add("cœurs performants"); }
                     catch { s.Report.Add("choix des cœurs refusé"); }
                 }
             }
@@ -188,6 +189,7 @@ namespace MyDashboard.PcAJourApp
             }
             lowered.Clear();
             try { if (gameBefore.HasValue && !Game.HasExited) Game.PriorityClass = gameBefore.Value; } catch { }
+            try { if (affinityBefore.HasValue && !Game.HasExited) Game.ProcessorAffinity = affinityBefore.Value; } catch { }
             try { Game.Dispose(); } catch { }
         }
 

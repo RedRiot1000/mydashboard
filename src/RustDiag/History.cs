@@ -123,7 +123,7 @@ namespace MyDashboard.RustDiagApp
             g.Main = l.Average(s => s.Main);
             g.MainFull = l.Count(s => s.Main >= 90) * 100.0 / l.Count;
             g.CpuTotal = hasCpuTotal ? l.Average(s => s.CpuTotal) : 0;
-            g.RamFreeMin = l.Min(s => s.RamFreeMo);
+            g.RamFreeMin = l.Where(s => s.RamFreeMo > 0).Select(s => s.RamFreeMo).DefaultIfEmpty(0).Min();   // une lecture ratée (0) n'est pas « 0 Go de libre »
             var nl = l.Where(s => s.HasNet).ToList();
             g.HasNet = nl.Count > 0;
             if (g.HasNet)

@@ -29,6 +29,7 @@ namespace MyDashboard.ServeursApp
         public DateTime? Since;
         public bool Ready, Stopping, SeenRunning;
         public DateTime StartRequested;
+        public readonly object StartGate = new object();   // un seul lancement à la fois par serveur
         public List<DateTime> Restarts = new List<DateTime>();
         public string Message;
         public bool MessageBad;
@@ -467,11 +468,33 @@ namespace MyDashboard.ServeursApp
         /// <summary>Lance le serveur dans une console cachée (réduite pour Rust). Renvoie un message d'erreur ou null.</summary>
         public static string Start(ServerEntry e)
         {
+            // deux demandes en même temps (double clic, bouton + relance automatique) ne lancent pas deux fois le même serveur
+            lock (Rt(e.Id).StartGate) return StartNow(e);
+        }
+
+        /// <summary>Relance après un arrêt : signale aussi le cas où rien n'a été lancé parce que l'ancien serveur tournait encore.</summary>
+        public static string StartAgain(ServerEntry e)
+        {
+            string err = Start(e);
+            if (err == null && !e.WantRunning) err = "l'ancien serveur ne s'est pas arrêté, rien n'a été relancé";
+            return err;
+        }
+
+        static string StartNow(ServerEntry e)
+        {
             var g = Catalog.Get(e.Game);
             if (g == null) return "Jeu inconnu.";
             var r = Rt(e.Id);
             if (r.State == ServerState.Installing) return "Installation en cours.";
             if (r.Pids.Count > 0) return null;
+            // lancement tout juste demandé, processus pas encore vu par la surveillance : ne pas en lancer un second
+            if (e.WantRunning && !r.SeenRunning && (DateTime.Now - r.StartRequested).TotalSeconds < 25) return null;
+            // caractères que les jeux n'acceptent pas : retirés ici pour de bon, sinon le mot de passe du serveur ne serait plus celui affiché
+            if (e.Password != null && e.Password != Catalog.Clean(e.Password))
+            {
+                e.Password = Catalog.Clean(e.Password); Save();
+                Warn("Mot de passe de " + e.Name, "Des caractères refusés par les jeux (\" & | < > ^ % ?) ont été retirés du mot de passe : celui affiché dans les réglages du serveur est le bon.");
+            }
             if (!File.Exists(g.InstalledExe(e))) return "Le serveur n'est pas installé.";
             ModUpdates.BeforeStart(e);
             if (Alive(e).Count == 0)

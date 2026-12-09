@@ -227,7 +227,8 @@ namespace MyDashboard.DisqueApp
                 foreach (var f in info.EnumerateFiles(top ? t.Pattern : "*"))
                 {
                     if ((f.Attributes & FileAttributes.ReparsePoint) != 0) continue;
-                    if (f.LastWriteTime > cutoff && f.CreationTime > cutoff) continue;
+                    // récent par l'une ou l'autre date : on garde (un journal ancien encore écrit aujourd'hui, un fichier tout juste extrait d'une archive)
+                    if (f.LastWriteTime > cutoff || f.CreationTime > cutoff) continue;
                     onFile(f.FullName, f.Length);
                 }
                 if (!t.Recurse) return;

@@ -311,7 +311,7 @@ namespace MyDashboard.ServeursApp
                 string upd = null;
                 bool tried = e.UpdateOnRestart && Catalog.Get(e.Game).AppId > 0;
                 if (tried) upd = Servers.Install(e, line => { });
-                string err = Servers.Start(e);
+                string err = Servers.StartAgain(e);
                 r.Message = err == null ? "Redémarrage quotidien fait à " + DateTime.Now.ToString("HH:mm") + (tried ? (upd == null ? " (serveur à jour, version " + e.Build + ")" : " (mise à jour ratée : " + upd + ")") : "") + "."
                     : "Redémarrage quotidien : le serveur n'a pas pu repartir (" + err + ").";
                 r.MessageBad = err != null || upd != null;

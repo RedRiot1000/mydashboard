@@ -1663,7 +1663,17 @@ namespace MyDashboard.ServeursApp
                 catch (Win32Exception) { Shell.Current.Toast("Pare-feu pas réglé : Windows te demandera lui-même d'autoriser le serveur", ""); }
                 catch { }
                 var proc = p;
-                Task.Run(() => { if (proc != null) proc.WaitForExit(30000); return Servers.Start(e); })
+                Task.Run(() =>
+                {
+                    // la règle n'est notée comme faite que si elle existe vraiment (sinon elle sera redemandée au prochain démarrage)
+                    if (proc != null)
+                    {
+                        bool fwOk = false;
+                        try { fwOk = proc.WaitForExit(30000) && proc.ExitCode == 0; } catch { }
+                        if (!fwOk) { e.FirewallDone = false; Servers.Save(); Servers.Warn("Pare-feu de " + e.Name, "La règle du pare-feu n'a pas pu être créée : Windows peut bloquer les joueurs. Elle sera redemandée au prochain démarrage."); }
+                    }
+                    return Servers.Start(e);
+                })
                     .ContinueWith(t => Dispatcher.BeginInvoke(new Action(() => { Fail("Démarrage", t.Result); if (live != null) live(); })));
                 return;
             }
@@ -1684,7 +1694,7 @@ namespace MyDashboard.ServeursApp
             if (still) return;
             if (AskCountdown(e, true)) return;
             Servers.Rt(e.Id).State = ServerState.Stopping;
-            Task.Run(() => { Servers.Stop(e); return Servers.Start(e); })
+            Task.Run(() => { Servers.Stop(e); return Servers.StartAgain(e); })
                 .ContinueWith(t => Dispatcher.BeginInvoke(new Action(() => { Fail("Redémarrage", t.Result); if (live != null) live(); })));
         }
 

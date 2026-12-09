@@ -75,6 +75,8 @@ namespace MyDashboard
             if (tlt >= 0 && tlt + 2 < args.Length) { ColisApp.PhoneTest.Run(args[tlt + 1], args[tlt + 2]); return; }
             int bat = Array.IndexOf(args, "--batteries-test");
             if (bat >= 0 && bat + 1 < args.Length) { BatteriesApp.SelfTest.Run(args[bat + 1]); return; }
+            int sft = Array.IndexOf(args, "--fichiers-surs-test");
+            if (sft >= 0 && sft + 2 < args.Length) { SafeFileTest.Run(args[sft + 1], args[sft + 2]); return; }
             int rct = Array.IndexOf(args, "--raccourcis-test");
             if (rct >= 0 && rct + 1 < args.Length) { HotkeysTest.Run(args[rct + 1]); return; }
             int sgl = Array.IndexOf(args, "--suggestions-live");
@@ -104,7 +106,7 @@ namespace MyDashboard
             int svt = Array.IndexOf(args, "--serveurs-test");
             if (svt >= 0 && svt + 1 < args.Length) { ServeursApp.SelfTest.Run(args[svt + 1]); return; }
             int trt = Array.IndexOf(args, "--trafic-test");
-            if (trt >= 0 && trt + 1 < args.Length) { TraficApp.Traffic.SelfTest(args[trt + 1]); return; }
+            if (trt >= 0 && trt + 1 < args.Length) { TraficApp.Traffic.SelfTest(args[trt + 1], args.Contains("--reseau")); return; }
             int sut = Array.IndexOf(args, "--suivi-test");
             if (sut >= 0 && sut + 1 < args.Length) { MonPcApp.TempRecorder.SelfTest(args[sut + 1]); return; }
             int sur = Array.IndexOf(args, "--suivi-record");
