@@ -473,10 +473,20 @@ namespace MyDashboard.CoffreApp
                 var login = (it.Username.Length > 0 ? it.Username : it.Email).ToLowerInvariant();
                 var twins = entries.Where(e => ((host.Length > 0 && Matches(e, host)) || string.Equals(e.Site, it.Site, StringComparison.OrdinalIgnoreCase))
                     && (e.Username.ToLowerInvariant() == login || e.Email.ToLowerInvariant() == login)).ToList();
-                it.Twin = twins.FirstOrDefault();
+                it.Twin = twins.FirstOrDefault(e => e.Password == it.Password) ?? twins.FirstOrDefault();
                 it.State = twins.Any(e => e.Password == it.Password) ? "same" : twins.Count > 0 ? "changed" : "new";
                 it.Checked = it.State == "new";
             }
+        }
+
+        /// <summary>
+        /// Comptes déjà dans le coffre (identiques, ou dont on remplace le mot de passe) pour lesquels le fichier apporte une clé de double authentification
+        /// valide alors que le coffre n'en a pas : la clé est à ajouter. Une clé déjà enregistrée n'est jamais remplacée.
+        /// </summary>
+        public static List<ImportItem> KeysToAdd(IEnumerable<ImportItem> items)
+        {
+            return items.Where(i => i.Totp.Length > 0 && i.Twin != null && i.Twin.Totp.Length == 0
+                && (i.State == "same" || (i.State == "changed" && i.Choice == "replace")) && Otp.Parse(i.Totp) != null).ToList();
         }
 
         /// <summary>Efface le fichier exporté (en clair) : contenu écrasé puis fichier supprimé, sans passer par la corbeille.</summary>

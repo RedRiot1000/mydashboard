@@ -146,7 +146,7 @@ namespace MyDashboard.RustDiagApp
             Action add = () =>
             {
                 var tx = field.Text.Trim(); if (tx.Length == 0 || still) return;
-                markers.Insert(0, new LagMarker { When = DateTime.Now, Text = tx });
+                markers.Insert(0, LagHistory.NewMarker(tx, DateTime.Now));
                 try { LagHistory.SaveMarkers(markers); } catch { }
                 cmpPoint = markers[0].When.Ticks.ToString();
                 RenderHistory();

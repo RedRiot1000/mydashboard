@@ -15,7 +15,7 @@ namespace MyDashboard.CoffreApp
     /// </summary>
     public static class CoffreTest
     {
-        const string Ref = @"C:\Users\scott\AppData\Local\Temp\claude\s\354859243012\scratchpad\coffre";
+        const string Ref = @"F:\CLAUDE CODE\Outils\mydashboard\coffre-ref";
 
         static string Hex(byte[] b) { return BitConverter.ToString(b).Replace("-", "").ToLowerInvariant(); }
         static byte[] Seq(int n) { return Enumerable.Range(0, n).Select(i => (byte)i).ToArray(); }
@@ -271,6 +271,21 @@ namespace MyDashboard.CoffreApp
                 File.WriteAllText(csv, "name,login_uri,login_username,login_password,login_totp\r\nSteam,https://store.steampowered.com,moi,mdp1,GEZDGNBVGY3TQOJQ\r\nDiscord,https://discord.com,moi,mdp2,\r\n");
                 var items = Importer.Read(csv);
                 check(items.Count == 2 && items.First(i => i.Site.StartsWith("Steam", StringComparison.OrdinalIgnoreCase)).Totp == "GEZDGNBVGY3TQOJQ" && items.First(i => i.Site.StartsWith("Discord", StringComparison.OrdinalIgnoreCase)).Totp == "", "Import CSV : la colonne de double authentification est reprise");
+                // comptes déjà dans le coffre : la clé du fichier s'ajoute s'il n'y en a pas, sans jamais en remplacer une
+                var csv2 = Path.Combine(dir, "import-2fa-deja.csv");
+                File.WriteAllText(csv2, "name,login_uri,login_username,login_password,login_totp\r\nSteam,https://store.steampowered.com,moi,mdp1,GEZDGNBVGY3TQOJQ\r\nDiscord,https://discord.com,moi,nouveau,GEZDGNBVGY3TQOJQ\r\n"
+                    + "Gmail,https://mail.google.com,moi,mdp3,GEZDGNBVGY3TQOJQ\r\nEpic,https://epicgames.com,moi,mdp4,pas une clé\r\n");
+                var it2 = Importer.Read(csv2);
+                Func<string, string, string, string, Entry> acc = (id, site, url, pw) => new Entry(new Dictionary<string, object> { { "id", id }, { "site", site }, { "url", url }, { "username", "moi" }, { "password", pw } });
+                var have = new List<Entry> { acc("1", "Steam", "store.steampowered.com", "mdp1"), acc("2", "Discord", "discord.com", "ancien"), acc("3", "Gmail", "mail.google.com", "mdp3"), acc("4", "Epic", "epicgames.com", "mdp4") };
+                have[2].Totp = "JBSWY3DPEHPK3PXP";
+                Importer.Compare(it2, have);
+                var keys0 = Importer.KeysToAdd(it2);
+                check(keys0.Count == 1 && keys0[0].Twin == have[0], "Import, compte identique sans clé : la clé 2FA du fichier est ajoutée ; mot de passe différent pas remplacé : rien");
+                it2.First(i => i.Twin == have[1]).Choice = "replace";
+                var keys1 = Importer.KeysToAdd(it2);
+                check(keys1.Count == 2 && keys1.Any(i => i.Twin == have[1]) && !keys1.Any(i => i.Twin == have[2]) && !keys1.Any(i => i.Twin == have[3]) && have[2].Totp == "JBSWY3DPEHPK3PXP",
+                    "Import, « Remplacer » : la clé suit ; clé déjà enregistrée jamais remplacée ; clé fausse ignorée");
             });
 
             step("Windows Hello", () =>

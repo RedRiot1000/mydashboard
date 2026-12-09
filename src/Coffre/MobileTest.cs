@@ -14,7 +14,7 @@ namespace MyDashboard.CoffreApp
     /// </summary>
     public static class MobileTest
     {
-        const string Ref = @"C:\Users\scott\AppData\Local\Temp\claude\s\354859243012\scratchpad\coffre";
+        const string Ref = @"F:\CLAUDE CODE\Outils\mydashboard\coffre-ref";
         static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
 
         static Dictionary<string, object> Phone(string cmd, Dictionary<string, object> args)

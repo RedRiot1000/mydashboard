@@ -29,6 +29,9 @@ namespace MyDashboard.FichiersApp
         CancellationTokenSource searchCts;
         FileIndex demoIndex;
         bool searchHooked;
+        string shownFor;   // texte auquel correspond la liste affichée (null : aucune)
+        /// <summary>Vrai si la liste affichée est bien celle du texte tapé (pas de recherche en attente ou en cours).</summary>
+        bool ResultsFresh { get { return !searchDebounce.IsEnabled && shownFor != null && shownFor == searchBox.Text; } }
 
         const string ListXaml = @"
 <ListBox xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'
@@ -90,7 +93,12 @@ namespace MyDashboard.FichiersApp
             searchBox.PreviewKeyDown += (s, e) =>
             {
                 if (e.Key == Key.Down && results.Items.Count > 0) { results.SelectedIndex = 0; var it = results.ItemContainerGenerator.ContainerFromIndex(0) as ListBoxItem; if (it != null) it.Focus(); e.Handled = true; }
-                else if (e.Key == Key.Enter && results.Items.Count > 0) { OpenFound(results.Items[0] as FoundItem, false); e.Handled = true; }
+                else if (e.Key == Key.Enter)
+                {
+                    // la liste affichée doit être celle du texte tapé : sinon Entrée ouvrirait un résultat de la recherche d'avant
+                    if (results.Items.Count > 0 && ResultsFresh) OpenFound(results.Items[0] as FoundItem, false);
+                    e.Handled = true;
+                }
             };
             top.Children.Add(searchBox);
             Grid.SetRow(top, 0); searchView.Children.Add(top);
@@ -220,14 +228,14 @@ namespace MyDashboard.FichiersApp
             var ix = CurrentIndex;
             if (searchCts != null) searchCts.Cancel();
             var text = searchBox.Text;
-            if (ix == null || text.Trim().Length == 0) { results.ItemsSource = null; UpdateIndexInfo(); return; }
+            if (ix == null || text.Trim().Length == 0) { results.ItemsSource = null; shownFor = null; UpdateIndexInfo(); return; }
             var cts = searchCts = new CancellationTokenSource();
             string kind = searchKind, sort = searchSort;
             var sw = Stopwatch.StartNew();
             if (still)
             {
                 int tot; var dl = Search.Run(ix, text, kind, sort, 500, out tot, cts.Token);
-                results.ItemsSource = dl;
+                results.ItemsSource = dl; shownFor = text;
                 searchStatus.Text = tot + " résultats  ·  2 ms";
                 results.SelectedIndex = 0;
                 return;
@@ -238,7 +246,7 @@ namespace MyDashboard.FichiersApp
                     if (cts.IsCancellationRequested || t.IsCanceled) return;
                     if (t.IsFaulted) { searchStatus.Text = "Recherche impossible : " + t.Exception.InnerException.Message; return; }
                     var fr = CultureInfo.GetCultureInfo("fr-FR");
-                    results.ItemsSource = t.Result.Item1;
+                    results.ItemsSource = t.Result.Item1; shownFor = text;
                     int total = t.Result.Item2;
                     searchStatus.Text = (total == 0 ? "Aucun résultat" : total.ToString("N0", fr) + " résultat" + (total > 1 ? "s" : "") + (total > 500 ? " (les 500 premiers affichés : précise ta recherche)" : ""))
                         + "  ·  " + Math.Max(1, sw.ElapsedMilliseconds) + " ms";

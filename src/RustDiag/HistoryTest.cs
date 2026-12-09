@@ -88,6 +88,9 @@ namespace MyDashboard.RustDiagApp
                 LagHistory.SaveMarkers(marks, mp);
                 var back = LagHistory.Markers(mp);
                 check(back.Count == 1 && back[0].Text == marks[0].Text && back[0].When == marks[0].When, "Repères enregistrés et relus (heure locale gardée)");
+                var posed = LagHistory.NewMarker("Câble", new DateTime(2026, 12, 9, 21, 4, 5).AddTicks(1234567));
+                LagHistory.SaveMarkers(new List<LagMarker> { posed }, mp);
+                check(LagHistory.Markers(mp)[0].When.Ticks == posed.When.Ticks && posed.When == new DateTime(2026, 12, 9, 21, 4, 5), "Repère posé : même heure exacte après relecture (le repère choisi pour comparer reste choisi)");
                 check(LagHistory.Markers(Path.Combine(dir, "absent.json")).Count == 0, "Pas de fichier de repères : liste vide");
 
                 // vrais enregistrements : seulement lus

@@ -206,6 +206,15 @@ namespace MyDashboard.RustDiagApp
             catch { return new List<LagMarker>(); }
         }
 
+        /// <summary>
+        /// Un repère posé maintenant. L'heure est arrondie à la seconde : le fichier ne garde pas plus fin que la milliseconde,
+        /// et le repère choisi pour la comparaison est retrouvé par son heure exacte après relecture.
+        /// </summary>
+        public static LagMarker NewMarker(string text, DateTime now)
+        {
+            return new LagMarker { When = new DateTime(now.Ticks - now.Ticks % TimeSpan.TicksPerSecond, now.Kind), Text = text };
+        }
+
         public static void SaveMarkers(List<LagMarker> l, string path = null)
         {
             path = path ?? MarkersPath;

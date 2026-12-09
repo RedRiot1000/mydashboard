@@ -3,6 +3,20 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.5.4 — 9 décembre 2026
+Corrections après relecture du code de la 0.5.3.
+- **Fichiers › Rechercher** :
+  - Entrée n'ouvre plus un résultat de la recherche d'avant quand tu tapes vite.
+  - Un dossier renommé, déplacé ou supprimé : son contenu suit (il n'apparaît plus sous l'ancien chemin).
+  - Ce qui change pendant la lecture des disques n'est plus oublié.
+  - Les fichiers modifiés ont leur vraie taille et leur vraie date, et les tris « Récents » et « Gros » en tiennent compte.
+  - Les fichiers créés depuis la lecture sont rangés selon le tri choisi, plus toujours en tête, et le nombre de résultats est plus juste.
+  - La recherche reste rapide même après des heures : les dossiers temporaires et de cache ne sont plus suivis en direct, et si trop de changements s'accumulent (grosse mise à jour d'un jeu…), les disques sont relus tout seuls, au plus une fois toutes les dix minutes.
+- **Coffre-fort** :
+  - La clé de double authentification n'est plus affichée en clair quand tu ouvres une fiche : elle est masquée, avec « Voir ou changer la clé » et « Retirer ».
+  - Import : pour un compte déjà dans le coffre, la clé 2FA du fichier est ajoutée s'il n'en a pas (une clé déjà enregistrée n'est jamais remplacée).
+- **Pourquoi ça lag ?** : le repère choisi pour la comparaison avant / après ne change plus tout seul après une partie.
+
 ## 0.5.3 — 9 décembre 2026
 - **Fichiers › Rechercher** (nouvel onglet) : retrouve n'importe quel fichier ou dossier sur tes disques en tapant une partie de son nom. Les résultats tombent à chaque lettre.
   - Plusieurs mots = tous présents. Pas besoin des accents ni des majuscules. `*.pdf` ou `ext:mp4;mkv` pour un type.

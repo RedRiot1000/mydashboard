@@ -880,7 +880,21 @@ namespace MyDashboard.CoffreApp
             };
             fOtp.TextChanged += (s, ev) => otpUpd();
             otpUpd();
-            var otpBox = new StackPanel(); otpBox.Children.Add(fOtp); otpBox.Children.Add(otpInfo);
+            var otpBox = new StackPanel();
+            if (!isNew && e.Totp.Length > 0)
+            {
+                // clé déjà enregistrée : masquée comme le mot de passe (elle suffit à fabriquer les codes), visible seulement sur demande
+                fOtp.Visibility = Visibility.Collapsed;
+                var hidden = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 6) };
+                var note = Small("Une clé est enregistrée (masquée).", "SubText"); note.VerticalAlignment = VerticalAlignment.Center; note.Margin = new Thickness(0, 0, 12, 0);
+                hidden.Children.Add(note);
+                Action showKey = () => { hidden.Visibility = Visibility.Collapsed; fOtp.Visibility = Visibility.Visible; };
+                var seeKey = Btn("Link", null, "Voir ou changer la clé", showKey); seeKey.Margin = new Thickness(0, 0, 12, 0);
+                hidden.Children.Add(seeKey);
+                hidden.Children.Add(Btn("Link", null, "Retirer", () => { fOtp.Text = ""; showKey(); }));
+                otpBox.Children.Add(hidden);
+            }
+            otpBox.Children.Add(fOtp); otpBox.Children.Add(otpInfo);
             more.Children.Add(Row("Code 2FA", otpBox));
             var favT = Ui.Toggle("Favori (en haut de la liste)", fav, v => fav = v); favT.Margin = new Thickness(0, 6, 0, 6);
             more.Children.Add(Row("", favT));
@@ -1403,11 +1417,15 @@ namespace MyDashboard.CoffreApp
                 {
                     var adds = importItems.Where(i => i.State == "changed" ? i.Choice == "both" : i.Checked).Select(i => i.ToDict()).ToList();
                     var repl = importItems.Where(i => i.State == "changed" && i.Choice == "replace" && i.Twin != null).ToList();
+                    var keys = Importer.KeysToAdd(importItems);
                     int n = vault.AddMany(adds, importCat);
                     foreach (var r in repl) { var pw = r.Password; vault.Update(r.Twin, x => x.Password = pw); }
+                    // comptes déjà là : la clé 2FA du fichier est ajoutée si le coffre n'en a pas (jamais remplacée)
+                    foreach (var k in keys) { var key = k.Totp; vault.Update(k.Twin, x => x.Totp = key); }
                     string wiped = "";
                     if (wipeAfter) { try { Importer.Wipe(importPath); wiped = ", fichier exporté effacé"; } catch (Exception ex) { wiped = ". Le fichier exporté n'a pas pu être effacé (" + ex.Message + ") : supprime-le toi-même"; } }
-                    Toast(n + " compte" + (n > 1 ? "s" : "") + " importé" + (n > 1 ? "s" : "") + (repl.Count > 0 ? ", " + repl.Count + " mot" + (repl.Count > 1 ? "s" : "") + " de passe remplacé" + (repl.Count > 1 ? "s" : "") : "") + wiped);
+                    Toast(n + " compte" + (n > 1 ? "s" : "") + " importé" + (n > 1 ? "s" : "") + (repl.Count > 0 ? ", " + repl.Count + " mot" + (repl.Count > 1 ? "s" : "") + " de passe remplacé" + (repl.Count > 1 ? "s" : "") : "")
+                        + (keys.Count > 0 ? ", " + keys.Count + " code" + (keys.Count > 1 ? "s" : "") + " 2FA ajouté" + (keys.Count > 1 ? "s" : "") : "") + wiped);
                     importItems = null; Analyze(); view = "list"; filter = "all";
                 }
                 catch (Exception ex) { Toast("Import impossible : " + ex.Message); }
