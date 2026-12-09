@@ -529,6 +529,9 @@ namespace MyDashboard.ServeursApp
             if (Worlds.Supported(g)) content.Children.Add(WorldsCard(e, g, out worldsTick));
             if (e.Game == "rust") content.Children.Add(RustCard(e, out rustTick));
             content.Children.Add(StatsCard(e, out statsTick));
+            Action careTick;
+            content.Children.Add(CareCard(e, g, out careTick));
+            content.Children.Add(MessagesCard(e, g));
 
             // console
             var cp = new StackPanel();
@@ -550,41 +553,16 @@ namespace MyDashboard.ServeursApp
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, TextWrapping = TextWrapping.NoWrap
             };
             cp.Children.Add(console);
-            TextBox cmd = null; Button send = null; TextBlock reply = null;
+            TextBox cmd = null; Button send = null; WrapPanel quick = null;
             if (g.Rcon != RconKind.None)
             {
-                var cmdRow = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
-                cmd = Field("");
-                cmd.FontFamily = new FontFamily("Consolas");
-                reply = Ui.Text("", 12, FontWeights.Normal, "SubText", new Thickness(0, 8, 0, 0));
-                reply.FontFamily = new FontFamily("Consolas");
-                reply.Visibility = Visibility.Collapsed;
-                var cmdBox = cmd; var replyBox = reply;
-                Action doSend = () =>
-                {
-                    var c = cmdBox.Text.Trim(); if (c.Length == 0) return;
-                    cmdBox.Text = "";
-                    replyBox.Visibility = Visibility.Visible; replyBox.Text = "> " + c + "\n…";
-                    Task.Run(() => { try { var rep = RemoteConsole.Send(g.Rcon, e.RconPort, e.RconPassword, c); return string.IsNullOrWhiteSpace(rep) ? "(pas de réponse)" : rep; } catch (Exception ex) { return "Erreur : " + ex.Message; } })
-                        .ContinueWith(t => Dispatcher.BeginInvoke(new Action(() =>
-                        {
-                            var txt = t.Result; if (txt.Length > 1500) txt = txt.Substring(0, 1500) + "…";
-                            replyBox.Text = "> " + c + "\n" + txt;
-                        })));
-                };
-                send = Ui.Button("Ghost", Ui.IconLabel("", "Envoyer"), doSend);
-                send.Margin = new Thickness(8, 0, 0, 0);
-                DockPanel.SetDock(send, Dock.Right);
-                cmd.KeyDown += (s, ev) => { if (ev.Key == Key.Enter) { doSend(); ev.Handled = true; } };
-                cmdRow.Children.Add(send); cmdRow.Children.Add(cmd);
-                cp.Children.Add(cmdRow);
-                cp.Children.Add(reply);
+                ConsoleInput(cp, e, g, out cmd, out send, out quick);
             }
             else cp.Children.Add(Ui.Text(g.Name + " n'a pas de console à distance : les commandes d'admin se tapent dans le jeu.", 12, FontWeights.Normal, "FaintText", new Thickness(0, 10, 0, 0)));
             var cc = Ui.Card(cp, new Thickness(18, 14, 18, 16)); cc.Margin = new Thickness(0, 14, 0, 0);
             content.Children.Add(cc);
 
-            ServerState shown = (ServerState)(-1);
+            ServerState shown = (ServerState)(-1); DateTime? shownCd = null;
             long lastLen = -2; int lastInstallCount = -1;
             live = () =>
             {
@@ -599,7 +577,9 @@ namespace MyDashboard.ServeursApp
                     double w = trackGrid.ActualWidth > 0 ? trackGrid.ActualWidth : 600;
                     fill.Width = r.Progress >= 0 ? Math.Max(8, w * r.Progress / 100) : 8;
                 }
-                if (r.State != shown) { shown = r.State; FillActions(actions, e, r); alertsRefresh(); }
+                var cdAt = Care.Of(e.Id).CountdownAt;
+                if (r.State != shown || cdAt != shownCd) { shown = r.State; shownCd = cdAt; FillActions(actions, e, r); alertsRefresh(); }
+                careTick();
                 histTick(); statsTick(); if (worldsTick != null) worldsTick(); if (rustTick != null) rustTick();
                 string s; Color c; StateInfo(e, r, out s, out c);
                 stV.Text = s; stV.Foreground = new SolidColorBrush(c);
@@ -608,7 +588,7 @@ namespace MyDashboard.ServeursApp
                 bool run = r.Pids.Count > 0;
                 cpuV.Text = run ? Cpu(r.Cpu) : "—";
                 ramV.Text = run ? Servers.Gb(r.Ram) : "—";
-                if (cmd != null) { bool ok = (r.State == ServerState.Online || r.State == ServerState.Starting) && !still; cmd.IsEnabled = ok; send.IsEnabled = ok; }
+                if (cmd != null) { bool ok = (r.State == ServerState.Online || r.State == ServerState.Starting) && !still; cmd.IsEnabled = ok; send.IsEnabled = ok; quick.IsEnabled = ok; }
                 playersUpdate();
 
                 // console : journal d'installation, sinon celui du serveur
@@ -668,6 +648,9 @@ namespace MyDashboard.ServeursApp
             add(MainButton(e, r));
             bool running = r.State == ServerState.Online || r.State == ServerState.Starting;
             if (running) add(Ui.Button("Ghost", Ui.IconLabel("", "Redémarrer"), () => DoRestart(e)));
+            var cd = Care.Of(e.Id);
+            if (running && cd.CountdownAt != null)
+                add(Ui.Button("Ghost", Ui.IconLabel("", "Annuler " + (cd.CountdownRestart ? "le redémarrage" : "l'arrêt") + " de " + cd.CountdownAt.Value.ToString("HH:mm")), () => { Care.Cancel(e); if (live != null) live(); }));
             if (r.State == ServerState.Stopped || r.State == ServerState.Crashed) add(Ui.Button("Ghost", Ui.IconLabel("", "Mettre à jour"), () => DoInstall(e)));
             if (r.State != ServerState.Installing && (Mods.Def(e.Game) != null || Catalog.Get(e.Game).ModsNote != null)) add(Ui.Button("Ghost", Ui.IconLabel("\uE74C", "Mods"), () => ShowMods(e.Id)));
             if (r.State != ServerState.Installing) add(Ui.Button("Ghost", Ui.IconLabel("", "Réglages"), () => ShowSettings(e.Id)));
@@ -988,6 +971,9 @@ namespace MyDashboard.ServeursApp
                 }
                 content.Children.Add(Section("Chargeur de mods", lp, null));
             }
+
+            // ---------- mises à jour des mods
+            if (ModUpdates.Supported(e.Game)) content.Children.Add(Section("Mises à jour des mods", ModUpdatesPanel(e, running, () => { if (refreshList != null) refreshList(); }), null));
 
             // ---------- ajouter
             var ap = new StackPanel { Width = 640, HorizontalAlignment = HorizontalAlignment.Left };
@@ -1355,7 +1341,7 @@ namespace MyDashboard.ServeursApp
                 sp.Children.Add(upd);
             }
             sp.Children.Add(Ui.Text(g.SayCommand != null
-                ? "Les joueurs connectés sont prévenus 5 minutes puis 1 minute avant le redémarrage quotidien. Le PC doit être allumé à cette heure-là (s'il dort, c'est rattrapé dans la demi-heure)."
+                ? "Les joueurs connectés sont prévenus avant le redémarrage quotidien (quand : carte « Messages aux joueurs » plus bas). Le PC doit être allumé à cette heure-là (s'il dort, c'est rattrapé dans la demi-heure)."
                 : "Ce jeu ne permet pas de prévenir les joueurs avant le redémarrage quotidien. Le PC doit être allumé à cette heure-là (s'il dort, c'est rattrapé dans la demi-heure).",
                 12, FontWeights.Normal, "FaintText", new Thickness(0, 8, 0, 14)));
 
@@ -1507,7 +1493,11 @@ namespace MyDashboard.ServeursApp
             // ---------- options du jeu (catégories, recherche : ServeursReglages.cs)
             var vals = new Dictionary<string, string>();
             foreach (var o in g.Options) vals[o.Key] = Catalog.O(e, o.Key);
-            if (g.Options.Length > 0) content.Children.Add(OptionsPanel(e, g, vals));
+            // valeurs déjà dans les fichiers du jeu (changées à la main ou par le jeu) pour les réglages pas choisis ici
+            int fromFiles = 0;
+            foreach (var kv in SettingsReader.ReadAll(e))
+                if (vals.ContainsKey(kv.Key) && !Catalog.Set(e, kv.Key) && vals[kv.Key] != kv.Value) { vals[kv.Key] = kv.Value; fromFiles++; }
+            if (g.Options.Length > 0) content.Children.Add(OptionsPanel(e, g, vals, fromFiles));
 
             // ---------- mods
             if (g.ModsNote != null)
@@ -1683,6 +1673,7 @@ namespace MyDashboard.ServeursApp
         void DoStop(ServerEntry e)
         {
             if (still) return;
+            if (AskCountdown(e, false)) return;
             var r = Servers.Rt(e.Id); r.State = ServerState.Stopping;
             if (live != null) live();
             Task.Run(() => Servers.Stop(e)).ContinueWith(t => Dispatcher.BeginInvoke(new Action(() => { if (live != null) live(); })));
@@ -1691,6 +1682,7 @@ namespace MyDashboard.ServeursApp
         void DoRestart(ServerEntry e)
         {
             if (still) return;
+            if (AskCountdown(e, true)) return;
             Servers.Rt(e.Id).State = ServerState.Stopping;
             Task.Run(() => { Servers.Stop(e); return Servers.Start(e); })
                 .ContinueWith(t => Dispatcher.BeginInvoke(new Action(() => { Fail("Redémarrage", t.Result); if (live != null) live(); })));

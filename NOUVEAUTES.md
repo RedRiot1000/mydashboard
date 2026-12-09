@@ -3,6 +3,29 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.5.2 — 9 décembre 2026
+- **Serveurs › Réglages** :
+  - **Préréglages** en un clic : Boosté ×3, Boosté ×10, Détente, Hardcore… selon le jeu (Ark, Valheim, Palworld, Zomboid, V Rising, Enshrouded, Minecraft, Rust, Factorio). Une bulle montre ce que chacun change.
+  - **Copier depuis** un autre serveur du même jeu : reprend tous ses réglages de jeu, sans les textes (nom, mot de passe, messages, graine).
+  - La page affiche les **vraies valeurs des fichiers du jeu** (changées à la main ou par le jeu), et plus seulement les valeurs par défaut.
+- **Console boostée** :
+  - Boutons rapides propres à chaque jeu : sauvegarder, joueurs, jour, nuit, météo, expulser, donner un objet…
+  - Propositions pendant la frappe, y compris par mot (« tempête », « donner »).
+  - Les commandes déjà tapées reviennent avec ↑ et ↓, et Tab complète.
+- **Ménager le PC** (nouvelle carte sur la page du serveur) :
+  - Priorité du serveur : normale, plus basse quand tu joues en plein écran, ou toujours plus basse.
+  - Cœurs du processeur gardés pour tes jeux.
+  - Redémarrage automatique si le serveur prend trop de mémoire pendant 2 minutes. Les joueurs connectés sont prévenus 5 minutes avant.
+- **Messages aux joueurs** :
+  - Tu choisis quand prévenir avant le redémarrage quotidien (de « rien » à 30, 15, 5 et 1 min).
+  - Message pendant les sauvegardes automatiques.
+  - Messages répétés (règles, lien Discord…).
+  - Option pour redémarrer tout seul quand une mise à jour du jeu sort, après 15 minutes de préavis s'il y a du monde.
+- **Compte à rebours** : arrêter ou redémarrer avec des joueurs connectés propose de les prévenir 5 minutes avant. Ça s'annule d'un clic.
+- **Mods à jour tout seuls** (Valheim, V Rising, Rust) :
+  - « Vérifier maintenant », « Tout mettre à jour », ou mise à jour automatique juste avant chaque démarrage.
+  - L'ancienne version est gardée. Si le serveur ne démarre plus, les anciennes versions sont remises toutes seules et la version fautive n'est plus proposée.
+
 ## 0.5.1 — 9 décembre 2026
 - **Serveurs › Réglages** : tous les réglages de chaque jeu, plus de 1600 en tout :
   - Ark : 290

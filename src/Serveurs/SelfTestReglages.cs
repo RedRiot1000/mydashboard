@@ -92,6 +92,23 @@ namespace MyDashboard.ServeursApp
                 int written = g.SetFiles.Where(f => f.Format != "arg").Count(f => File.Exists(Path.Combine(dir, f.Path)));
                 check(problems.Count == 0 && jsonOk && argsOk, g.Name + " : tous les réglages changés puis écrits (" + written + " fichier" + (written > 1 ? "s" : "") + (args.Length > 0 ? ", " + args.Trim().Split(' ').Count(a => a.StartsWith("-") || a.StartsWith("+")) + " arguments" : "") + ")"
                     + (problems.Count > 0 ? " — " + string.Join(" | ", problems) : "") + (jsonOk ? "" : " — JSON abîmé"));
+
+                // relire les fichiers écrits : on doit retrouver chaque valeur
+                var back = SettingsReader.ReadAll(e);
+                var wrong = new List<string>(); int compared = 0;
+                foreach (var o in g.Options.Where(x => x.File != null))
+                {
+                    var f = g.SetFiles.First(x => x.Id == o.File);
+                    if (f.Format == "arg" || !File.Exists(Path.Combine(dir, f.Path))) continue;
+                    compared++;
+                    string want = e.Options[o.Key], got;
+                    if (!back.TryGetValue(o.Key, out got)) { wrong.Add(o.Key + " absent"); continue; }
+                    if (o.Kind == OptKind.Text) { if (got.Replace("\"", "") != want.Replace("\"", "")) wrong.Add(o.Key + " = " + got); continue; }
+                    if (o.Kind == OptKind.Number) want = Settings.Fmt(Convert.ToDouble(want.Replace(',', '.'), System.Globalization.CultureInfo.InvariantCulture));
+                    if (got != want) wrong.Add(o.Key + " = " + got + " au lieu de " + want);
+                }
+                if (compared > 0)
+                    check(wrong.Count == 0, g.Name + " : " + compared + " valeurs relues dans les fichiers" + (wrong.Count > 0 ? " — " + wrong.Count + " fausses : " + string.Join(", ", wrong.Take(6)) : ""));
             }
             check(totalOpts > 0, "Réglages au total : " + totalOpts);
 

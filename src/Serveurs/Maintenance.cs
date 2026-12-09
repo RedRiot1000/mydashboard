@@ -283,6 +283,7 @@ namespace MyDashboard.ServeursApp
                 if ((now - last).TotalHours >= e.BackupHours)
                 {
                     e.LastBackup = now;   // évite de relancer pendant qu'elle se fait
+                    if (e.SayBackup && Care.CanSay(e) && r.Players != null && r.Players.Count > 0) Care.Say(e, "Sauvegarde du monde en cours, petit ralentissement possible.");
                     ThreadPool.QueueUserWorkItem(_ =>
                     {
                         var err = Backup(e, "auto");
@@ -293,8 +294,7 @@ namespace MyDashboard.ServeursApp
             // redémarrage quotidien : on prévient 5 min et 1 min avant
             double before = MinutesBefore(e.RestartAt, now);
             string today = now.ToString("yyyy-MM-dd");
-            if (before > 0 && before <= 5 && r.Warned5 != today) { r.Warned5 = today; Say(e, "Redemarrage du serveur dans 5 minutes"); }
-            if (before > 0 && before <= 1 && r.Warned1 != today) { r.Warned1 = today; Say(e, "Redemarrage du serveur dans 1 minute"); }
+            Care.DailyWarnings(e, before, today);
             if (RestartDue(e.RestartAt, now, e.LastDailyRestart))
             {
                 e.LastDailyRestart = today; Servers.Save();

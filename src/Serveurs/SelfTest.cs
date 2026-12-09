@@ -367,6 +367,7 @@ namespace MyDashboard.ServeursApp
 
                 NewTests(fe, root, S, check);
                 SettingsTests(root, S, check);
+                PlusTests(root, check);
                 fdir = fe.Dir;   // déplacé pendant les tests
                 monde = Path.Combine(fdir, "monde", "monde.txt");
 

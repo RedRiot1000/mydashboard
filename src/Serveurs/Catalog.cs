@@ -74,6 +74,30 @@ namespace MyDashboard.ServeursApp
         // Rust
         public DateTime? LastWipe;
         public string LastWipeKind;
+        // ménager le PC
+        public string Priority = "normal";   // normal, jeu (plus basse quand je joue), basse
+        public int CoresLeft;                // cœurs logiques laissés libres pour mes jeux (les premiers), 0 = aucun
+        public int RamLimitGo;               // redémarrage quand la mémoire dépasse (Go), 0 = jamais
+        // messages aux joueurs
+        public List<int> WarnBefore = new List<int> { 5, 1 };   // minutes avant un redémarrage prévu
+        public bool SayBackup = true;        // prévenir pendant une sauvegarde automatique
+        public bool SayUpdate;               // prévenir quand une mise à jour du jeu est sortie
+        public List<TimedMessage> Announces = new List<TimedMessage>();
+        // console
+        public List<string> CmdHistory = new List<string>();
+        // mods
+        public bool ModsAuto;                // mettre les mods à jour tout seuls au démarrage
+        public DateTime? ModsChecked;
+        public List<string> ModsPending = new List<string>();   // « nom|version installée|dernière version »
+        public List<string> ModsBlocked = new List<string>();   // « nom|version » qui empêchait le serveur de démarrer
+    }
+
+    /// <summary>Message répété aux joueurs.</summary>
+    public class TimedMessage
+    {
+        public string Text;
+        public int Every = 60;    // minutes
+        public DateTime? Last;
     }
 
     /// <summary>Un joueur de la liste blanche.</summary>

@@ -351,7 +351,8 @@ namespace MyDashboard.ServeursApp
                 if (first && !e.WantRunning) { e.WantRunning = true; Save(); }   // lancé avant l'ouverture de MyDashboard
                 if (!r.Ready) r.Ready = CheckReady(e, g, r);
                 r.State = r.Stopping ? ServerState.Stopping : r.Ready ? ServerState.Online : ServerState.Starting;
-                if (!first) Maintenance.Tick(e, r);
+                if (r.State == ServerState.Online) ModUpdates.Confirm(e);
+                if (!first) { Maintenance.Tick(e, r); Care.Tick(e, r, mine.Select(p => p.P)); }
                 if (r.State == ServerState.Online && (DateTime.Now - r.PlayersAt).TotalSeconds >= 15) Players.RefreshAsync(e, r);
                 if (e.Game == "valheim" && (DateTime.Now - r.PlayersAt).TotalSeconds >= 10)
                 {
@@ -363,7 +364,7 @@ namespace MyDashboard.ServeursApp
                 return;
             }
 
-            if (r.Since != null) { History.CloseAll(e); History.ForgetLog(e); RustTools.StopHost(e); r.LogPlayers = null; }
+            if (r.Since != null) { Care.Stopped(e); History.CloseAll(e); History.ForgetLog(e); RustTools.StopHost(e); r.LogPlayers = null; }
             r.Since = null; r.Ready = false; r.logSize = -1; r.Players = null; r.PlayersError = null; r.PlayersAt = default(DateTime);
             if (r.Stopping)
             {
@@ -380,6 +381,14 @@ namespace MyDashboard.ServeursApp
                     return;
                 }
                 if (!r.SeenRunning && (DateTime.Now - r.StartRequested).TotalSeconds < 25) { r.State = ServerState.Starting; return; }
+                // fermé au démarrage juste après une mise à jour des mods : anciennes versions remises, puis on relance
+                if (!r.Ready && ModUpdates.Rollback(e))
+                {
+                    var rerr = Start(e);
+                    r.Message = "Le serveur ne démarrait plus après la mise à jour des mods : anciennes versions remises" + (rerr == null ? ", relancé." : ". Relance impossible : " + rerr);
+                    r.MessageBad = true;
+                    return;
+                }
                 // plantage
                 r.Restarts.RemoveAll(t => (DateTime.Now - t).TotalMinutes > 10);
                 if (e.AutoRestart && r.SeenRunning && r.Restarts.Count < 3)
@@ -464,6 +473,7 @@ namespace MyDashboard.ServeursApp
             if (r.State == ServerState.Installing) return "Installation en cours.";
             if (r.Pids.Count > 0) return null;
             if (!File.Exists(g.InstalledExe(e))) return "Le serveur n'est pas installé.";
+            ModUpdates.BeforeStart(e);
             if (Alive(e).Count == 0)
             {
                 var busy = UsedPorts(e).Where(p => LocalListeners().Contains(p)).ToList();

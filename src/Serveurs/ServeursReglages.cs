@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -47,7 +47,7 @@ namespace MyDashboard.ServeursApp
         }
 
         /// <summary>Le bloc des options du jeu ; vals contient la valeur affichée de chaque réglage (lue à l'enregistrement).</summary>
-        UIElement OptionsPanel(ServerEntry e, GameDef g, Dictionary<string, string> vals)
+        UIElement OptionsPanel(ServerEntry e, GameDef g, Dictionary<string, string> vals, int fromFiles = 0)
         {
             var outer = new StackPanel();
             var groups = new List<string>();
@@ -55,6 +55,7 @@ namespace MyDashboard.ServeursApp
             var open = new HashSet<string> { groups[0] };
             string query = "";
             bool onlyChanged = false;
+            Action render = null;
 
             // ---------- en-tête : recherche, filtre, remise à zéro
             var top = new StackPanel();
@@ -73,13 +74,52 @@ namespace MyDashboard.ServeursApp
             search.ToolTip = "Chercher un réglage (nom, description ou nom dans le fichier)";
             bar.Children.Add(search);
             top.Children.Add(bar);
-            top.Children.Add(Ui.Text("Seuls les réglages que tu changes sont écrits dans la config du jeu (à chaque démarrage) : le reste garde la valeur du fichier.", 11.5, FontWeights.Normal, "FaintText", new Thickness(0, 8, 0, 0)));
+            top.Children.Add(Ui.Text("Seuls les réglages que tu changes sont écrits dans la config du jeu (à chaque démarrage) : le reste garde la valeur du fichier."
+                + (fromFiles > 0 ? " " + fromFiles + (fromFiles > 1 ? " valeurs ont été lues" : " valeur a été lue") + " dans les fichiers du jeu (changées à la main ou par le jeu) : ce sont elles qui s'affichent." : ""), 11.5, FontWeights.Normal, "FaintText", new Thickness(0, 8, 0, 0)));
+
+            // ---------- préréglages et copie depuis un autre serveur
+            Action<string> applied = t => { render(); Shell.Current.Toast(t, "Rien n'est enregistré tant que tu n'appuies pas sur « Enregistrer »."); };
+            var presets = Presets.For(e.Game);
+            if (presets.Length > 0)
+            {
+                var pr = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
+                var pl = Ui.Text("Préréglages", 12.5, FontWeights.SemiBold, "SubText", new Thickness(0, 5, 12, 0));
+                pr.Children.Add(pl);
+                foreach (var p in presets)
+                {
+                    var pp = p;
+                    var b = Ui.Button("Ghost", p.Name, () => { int n = Presets.Apply(g, pp, vals); applied("Préréglage « " + pp.Name + " » : " + n + (n > 1 ? " réglages posés" : " réglage posé")); });
+                    b.Margin = new Thickness(0, 0, 6, 6); b.Padding = new Thickness(10, 4, 10, 4); b.FontSize = 12; b.IsEnabled = !still;
+                    b.ToolTip = p.Desc + "\n" + string.Join("\n", p.Values.Select(v => { var o = Presets.Find(g, v[0]); return o == null ? v[0] + " = " + v[1] : o.Label + " : " + Shown(o, v[1]); }));
+                    pr.Children.Add(b);
+                }
+                top.Children.Add(pr);
+            }
+            List<ServerEntry> others; lock (Servers.Gate) others = Servers.Data.Servers.Where(x => x.Game == e.Game && x.Id != e.Id).ToList();
+            if (others.Count > 0)
+            {
+                var cr = new WrapPanel { Margin = new Thickness(0, presets.Length > 0 ? 2 : 12, 0, 0) };
+                cr.Children.Add(Ui.Text("Copier depuis", 12.5, FontWeights.SemiBold, "SubText", new Thickness(0, 5, 12, 0)));
+                foreach (var o in others.Take(6))
+                {
+                    var from = o;
+                    var b = Ui.Button("Ghost", Ui.IconLabel("", o.Name), () =>
+                    {
+                        if (MessageBox.Show(Window.GetWindow(this), "Reprendre tous les réglages de jeu de « " + from.Name + " » ?\n\nLes textes (nom, mot de passe, messages, graine…) ne sont pas copiés.\nRien n'est enregistré tant que tu n'appuies pas sur « Enregistrer ».",
+                            "Serveurs", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+                        int n = Presets.CopyFrom(g, from, vals);
+                        applied("Réglages de « " + from.Name + " » repris : " + n + (n > 1 ? " différences" : " différence"));
+                    });
+                    b.Margin = new Thickness(0, 0, 6, 6); b.Padding = new Thickness(10, 4, 10, 4); b.FontSize = 12; b.IsEnabled = !still;
+                    cr.Children.Add(b);
+                }
+                top.Children.Add(cr);
+            }
             var topCard = Ui.Card(top, new Thickness(20, 14, 20, 16)); topCard.Margin = new Thickness(0, 0, 0, 12);
             outer.Children.Add(topCard);
 
             var list = new StackPanel();
             outer.Children.Add(list);
-            Action render = null;
 
             Func<OptionDef, bool> matches = o =>
             {
