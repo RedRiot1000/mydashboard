@@ -21,7 +21,7 @@ namespace MyDashboard.FichiersApp
         FichiersPage page;
         public override string Id { get { return "fichiers"; } }
         public override string Title { get { return "Fichiers"; } }
-        public override string Blurb { get { return "Renommer en masse, convertir images, vidéos et sons, et trouver qui bloque un fichier."; } }
+        public override string Blurb { get { return "Retrouver un fichier sur tous les disques en un instant, renommer en masse, convertir, et trouver qui bloque un fichier."; } }
         public override string Glyph { get { return "\uE8B7"; } }
         public override Color[] Colors { get { return FichiersPage.Palette; } }
         protected override FrameworkElement Build() { page = new FichiersPage(Shell.Current.Still); return page; }
@@ -30,18 +30,19 @@ namespace MyDashboard.FichiersApp
         public override bool Busy { get { return page != null && page.Converting; } }
         public override string BusyText { get { return "Une conversion est en cours dans « Fichiers »."; } }
         public override void Cancel() { if (page != null) page.StopConvert(); }
-        /// <summary>Rendus : 0 renommer, 1 convertir, 2 fichier bloqué (programmes trouvés), 3 fichier libéré.</summary>
+        /// <summary>Rendus : 0 renommer, 1 convertir, 2 fichier bloqué (programmes trouvés), 3 fichier libéré, 5 rechercher, 6 rechercher + disques.</summary>
         public override void SelectTab(int i) { var v = View; page.Demo(i); }
     }
 
-    public class FichiersPage : Grid
+    public partial class FichiersPage : Grid
     {
         public static readonly Color[] Palette = { Modules.C("#A16207"), Modules.C("#CA8A04"), Modules.C("#EAB308") };
         static readonly Color Green = Modules.C("#34D399"), Red = Modules.C("#F87171"), Amber = Modules.C("#FBBF24");
         static readonly CultureInfo Fr = CultureInfo.GetCultureInfo("fr-FR");
         readonly bool still;
         readonly StackPanel renameView = new StackPanel(), convertView = new StackPanel(), lockView = new StackPanel();
-        readonly RadioButton tabRename, tabConvert, tabLock;
+        readonly RadioButton tabRename, tabConvert, tabLock, tabSearch;
+        ScrollViewer mainScroll;
         int tab;
 
         public FichiersPage(bool still)
@@ -53,22 +54,26 @@ namespace MyDashboard.FichiersApp
 
             var head = new DockPanel { Margin = new Thickness(0, 0, 10, 14) };
             var tabs = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            tabRename = Seg("\uE8AC", "Renommer", true); tabConvert = Seg("\uE8AB", "Convertir", false); tabLock = Seg("\uE72E", "Fichier bloqué", false);
-            tabs.Children.Add(tabRename); tabs.Children.Add(tabConvert); tabs.Children.Add(tabLock);
-            tabRename.Checked += (s, e) => SetTab(0); tabConvert.Checked += (s, e) => SetTab(1); tabLock.Checked += (s, e) => SetTab(2);
+            tabSearch = Seg("\uE721", "Rechercher", false); tabRename = Seg("\uE8AC", "Renommer", true); tabConvert = Seg("\uE8AB", "Convertir", false); tabLock = Seg("\uE72E", "Fichier bloqué", false);
+            tabs.Children.Add(tabSearch); tabs.Children.Add(tabRename); tabs.Children.Add(tabConvert); tabs.Children.Add(tabLock);
+            tabRename.Checked += (s, e) => SetTab(0); tabConvert.Checked += (s, e) => SetTab(1); tabLock.Checked += (s, e) => SetTab(2); tabSearch.Checked += (s, e) => SetTab(3);
             DockPanel.SetDock(tabs, Dock.Right); head.Children.Add(tabs);
             var titleRow = new StackPanel { Orientation = Orientation.Horizontal };
             titleRow.Children.Add(Ui.GlyphTile("\uE8B7", 42, 20, 13, Palette));
             var tt = new StackPanel { Margin = new Thickness(13, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             tt.Children.Add(Ui.Text("Fichiers", 22, FontWeights.Bold, "Text", new Thickness(0)));
-            tt.Children.Add(Ui.Text("Renommer, convertir, débloquer", 12, FontWeights.Normal, "FaintText", new Thickness(0, -2, 0, 0)));
+            tt.Children.Add(Ui.Text("Rechercher, renommer, convertir, débloquer", 12, FontWeights.Normal, "FaintText", new Thickness(0, -2, 0, 0)));
             titleRow.Children.Add(tt);
             head.Children.Add(titleRow);
             DockPanel.SetDock(head, Dock.Top); outer.Children.Add(head);
 
             var host = new Grid();
             foreach (var v in new[] { renameView, convertView, lockView }) { v.Margin = new Thickness(0, 0, 10, 18); host.Children.Add(v); }
-            outer.Children.Add(new ScrollViewer { Content = host, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+            mainScroll = new ScrollViewer { Content = host, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            BuildSearch();
+            var mainGrid = new Grid();
+            mainGrid.Children.Add(mainScroll); mainGrid.Children.Add(searchView);
+            outer.Children.Add(mainGrid);
 
             BuildRename(); BuildConvert(); BuildLock();
             SetTab(0);
@@ -91,9 +96,12 @@ namespace MyDashboard.FichiersApp
             renameView.Visibility = t == 0 ? Visibility.Visible : Visibility.Collapsed;
             convertView.Visibility = t == 1 ? Visibility.Visible : Visibility.Collapsed;
             lockView.Visibility = t == 2 ? Visibility.Visible : Visibility.Collapsed;
-            var rb = t == 0 ? tabRename : t == 1 ? tabConvert : tabLock;
+            mainScroll.Visibility = t == 3 ? Visibility.Collapsed : Visibility.Visible;
+            searchView.Visibility = t == 3 ? Visibility.Visible : Visibility.Collapsed;
+            var rb = t == 0 ? tabRename : t == 1 ? tabConvert : t == 2 ? tabLock : tabSearch;
             if (rb.IsChecked != true) rb.IsChecked = true;
             if (t == 0) RefreshUndo();
+            if (t == 3) EnterSearch();
         }
 
         /// <summary>Fichiers glissés sur la fenêtre ou envoyés depuis l'explorateur : vers l'onglet ouvert.</summary>
@@ -101,6 +109,7 @@ namespace MyDashboard.FichiersApp
         {
             if (tab == 0) AddRename(paths);
             else if (tab == 1) AddConvert(paths);
+            else if (tab == 3) { if (paths.Count > 0) searchBox.Text = Path.GetFileNameWithoutExtension(paths[0].TrimEnd('\\')); }
             else if (paths.Count > 0) CheckLock(paths[0]);
         }
 
@@ -938,6 +947,7 @@ namespace MyDashboard.FichiersApp
                 SetTab(0); RefreshPreview();
             }
             else if (i == 4) { jobs.Clear(); SetTab(1); RefreshConvert(); }
+            else if (i == 5 || i == 6) DemoSearch(i == 6);
             else if (i == 1)
             {
                 jobs.Clear();

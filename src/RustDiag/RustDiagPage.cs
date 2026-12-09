@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -17,7 +17,7 @@ namespace MyDashboard.RustDiagApp
     /// La page « Pourquoi ça lag ? » : en haut le bilan « Vérifier maintenant », puis le suivi de la partie en cours
     /// (mesures en direct, courbes) et un verdict par lag signalé.
     /// </summary>
-    public class RustDiagPage : Grid
+    public partial class RustDiagPage : Grid
     {
         public const int HotkeyId = 0x5253;
         public const string DefaultKey = "Ctrl+F9";
@@ -148,6 +148,7 @@ namespace MyDashboard.RustDiagApp
             liveBox.Visibility = Visibility.Collapsed;
             body.Children.Add(liveBox);
             body.Children.Add(dropList);
+            body.Children.Add(historyBox);
 
             var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = body, Padding = new Thickness(0, 0, 6, 0) };
             Grid.SetRow(scroll, 1);
@@ -157,7 +158,7 @@ namespace MyDashboard.RustDiagApp
             RenderDrops();
             UpdateHeader();
             timer.Tick += (s, e) => Tick();
-            if (still) LoadDemo();
+            if (still) { LoadDemo(); DemoHistory(); } else LoadHistory();
         }
 
         // ------------------------------------------------------------ « Vérifier maintenant »
@@ -308,6 +309,7 @@ namespace MyDashboard.RustDiagApp
             UnregisterKey();
             markBtn.IsEnabled = false;
             UpdateHeader();
+            LoadHistory();
         }
 
         // le raccourci n'est pris que pendant une partie

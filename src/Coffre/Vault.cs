@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
@@ -31,6 +31,8 @@ namespace MyDashboard.CoffreApp
         public string Url { get { return S("url"); } set { D["url"] = value ?? ""; } }
         public string Notes { get { return S("notes"); } set { D["notes"] = value ?? ""; } }
         public string Category { get { return S("category"); } set { D["category"] = value ?? ""; } }
+        /// <summary>Clé de double authentification (facultative) : clé secrète ou lien otpauth://.</summary>
+        public string Totp { get { return S("totp"); } set { if (string.IsNullOrEmpty(value)) D.Remove("totp"); else D["totp"] = value; } }
         public bool Favorite { get { object v; return D.TryGetValue("favorite", out v) && v is bool && (bool)v; } set { D["favorite"] = value; } }
         public double Created { get { return N("created"); } }
         public double Modified { get { return N("modified"); } }
@@ -403,6 +405,7 @@ namespace MyDashboard.CoffreApp
                     { "id", Guid.NewGuid().ToString("N") }, { "site", g("site") }, { "username", g("username") }, { "email", g("email") }, { "password", g("password") },
                     { "url", g("url") }, { "notes", g("notes") }, { "apps", new object[0] }, { "category", category ?? "" }, { "favorite", false }, { "created", now }, { "modified", now }
                 }));
+                if (g("totp").Length > 0 && Otp.Parse(g("totp")) != null) Entries[Entries.Count - 1].Totp = g("totp");
                 n++;
             }
             if (n > 0) Save();

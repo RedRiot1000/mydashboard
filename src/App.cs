@@ -91,6 +91,8 @@ namespace MyDashboard
             if (sat >= 0 && sat + 1 < args.Length) { SanteApp.SelfTest.Run(args[sat + 1]); return; }
             int vet = Array.IndexOf(args, "--veille-test");
             if (vet >= 0 && vet + 1 < args.Length) { VeilleApp.SelfTest.Run(args[vet + 1], vet + 2 < args.Length ? args[vet + 2] : null); return; }
+            int rsh = Array.IndexOf(args, "--recherche-test");
+            if (rsh >= 0 && rsh + 2 < args.Length) { FichiersApp.SearchTest.Run(args[rsh + 1], args[rsh + 2], rsh + 3 < args.Length ? args[rsh + 3] : null); return; }
             int fit = Array.IndexOf(args, "--fichiers-test");
             if (fit >= 0 && fit + 1 < args.Length) { FichiersApp.SelfTest.Run(args[fit + 1]); return; }
             int mvr = Array.IndexOf(args, "--mods-vrai");
@@ -125,6 +127,8 @@ namespace MyDashboard
             int rt = Array.IndexOf(args, "--rustdiag-selftest");
             if (rt >= 0 && rt + 1 < args.Length) { RustDiagApp.RustDiagModule.SelfTest(args[rt + 1]); return; }
             // « Vérifier maintenant » + deux mesures réelles, sans fenêtre (lecture seule)
+            int lht = Array.IndexOf(args, "--lag-historique-test");
+            if (lht >= 0 && lht + 2 < args.Length) { RustDiagApp.HistoryTest.Run(args[lht + 1], args[lht + 2]); return; }
             int lt = Array.IndexOf(args, "--lag-test");
             if (lt >= 0 && lt + 1 < args.Length) { RustDiagApp.RustDiagModule.LagTest(args[lt + 1]); return; }
 

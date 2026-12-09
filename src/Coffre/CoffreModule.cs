@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -62,6 +62,7 @@ namespace MyDashboard.CoffreApp
         string query = "", filter = "all", openId;
         bool showGen;
         Dictionary<string, List<Issue>> issues { get { return CoffreCore.Issues; } }
+        readonly List<Action> otpTicks = new List<Action>();
         Dictionary<string, int> pwned { get { return CoffreCore.Pwned; } set { CoffreCore.Pwned = value; } }
         readonly ContentControl pairHost = new ContentControl();
         bool busy, recoveryMode, mustNewPassword, oldAppOpen, demoHello, pwnedChecked;
@@ -114,6 +115,10 @@ namespace MyDashboard.CoffreApp
             var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
             t.Tick += (s, e) => Tick();
             t.Start();
+            // codes à 6 chiffres affichés : mis à jour chaque seconde, seulement quand la page est visible
+            var ot = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            ot.Tick += (s, e) => { if (IsVisible && vault.Unlocked) foreach (var a in otpTicks.ToList()) a(); };
+            ot.Start();
             Task.Run(() => OldAppRunning()).ContinueWith(r => Dispatcher.BeginInvoke(new Action(() => { oldAppOpen = r.Result; if (vault.Unlocked) Render(); })));
             Render();
         }
@@ -688,6 +693,7 @@ namespace MyDashboard.CoffreApp
         {
             if (listPanel == null) return;
             listPanel.Children.Clear();
+            otpTicks.Clear();
             if (openId == "new") listPanel.Children.Add(Editor(null));
             var l = Visible();
             if (vault.Entries.Count == 0 && openId != "new")
@@ -732,6 +738,29 @@ namespace MyDashboard.CoffreApp
                 Grid.SetColumn(p, 2); g.Children.Add(p);
             }
             var btns = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
+            var otp = e.Totp.Length > 0 ? Otp.Parse(e.Totp) : null;
+            if (otp != null)
+            {
+                // code à 6 chiffres en direct : un clic le copie
+                var code = Ui.Text("", 13.5, FontWeights.SemiBold, "Text", new Thickness(0));
+                code.FontFamily = new FontFamily("Consolas"); code.VerticalAlignment = VerticalAlignment.Center;
+                var left = Ui.Text("", 11, FontWeights.Normal, "FaintText", new Thickness(6, 0, 0, 0)); left.VerticalAlignment = VerticalAlignment.Center;
+                var cp2 = new StackPanel { Orientation = Orientation.Horizontal };
+                cp2.Children.Add(Ui.Icon("", 12)); cp2.Children.Add(new Border { Width = 6 }); cp2.Children.Add(code); cp2.Children.Add(left);
+                var ob = new Button { Content = cp2, Style = (Style)FindResource("Link"), Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
+                ob.ToolTip = "Code de double authentification : clique pour le copier";
+                Action refresh = () =>
+                {
+                    int s = Otp.Left(otp);
+                    code.Text = Otp.Pretty(Otp.Now(otp));
+                    left.Text = s + " s";
+                    left.Foreground = s <= 5 ? new SolidColorBrush(Amber) : (Brush)FindResource("FaintText");
+                };
+                refresh();
+                otpTicks.Add(refresh);
+                ob.Click += (s, ev) => Copy("Code à " + otp.Digits + " chiffres", Otp.Now(otp));
+                btns.Children.Add(ob);
+            }
             var cu = IconBtn("\uE77B", "Copier l'identifiant" + (e.Login.Length > 0 ? " (" + e.Login + ")" : ""), () => Copy("Identifiant", e.Login)); cu.IsEnabled = e.Login.Length > 0;
             var cp = IconBtn("\uE8D7", "Copier le mot de passe", () => Copy("Mot de passe", e.Password)); cp.IsEnabled = e.Password.Length > 0;
             var site = Web(e.Url) ?? (e.Site.Contains(".") && !e.Site.Contains(" ") ? Web(e.Site) : null);
@@ -826,7 +855,7 @@ namespace MyDashboard.CoffreApp
 
             // « Plus » : le reste, replié
             var more = new StackPanel { Visibility = Visibility.Collapsed };
-            bool hasMore = !isNew && (e.Email.Length > 0 || e.Notes.Length > 0 || e.Apps.Count > 0);
+            bool hasMore = !isNew && (e.Email.Length > 0 || e.Notes.Length > 0 || e.Apps.Count > 0 || e.Totp.Length > 0);
             more.Children.Add(Row("E-mail", fMail));
             var catChoices = new List<string[]> { new[] { "", "Aucune" } };
             catChoices.AddRange(vault.Categories.Select(c => new[] { c, c }));
@@ -836,6 +865,23 @@ namespace MyDashboard.CoffreApp
             more.Children.Add(Row("Notes", fNotes));
             var fApps = Field("Programmes Windows remplis par " + AutoType.KeyName + " (ex. steamwebhelper.exe)", isNew ? "" : string.Join(", ", e.Apps));
             more.Children.Add(Row("Applis", fApps));
+            // double authentification : facultative
+            var fOtp = Field("Facultatif : clé de double authentification donnée par le site (ou lien otpauth://)", isNew ? "" : e.Totp);
+            fOtp.FontFamily = new FontFamily("Consolas");
+            var otpInfo = Small("");
+            Action otpUpd = () =>
+            {
+                var tx = fOtp.Text.Trim();
+                if (tx.Length == 0) { otpInfo.Text = "Rien à mettre si le compte n'a pas de double authentification. Sinon, sur le site : « Ajouter une appli d'authentification » → « Je ne peux pas scanner » → copie la clé ici."; otpInfo.Foreground = (Brush)FindResource("FaintText"); return; }
+                string why; var k = Otp.Parse(tx, out why);
+                if (k == null) { otpInfo.Text = "Clé pas reconnue : " + why + "."; otpInfo.Foreground = new SolidColorBrush(Red); return; }
+                otpInfo.Text = "Code actuel : " + Otp.Pretty(Otp.Now(k)) + " (change toutes les " + k.Period + " s). Tape-le sur le site pour finir d'activer la double authentification.";
+                otpInfo.Foreground = new SolidColorBrush(Green);
+            };
+            fOtp.TextChanged += (s, ev) => otpUpd();
+            otpUpd();
+            var otpBox = new StackPanel(); otpBox.Children.Add(fOtp); otpBox.Children.Add(otpInfo);
+            more.Children.Add(Row("Code 2FA", otpBox));
             var favT = Ui.Toggle("Favori (en haut de la liste)", fav, v => fav = v); favT.Margin = new Thickness(0, 6, 0, 6);
             more.Children.Add(Row("", favT));
             if (!isNew)
@@ -844,11 +890,11 @@ namespace MyDashboard.CoffreApp
                 more.Children.Add(Row("", Small(info)));
             }
             Button moreBtn = null;
-            moreBtn = Ui.Button("Link", hasMore ? "Moins" : "Plus : e-mail, catégorie, notes, applis", () =>
+            moreBtn = Ui.Button("Link", hasMore ? "Moins" : "Plus : e-mail, catégorie, notes, applis, code 2FA", () =>
             {
                 bool show = more.Visibility != Visibility.Visible;
                 more.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-                moreBtn.Content = show ? "Moins" : "Plus : e-mail, catégorie, notes, applis";
+                moreBtn.Content = show ? "Moins" : "Plus : e-mail, catégorie, notes, applis, code 2FA";
             });
             if (hasMore) more.Visibility = Visibility.Visible;
             moreBtn.HorizontalAlignment = HorizontalAlignment.Left; moreBtn.Margin = new Thickness(120, 0, 0, 6);
@@ -862,6 +908,8 @@ namespace MyDashboard.CoffreApp
                 var site = fSite.Text.Trim(); var url = fUrl.Text.Trim();
                 if (site.Length == 0 && url.Length > 0) site = Importer.SiteName("", Web(url) ?? url);
                 if (site.Length == 0) { err.Text = "Donne au moins un nom (ou l'adresse du site)."; err.Visibility = Visibility.Visible; return; }
+                var otpText = fOtp.Text.Trim();
+                if (otpText.Length > 0 && Otp.Parse(otpText) == null) { err.Text = "La clé de double authentification n'est pas reconnue : corrige-la ou vide la case."; err.Visibility = Visibility.Visible; return; }
                 if (still) return;
                 try
                 {
@@ -869,12 +917,12 @@ namespace MyDashboard.CoffreApp
                     if (isNew)
                     {
                         var ne = vault.Add(site, fUser.Text.Trim(), p, url, fNotes.Text, fMail.Text.Trim(), category, fav);
-                        if (fApps.Text.Trim().Length > 0) vault.Update(ne, x => x.Apps = AppList(fApps.Text));
+                        if (fApps.Text.Trim().Length > 0 || otpText.Length > 0) vault.Update(ne, x => { x.Apps = AppList(fApps.Text); x.Totp = otpText; });
                         openId = null; query = ""; Analyze(); Toast(site + " ajouté");
                     }
                     else
                     {
-                        vault.Update(e, x => { x.Site = site; x.Username = fUser.Text.Trim(); x.Password = p; x.Url = url; x.Email = fMail.Text.Trim(); x.Notes = fNotes.Text; x.Category = category; x.Favorite = fav; x.Apps = AppList(fApps.Text); });
+                        vault.Update(e, x => { x.Site = site; x.Username = fUser.Text.Trim(); x.Password = p; x.Url = url; x.Email = fMail.Text.Trim(); x.Notes = fNotes.Text; x.Category = category; x.Favorite = fav; x.Apps = AppList(fApps.Text); x.Totp = otpText; });
                         openId = null; Analyze(); Toast(site + " enregistré");
                     }
                 }
@@ -1646,6 +1694,7 @@ namespace MyDashboard.CoffreApp
                     { "password", d[2] }, { "url", d[3] }, { "notes", "" }, { "apps", new object[0] }, { "category", d[4] }, { "favorite", d[5] }, { "created", now - (int)d[6] * day }, { "modified", now - (int)d[6] * day } });
                 vault.Entries.Add(e);
             }
+            foreach (var n in new[] { "Discord", "Gmail", "Epic Games" }) vault.Entries.First(e => e.Site == n).Totp = "JBSWY3DPEHPK3PXP" + n.Substring(0, 1).ToUpperInvariant();
             vault.Save();
             CoffreSettings.Set("backup_dir", Path.Combine(dir, "MEGA", CloudBackup.FolderName));
             CoffreSettings.Set("last_backup", now - 3600);

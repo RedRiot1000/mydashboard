@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -332,12 +332,12 @@ namespace MyDashboard.CoffreApp
 
     public class ImportItem
     {
-        public string Site = "", Url = "", Username = "", Email = "", Password = "", Notes = "";
+        public string Site = "", Url = "", Username = "", Email = "", Password = "", Notes = "", Totp = "";
         public string State = "new";      // new, same (déjà là), changed (même compte, autre mot de passe)
         public Entry Twin;
         public bool Checked;
         public string Choice = "skip";   // compte déjà là avec un autre mot de passe : skip, replace (remplacer), both (garder les deux)
-        public Dictionary<string, string> ToDict() { return new Dictionary<string, string> { { "site", Site }, { "url", Url }, { "username", Username }, { "email", Email }, { "password", Password }, { "notes", Notes } }; }
+        public Dictionary<string, string> ToDict() { return new Dictionary<string, string> { { "site", Site }, { "url", Url }, { "username", Username }, { "email", Email }, { "password", Password }, { "notes", Notes }, { "totp", Totp } }; }
     }
 
     /// <summary>Import des mots de passe exportés par un navigateur (Chrome, Brave, Opera, Edge, Firefox, Bitwarden, LastPass…) au format CSV.</summary>
@@ -348,6 +348,7 @@ namespace MyDashboard.CoffreApp
             { "url", new[] { "url", "login_uri", "website", "origin", "web site", "site web", "adresse" } },
             { "username", new[] { "username", "login_username", "login", "user", "user name", "identifiant", "nom d'utilisateur" } },
             { "password", new[] { "password", "login_password", "pass", "mot de passe" } },
+            { "totp", new[] { "totp", "login_totp", "otpauth", "otp", "2fa", "one-time password", "authenticator key" } },
             { "name", new[] { "name", "title", "titre", "nom" } },
             { "notes", new[] { "note", "notes", "extra", "comment", "comments" } },
             { "email", new[] { "email", "e-mail", "mail" } },
@@ -455,7 +456,7 @@ namespace MyDashboard.CoffreApp
                 if (pw.Length == 0) continue;
                 string url = get("url"), user = get("username"), mail = get("email");
                 if (mail.Length == 0 && user.Contains("@") && !user.Contains(" ") && user.Split('@').Last().Contains(".")) { mail = user; user = ""; }
-                var it = new ImportItem { Site = SiteName(get("name"), url), Url = url, Username = user, Email = mail, Password = pw, Notes = get("notes") };
+                var it = new ImportItem { Site = SiteName(get("name"), url), Url = url, Username = user, Email = mail, Password = pw, Notes = get("notes"), Totp = get("totp") };
                 var k = (Host(url).Length > 0 ? Host(url) : it.Site.ToLowerInvariant()) + "\u0001" + user.ToLowerInvariant() + "\u0001" + mail.ToLowerInvariant() + "\u0001" + pw;
                 if (!seen.Add(k)) continue;
                 res.Add(it);

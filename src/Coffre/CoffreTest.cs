@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -164,7 +164,7 @@ namespace MyDashboard.CoffreApp
                 check(p2.Length == 11 && char.IsDigit(p2[9]) && char.IsDigit(p2[10]) && p2.Count(c => c == '*') >= 2 && !p2.Substring(0, 9).Any(char.IsDigit), "Chiffres groupés à la fin, symbole « * » seulement : " + p2);
                 o = Gen.Defaults(); o["mode"] = "words";
                 var w = Gen.Make(o);
-                check(w.Split('-').Length == 5 && char.IsUpper(w[0]) && char.IsDigit(w[w.Length - 3]), "Phrase de passe : " + w + " (" + (int)Gen.Bits(o) + " bits)");
+                check(w.Substring(0, w.Length - 1).Split('-').Length == 5 && char.IsUpper(w[0]) && char.IsDigit(w[w.Length - 3]), "Phrase de passe : " + w + " (" + (int)Gen.Bits(o) + " bits)");
                 o["mode"] = "pin";
                 check(System.Text.RegularExpressions.Regex.IsMatch(Gen.Make(o), "^[0-9]{6}$"), "Code PIN à 6 chiffres");
                 var d = Gen.Defaults();
@@ -244,6 +244,33 @@ namespace MyDashboard.CoffreApp
                 CoffreSettings.Set("md_idle_minutes", 15);
                 var back = File.ReadAllText(Path.Combine(VaultFile.DataDir, "settings.json"));
                 check(back.Contains("\"mobile_pc_id\":\"abc\"") && back.Contains("md_idle_minutes"), "Réglages enregistrés sans perdre ceux de CoffreFort");
+            });
+
+            step("Double authentification", () =>
+            {
+                // vecteurs de la RFC 6238 (annexe B)
+                var k1 = Otp.Parse("otpauth://totp/Essai:moi%40ici.fr?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=Essai&digits=8");
+                Func<OtpKey, long, string> at = (k, t) => Otp.Code(k, new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(t));
+                check(k1 != null && k1.Issuer == "Essai" && k1.Account == "moi@ici.fr" && at(k1, 59) == "94287082" && at(k1, 1111111109) == "07081804" && at(k1, 1234567890) == "89005924" && at(k1, 2000000000) == "69279037",
+                    "Codes SHA-1 conformes à la RFC 6238 (lien otpauth lu : site, compte, 8 chiffres)");
+                var k256 = new OtpKey { Secret = U("12345678901234567890123456789012"), Digits = 8, Algo = "SHA256" };
+                var k512 = new OtpKey { Secret = U("1234567890123456789012345678901234567890123456789012345678901234"), Digits = 8, Algo = "SHA512" };
+                check(at(k256, 59) == "46119246" && at(k256, 1111111109) == "68084774" && at(k512, 59) == "90693936" && at(k512, 1111111109) == "25091201", "Codes SHA-256 et SHA-512 conformes à la RFC 6238");
+                var k6 = Otp.Parse("gezd gnbv gy3t qojq gezd gnbv gy3t qojq");
+                check(k6 != null && k6.Digits == 6 && at(k6, 59) == "287082" && Otp.Pretty("287082") == "287 082", "Clé seule (minuscules, espaces) : code à 6 chiffres");
+                string why;
+                check(Otp.Parse("pas une clé !", out why) == null && why != null && Otp.Parse("otpauth://hotp/x?secret=GEZDGNBV") == null && Otp.Parse("") == null, "Clé fausse refusée avec la raison");
+                check(Otp.Left(k6) >= 1 && Otp.Left(k6) <= 30, "Secondes avant le code suivant");
+
+                // facultatif : un compte sans clé n'a pas de code ; import d'une colonne totp
+                var e = new Entry(new Dictionary<string, object> { { "id", "x" }, { "site", "A" } });
+                check(e.Totp == "" && !e.D.ContainsKey("totp"), "Compte sans double authentification : rien d'ajouté");
+                e.Totp = "GEZDGNBVGY3TQOJQ"; e.Totp = "";
+                check(!e.D.ContainsKey("totp"), "Clé retirée : le champ disparaît du compte");
+                var csv = Path.Combine(dir, "import-2fa.csv");
+                File.WriteAllText(csv, "name,login_uri,login_username,login_password,login_totp\r\nSteam,https://store.steampowered.com,moi,mdp1,GEZDGNBVGY3TQOJQ\r\nDiscord,https://discord.com,moi,mdp2,\r\n");
+                var items = Importer.Read(csv);
+                check(items.Count == 2 && items.First(i => i.Site.StartsWith("Steam", StringComparison.OrdinalIgnoreCase)).Totp == "GEZDGNBVGY3TQOJQ" && items.First(i => i.Site.StartsWith("Discord", StringComparison.OrdinalIgnoreCase)).Totp == "", "Import CSV : la colonne de double authentification est reprise");
             });
 
             step("Windows Hello", () =>

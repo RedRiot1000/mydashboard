@@ -3,6 +3,20 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.5.3 — 9 décembre 2026
+- **Fichiers › Rechercher** (nouvel onglet) : retrouve n'importe quel fichier ou dossier sur tes disques en tapant une partie de son nom. Les résultats tombent à chaque lettre.
+  - Plusieurs mots = tous présents. Pas besoin des accents ni des majuscules. `*.pdf` ou `ext:mp4;mkv` pour un type.
+  - Filtres Tout / Fichiers / Dossiers, tri par pertinence, date, taille ou nom.
+  - Double-clic ou Entrée pour ouvrir, Ctrl+Entrée pour l'afficher dans son dossier, Ctrl+C pour copier le chemin (aussi au clic droit).
+  - La première lecture des disques prend une à quelques minutes ; ensuite l'index est gardé et tenu à jour en direct pendant que MyDashboard est ouvert.
+  - Tu choisis les disques à fouiller. Un disque en mauvais état dans « Santé des disques » est laissé de côté par défaut.
+- **Pourquoi ça lag ?** :
+  - **Historique des parties** : chaque partie suivie avec sa durée, ses lags signalés (PC ou connexion) et ses moyennes (fil principal, processeur, carte graphique, température, RAM, ping).
+  - **Avant / après** : pose un repère quand tu changes quelque chose (pilote, réglage, câble…). Les parties d'avant et d'après sont comparées jeu par jeu, en vert ce qui va mieux, en rouge ce qui va moins bien.
+- **Coffre-fort** :
+  - **Codes de double authentification** (facultatifs) : colle la clé donnée par le site dans « Plus › Code 2FA ». Le code à 6 chiffres s'affiche dans la liste avec les secondes restantes, et un clic le copie. Rien ne t'oblige à en mettre, et le coffre s'ouvre toujours sans.
+  - Les clés 2FA sont reprises à l'import depuis Bitwarden, 1Password et les autres gestionnaires.
+
 ## 0.5.2 — 9 décembre 2026
 - **Serveurs › Réglages** :
   - **Préréglages** en un clic : Boosté ×3, Boosté ×10, Détente, Hardcore… selon le jeu (Ark, Valheim, Palworld, Zomboid, V Rising, Enshrouded, Minecraft, Rust, Factorio). Une bulle montre ce que chacun change.
