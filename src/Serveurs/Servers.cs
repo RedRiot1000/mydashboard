@@ -475,8 +475,10 @@ namespace MyDashboard.ServeursApp
                 if (e.Game == "rust") { var me = RustTools.StartHost(e); if (me != null) return "Carte personnalisée : " + me + "."; }
                 if (e.Game == "valheim" && (e.Whitelist || (e.Allowed != null && e.Allowed.Count > 0))) History.ApplyNative(e);
                 if (g.Prepare != null) g.Prepare(e);
+                var sp = Settings.Apply(e);
+                if (sp.Count > 0) Warn("Réglages de " + e.Name, string.Join("\n", sp));
                 exe = g.ExePath(e);
-                args = g.Args(e);
+                args = g.Args(e) + Settings.Args(e);
             }
             catch (Exception ex) { return ex.Message; }
 

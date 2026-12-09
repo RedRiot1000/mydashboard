@@ -1504,40 +1504,10 @@ namespace MyDashboard.ServeursApp
             }
             content.Children.Add(Section("Général", gen, null));
 
-            // ---------- options du jeu
-            var getters = new Dictionary<string, Func<string>>();
-            if (g.Options.Length > 0)
-            {
-                var op = new StackPanel { Width = 640, HorizontalAlignment = HorizontalAlignment.Left };
-                foreach (var o in g.Options)
-                {
-                    string cur = Catalog.O(e, o.Key);
-                    if (o.Kind == OptKind.Bool)
-                    {
-                        bool val = cur == "true";
-                        var t = Ui.Toggle(o.Label, val, on => { });
-                        t.Margin = new Thickness(0, 14, 0, 0); t.IsEnabled = !still;
-                        op.Children.Add(t);
-                        if (o.Hint != null) op.Children.Add(Ui.Text(o.Hint, 11.5, FontWeights.Normal, "FaintText", new Thickness(0, 4, 0, 0)));
-                        var tt = t;
-                        getters[o.Key] = () => tt.IsChecked == true ? "true" : "false";
-                    }
-                    else if (o.Kind == OptKind.Choice)
-                    {
-                        string sel = cur;
-                        Row(op, o.Label, Chips("o-" + e.Id + o.Key, o.Choices, cur, v => sel = v), o.Hint);
-                        getters[o.Key] = () => sel;
-                    }
-                    else
-                    {
-                        var f = Field(cur);
-                        if (o.Kind != OptKind.Text) { f.Width = 120; f.HorizontalAlignment = HorizontalAlignment.Left; }
-                        Row(op, o.Label, f, o.Hint);
-                        getters[o.Key] = () => f.Text.Trim();
-                    }
-                }
-                content.Children.Add(Section("Options de " + g.Name, op, "Ce qui est réglé ici est écrit dans la config du jeu à chaque démarrage."));
-            }
+            // ---------- options du jeu (catégories, recherche : ServeursReglages.cs)
+            var vals = new Dictionary<string, string>();
+            foreach (var o in g.Options) vals[o.Key] = Catalog.O(e, o.Key);
+            if (g.Options.Length > 0) content.Children.Add(OptionsPanel(e, g, vals));
 
             // ---------- mods
             if (g.ModsNote != null)
@@ -1572,7 +1542,7 @@ namespace MyDashboard.ServeursApp
             extra.FontFamily = new FontFamily("Consolas");
             Row(adv, "Arguments en plus", extra, "Ajoutés à la fin de la ligne de lancement (pour une option qui n'est pas dans cette page).");
             string line;
-            try { line = "\"" + g.ExePath(e) + "\" " + g.Args(e); } catch (Exception ex) { line = "(pas encore calculable : " + ex.Message + ")"; }
+            try { line = "\"" + g.ExePath(e) + "\" " + g.Args(e) + Settings.Args(e); } catch (Exception ex) { line = "(pas encore calculable : " + ex.Message + ")"; }
             line = line.Replace(e.RconPassword ?? "\u0001", "••••••");
             if (!string.IsNullOrEmpty(e.Password)) line = line.Replace(e.Password, "••••••");
             var lt = new TextBox { Text = line, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, FontFamily = new FontFamily("Consolas"), FontSize = 11.5,
@@ -1617,7 +1587,7 @@ namespace MyDashboard.ServeursApp
                 else if (!int.TryParse(port.Text.Trim(), out p) || p < 1024 || p > 64000) err = "Le port doit être un nombre entre 1024 et 64000.";
                 else if (ram != null && (!int.TryParse(ram.Text.Trim(), out rg) || rg < 2 || rg > 64)) err = "La mémoire maximale doit être entre 2 et 64 Go.";
                 if (err == null)
-                    foreach (var o in g.Options) { err = o.Check(getters[o.Key]()); if (err != null) break; }
+                    foreach (var o in g.Options) { err = o.Check(vals[o.Key]); if (err != null) { err += " (catégorie « " + o.Group + " »)"; break; } }
                 int rcon = e.RconPort;
                 if (err == null)
                 {
@@ -1638,9 +1608,11 @@ namespace MyDashboard.ServeursApp
                     e.Branch = branch;
                     e.Extra = extra.Text.Trim();
                     var opts = new Dictionary<string, string>();
+                    // réglages rangés ailleurs (carte Rust, etc.) : gardés tels quels
+                    if (e.Options != null) foreach (var kv in e.Options) if (!g.Options.Any(o => o.Key == kv.Key)) opts[kv.Key] = kv.Value;
                     foreach (var o in g.Options)
                     {
-                        string v = getters[o.Key]();
+                        string v = (vals[o.Key] ?? "").Trim();
                         if (o.Kind == OptKind.Number) v = v.Replace(',', '.');
                         if (v != o.Default || (e.Options != null && e.Options.ContainsKey(o.Key))) opts[o.Key] = v;
                     }

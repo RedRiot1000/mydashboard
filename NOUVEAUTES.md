@@ -3,6 +3,28 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.5.1 — 9 décembre 2026
+- **Serveurs › Réglages** : tous les réglages de chaque jeu, plus de 1600 en tout :
+  - Ark : 290
+  - Zomboid : 394
+  - Counter-Strike 2 : 182
+  - Rust : 152
+  - V Rising : 144
+  - Palworld : 101
+  - Factorio et Garry's Mod : 86 chacun
+  - 7 Days to Die : 55
+  - Minecraft : 47
+  - Enshrouded : 40
+  - Satisfactory : 18
+  - Valheim : 17
+- Ils sont rangés par thème (Joueurs, Créatures, Butin, Constructions, PvP, Monde et temps…), dans des catégories qu'on ouvre d'un clic. « Essentiel » est ouvert d'office.
+- **Recherche** (« dégâts », « butin », « nuit »…), filtre **« Seulement ceux que j'ai changés »**, bouton **« Par défaut »** sur chaque réglage changé et « Tout remettre par défaut ».
+- Seuls les réglages changés sont écrits dans les fichiers du jeu, à chaque démarrage. Le reste du fichier, et ce que tu y as modifié à la main, est gardé.
+- Les réglages qui ne servent qu'à créer un monde (carte de Factorio, type de monde Minecraft…) sont signalés comme tels.
+- Minecraft : la difficulté par défaut affichée est maintenant la vraie (« facile »).
+- 7 Days to Die : les réglages retirés du jeu en V3 (difficulté, durée du jour, horde, expérience, butin) sont remplacés par le code de partie (« SandboxCode »).
+- Correctif : enregistrer les réglages d'un serveur Rust ne fait plus oublier sa carte personnalisée.
+
 ## 0.5.0 — 9 décembre 2026
 - **Serveurs**, beaucoup de nouveautés :
   - **Déplacer** un serveur sur un autre disque (bouton sur sa page, serveur arrêté). Il est copié et chaque fichier est vérifié, avec ses sauvegardes et ses mondes si tu veux. L'ancien dossier n'est pas effacé : il est gardé « (ancien emplacement) », et un bouton te propose de le mettre à la corbeille une fois que tout marche.

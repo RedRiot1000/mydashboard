@@ -100,6 +100,12 @@ namespace MyDashboard.ServeursApp
         public string Key, Label, Default, Hint;
         public OptKind Kind;
         public int Min, Max;
+        public string Group;             // catégorie de la page Réglages
+        public string File, Section;     // où l'écrire (voir SetFile) ; null = écrit à la main par le jeu (Args / Prepare)
+        public string Name;              // nom dans le fichier (sinon Key)
+        public string Arg;               // fichier « arg » : modèle d'argument ({v} = valeur)
+        public double DMin = 0, DMax = 1000;
+        public bool NewWorld;            // ne compte que pour un monde neuf
         public string[][] Choices;   // { valeur, libellé }
         public static OptionDef Bool(string k, string label, bool def, string hint) { return new OptionDef { Key = k, Label = label, Kind = OptKind.Bool, Default = def ? "true" : "false", Hint = hint }; }
         public static OptionDef Int(string k, string label, int def, int min, int max, string hint) { return new OptionDef { Key = k, Label = label, Kind = OptKind.Int, Default = def.ToString(), Min = min, Max = max, Hint = hint }; }
@@ -118,8 +124,8 @@ namespace MyDashboard.ServeursApp
             if (Kind == OptKind.Number)
             {
                 double d;
-                if (!double.TryParse((v ?? "").Trim().Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out d) || d < 0 || d > 1000)
-                    return "« " + Label + " » : un nombre (par exemple 1 ou 2.5).";
+                if (!double.TryParse((v ?? "").Trim().Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out d) || d < DMin || d > DMax)
+                    return "« " + Label + " » : un nombre entre " + DMin.ToString(System.Globalization.CultureInfo.InvariantCulture) + " et " + DMax.ToString(System.Globalization.CultureInfo.InvariantCulture) + " (par exemple 1 ou 2.5).";
             }
             return null;
         }
@@ -150,6 +156,7 @@ namespace MyDashboard.ServeursApp
         public bool PlayersInGame;       // nombre de joueurs réglé dans le jeu, pas ici
         public string[] WorldChoices;    // propositions sous le champ du monde / de la carte
         public OptionDef[] Options = new OptionDef[0];
+        public SetFile[] SetFiles = new SetFile[0];   // fichiers où la page Réglages écrit (voir Settings.cs)
         public string[] ConfigFiles = new string[0];   // relatifs au dossier du serveur
         public string ModsFolder;        // dossier des mods (relatif), s'il y en a un
         public string[] SaveDirs;        // ce qui fait le monde : dossiers ou fichiers, relatifs au dossier du serveur (ou %VAR%)
@@ -442,12 +449,6 @@ namespace MyDashboard.ServeursApp
                     OptionDef.Text("WorldGenSeed", "Graine de la carte générée", "asdf", "Utilisée seulement avec une carte générée."),
                     OptionDef.Choice("WorldGenSize", "Taille de la carte générée", "6144", null, new[] { "6144", "6 km" }, new[] { "8192", "8 km" }, new[] { "10240", "10 km" }),
                     OptionDef.Text("GameName", "Nom de la sauvegarde", "MyGame", "Changer de nom = repartir sur un nouveau monde (l'ancien est gardé)."),
-                    OptionDef.Choice("GameDifficulty", "Difficulté", "1", null, new[] { "0", "Scavenger" }, new[] { "1", "Adventurer" }, new[] { "2", "Nomad" },
-                        new[] { "3", "Warrior" }, new[] { "4", "Survivalist" }, new[] { "5", "Insane" }),
-                    OptionDef.Int("DayNightLength", "Durée d'un jour (minutes réelles)", 60, 10, 240, null),
-                    OptionDef.Int("BloodMoonFrequency", "Horde tous les … jours (0 = jamais)", 7, 0, 100, null),
-                    OptionDef.Int("XPMultiplier", "Expérience (%)", 100, 0, 1000, null),
-                    OptionDef.Int("LootAbundance", "Quantité de butin (%)", 100, 0, 500, null),
                     OptionDef.Choice("ServerVisibility", "Visibilité", "2", null, new[] { "2", "Publique" }, new[] { "1", "Amis Steam seulement" }, new[] { "0", "Cachée" }) },
                 ConfigFiles = new[] { "mydashboard_config.xml", "UserData\\Saves\\serveradmin.xml" },
                 ModsFolder = "Mods", ModsNote = "Ajoute le zip d'un mod, ou glisse son dossier (avec son ModInfo.xml) dans le dossier des mods. Les mods « côté serveur » n'ont rien à installer chez les joueurs ; les autres, si.",
@@ -647,6 +648,7 @@ namespace MyDashboard.ServeursApp
                 string[] w; if (wd.TryGetValue(g.Id, out w)) g.WorldDirs = w;
                 if (g.Id == "gmod") g.NoWorlds = true;
             }
+            foreach (var g in l) SettingsData.Extend(g);
             return l;
         }
 
@@ -794,7 +796,7 @@ namespace MyDashboard.ServeursApp
                 { "ServerMaxPlayerCount", e.MaxPlayers.ToString() }, { "TelnetEnabled", "true" }, { "TelnetPort", e.RconPort.ToString() },
                 { "TelnetPassword", e.RconPassword }, { "UserDataFolder", Path.Combine(e.Dir, "UserData") } };
             var g7 = Get("7dtd");
-            foreach (var o in g7.Options) if (Set(e, o.Key)) vals[o.Key] = Clean(O(e, o.Key));
+            foreach (var o in g7.Options) if (o.File == null && Set(e, o.Key)) vals[o.Key] = Clean(O(e, o.Key));
             foreach (var kv in vals) x = XmlProp(x, kv.Key, kv.Value);
             File.WriteAllText(mine, x, new UTF8Encoding(false));
         }
@@ -840,10 +842,11 @@ namespace MyDashboard.ServeursApp
             Directory.CreateDirectory(dir);
             File.WriteAllText(path, Pretty(js.Serialize(d)), new UTF8Encoding(false));
 
-            // réglages de partie : seulement si Scotty en a changé
-            if (!Set(e, "GameModeType") && !Set(e, "ClanSize")) return;
+            // réglages de partie : on part du fichier complet du jeu (la page Réglages y change ensuite ce que Scotty a choisi)
             string gpath = Path.Combine(dir, "ServerGameSettings.json");
             string gdef = Path.Combine(e.Dir, "VRisingServer_Data", "StreamingAssets", "Settings", "ServerGameSettings.json");
+            try { if (!File.Exists(gpath) && File.Exists(gdef)) File.Copy(gdef, gpath); } catch { }
+            if (!Set(e, "GameModeType") && !Set(e, "ClanSize")) return;
             Dictionary<string, object> gd = null;
             try
             {

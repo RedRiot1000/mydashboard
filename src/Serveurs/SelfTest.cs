@@ -8,7 +8,7 @@ using System.Threading;
 namespace MyDashboard.ServeursApp
 {
     /// <summary>--serveurs-test &lt;fichier&gt; : vérifie le catalogue et pilote un faux serveur (aucun téléchargement).</summary>
-    public static class SelfTest
+    public static partial class SelfTest
     {
         public static void Run(string outFile)
         {
@@ -79,10 +79,10 @@ namespace MyDashboard.ServeursApp
                 Catalog.PalworldPrepare(pw);
                 pwIni = File.ReadAllText(Path.Combine(pw.Dir, "Pal", "Saved", "Config", "WindowsServer", "PalWorldSettings.ini"));
                 check(pwIni.Contains("ExpRate=2.5") && pwIni.Contains("DeathPenalty=Item") && pwIni.Contains("bEnableInvaderEnemy=False") && pwIni.Contains("RCONEnabled=True"), "Palworld : options écrites (ExpRate=2.5, DeathPenalty=Item)");
-                sd.Options = new Dictionary<string, string> { { "GameWorld", "RWG" }, { "WorldGenSize", "8192" }, { "BloodMoonFrequency", "3" } };
+                sd.Options = new Dictionary<string, string> { { "GameWorld", "RWG" }, { "WorldGenSize", "8192" }, { "ServerVisibility", "1" } };
                 Catalog.SevenDaysPrepare(sd);
                 sdX = File.ReadAllText(Path.Combine(sd.Dir, "mydashboard_config.xml"));
-                check(sdX.Contains("name=\"GameWorld\" value=\"RWG\"") && sdX.Contains("name=\"WorldGenSize\" value=\"8192\"") && sdX.Contains("name=\"BloodMoonFrequency\" value=\"3\"") && sdX.Contains("\"ServerName\" value=\"Serveur de Scotty  co\""), "7 Days : options écrites dans la config");
+                check(sdX.Contains("name=\"GameWorld\" value=\"RWG\"") && sdX.Contains("name=\"WorldGenSize\" value=\"8192\"") && sdX.Contains("name=\"ServerVisibility\" value=\"1\"") && sdX.Contains("\"ServerName\" value=\"Serveur de Scotty  co\""), "7 Days : options écrites dans la config");
                 var csE = S("cs2"); csE.Options = new Dictionary<string, string> { { "mode", "deathmatch" }, { "bots", "false" } };
                 var csA = Catalog.Get("cs2").Args(csE);
                 check(csA.Contains("+game_type 1 +game_mode 2") && csA.Contains("+bot_quota 0"), "CS2 : mode match à mort sans bots");
@@ -366,6 +366,7 @@ namespace MyDashboard.ServeursApp
                 Thread.Sleep(1100);
 
                 NewTests(fe, root, S, check);
+                SettingsTests(root, S, check);
                 fdir = fe.Dir;   // déplacé pendant les tests
                 monde = Path.Combine(fdir, "monde", "monde.txt");
 

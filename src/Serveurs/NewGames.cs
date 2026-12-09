@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
@@ -225,9 +225,9 @@ namespace MyDashboard.ServeursApp
                 Exe = "server.jar", NetExes = new[] { "java\\bin\\java.exe" },
                 StdoutLog = true, ReadyPattern = @"Done \(\d",
                 Options = new[] {
-                    OptionDef.Choice("difficulty", "Difficulté", "normal", null, new[] { "peaceful", "Paisible" }, new[] { "easy", "Facile" }, new[] { "normal", "Normale" }, new[] { "hard", "Difficile" }),
+                    OptionDef.Choice("difficulty", "Difficulté", "easy", null, new[] { "peaceful", "Paisible" }, new[] { "easy", "Facile" }, new[] { "normal", "Normale" }, new[] { "hard", "Difficile" }),
                     OptionDef.Choice("gamemode", "Mode de jeu", "survival", null, new[] { "survival", "Survie" }, new[] { "creative", "Créatif" }, new[] { "adventure", "Aventure" }),
-                    OptionDef.Bool("pvp", "Les joueurs peuvent se blesser entre eux (PvP)", true, null),
+                    OptionDef.Bool("pvp", "Les joueurs peuvent se blesser entre eux (PvP)", true, "Versions plus anciennes que 1.21.9 seulement. Ensuite, c'est une règle de jeu : dans la console, /gamerule pvp false."),
                     OptionDef.Text("level-seed", "Graine du monde", "", "Vide = au hasard. Sert à la création d'un nouveau monde."),
                     OptionDef.Int("view-distance", "Distance d'affichage (tronçons)", 10, 3, 32, "Plus bas = moins de mémoire et de processeur."),
                     OptionDef.Text("mcversion", "Version de Minecraft", "", "Vide = la plus récente qui a une version stable de Paper. Mets celle de tes potes si elle est plus ancienne (ex. 26.3), puis « Mettre à jour »."),
@@ -371,7 +371,16 @@ namespace MyDashboard.ServeursApp
             string save = FactorioSave(e);
             if (File.Exists(save)) return;
             string exe = Path.Combine(e.Dir, "bin", "x64", "factorio.exe");
-            var psi = new System.Diagnostics.ProcessStartInfo(exe, "--create \"" + save + "\"") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = e.Dir, RedirectStandardOutput = true, RedirectStandardError = true };
+            // réglages « monde neuf » de la page Réglages (génération de la carte, ennemis, pollution…)
+            // map-settings.json doit être complet : on part de l'exemple du jeu si Scotty en a changé un réglage
+            var gf = Catalog.Get("factorio");
+            string msPath = Path.Combine(e.Dir, "map-settings.json"), msEx = Path.Combine(e.Dir, "data", "map-settings.example.json");
+            if (!File.Exists(msPath) && File.Exists(msEx) && gf.Options.Any(o => o.File == "mapset" && Catalog.Set(e, o.Key)))
+                try { File.Copy(msEx, msPath); } catch { }
+            Settings.Apply(e);
+            string gen = Path.Combine(e.Dir, "map-gen-settings.json"), mset = Path.Combine(e.Dir, "map-settings.json");
+            string more = (File.Exists(gen) ? " --map-gen-settings \"" + gen + "\"" : "") + (File.Exists(mset) ? " --map-settings \"" + mset + "\"" : "");
+            var psi = new System.Diagnostics.ProcessStartInfo(exe, "--create \"" + save + "\"" + more) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = e.Dir, RedirectStandardOutput = true, RedirectStandardError = true };
             using (var p = System.Diagnostics.Process.Start(psi))
             {
                 p.StandardOutput.ReadToEndAsync(); p.StandardError.ReadToEndAsync();
