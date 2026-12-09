@@ -18,6 +18,7 @@ namespace MyDashboard.ServeursApp
             string root = Path.Combine(Path.GetTempPath(), "md-serveurs-test-" + DateTime.Now.ToString("HHmmss"));
             Directory.CreateDirectory(root);
             Servers.UseDataDir(Path.Combine(root, "donnees"));
+            Servers.Data.Root = Path.Combine(root, "racine");   // sauvegardes et mondes des tests : jamais dans le vrai dossier
             try
             {
                 // ---------------------------------------------------------- catalogue
@@ -34,9 +35,10 @@ namespace MyDashboard.ServeursApp
                             File.WriteAllText(Path.Combine(dir, "DefaultPalWorldSettings.ini"), "; This configuration file is a sample\r\n[/Script/Pal.PalGameWorldSettings]\r\nOptionSettings=(Difficulty=None,ServerPlayerMaxNum=32,ServerName=\"Default Palworld Server\",ServerDescription=\"\",AdminPassword=\"\",ServerPassword=\"\",PublicPort=8211,PublicIP=\"\",RCONEnabled=False,RCONPort=25575,Region=\"\")\r\n");
                         if (g.Id == "7dtd")
                             File.WriteAllText(Path.Combine(dir, "serverconfig.xml"), "<?xml version=\"1.0\"?>\r\n<ServerSettings>\r\n\t<property name=\"ServerName\" value=\"My Game Host\"/>\r\n\t<property name=\"ServerPort\" value=\"26900\"/>\r\n\t<!-- <property name=\"UserDataFolder\" value=\"absolute path\" /> -->\r\n\t<property name=\"TelnetEnabled\" value=\"false\"/>\r\n</ServerSettings>\r\n");
-                        if (g.Prepare != null) g.Prepare(e);
+                        if (g.Id == "factorio") Catalog.Put(e, "syncmods", "false");   // ni copie des mods de Scotty ni création de partie ici
+                        else if (g.Prepare != null) g.Prepare(e);
                         string a = g.Args(e);
-                        check(a != null && (a.Length == 0 || g.Id == "zomboid" || a.Contains(e.Port.ToString()) || g.Id == "enshrouded" || g.Id == "7dtd" || g.Id == "vrising"), g.Name + " : ligne de commande → " + (a.Length > 160 ? a.Substring(0, 160) + "…" : a));
+                        check(a != null && (a.Length == 0 || g.Id == "zomboid" || g.Id == "minecraft" || a.Contains(e.Port.ToString()) || g.Id == "enshrouded" || g.Id == "7dtd" || g.Id == "vrising"), g.Name + " : ligne de commande → " + (a.Length > 160 ? a.Substring(0, 160) + "…" : a));
                         check(!a.Contains("&"), g.Name + " : caractères dangereux retirés du nom");
                     }
                     catch (Exception ex) { check(false, g.Name + " : " + ex.Message); }
@@ -362,6 +364,10 @@ namespace MyDashboard.ServeursApp
                 Servers.Tick();
                 check(rt.Players == null, "Serveur arrêté : plus de liste");
                 Thread.Sleep(1100);
+
+                NewTests(fe, root, S, check);
+                fdir = fe.Dir;   // déplacé pendant les tests
+                monde = Path.Combine(fdir, "monde", "monde.txt");
 
                 // Ctrl+C
                 tg.Stop = StopKind.CtrlC;
@@ -749,6 +755,202 @@ namespace MyDashboard.ServeursApp
             {
                 try { Directory.Delete(root, true); say("Dossier temporaire effacé : " + !Directory.Exists(root)); } catch (Exception ex) { say("Dossier temporaire pas effacé : " + ex.Message); }
             }
+        }
+
+        /// <summary>Nouveautés 0.5.0 : historique, liste blanche, mondes, déplacer, dupliquer, Rust, alertes, Minecraft, Factorio.</summary>
+        static void NewTests(ServerEntry fe, string root, Func<string, ServerEntry> S, Action<bool, string> check)
+        {
+            var rt = Servers.Rt(fe.Id);
+            var tg = Catalog.Get("test");
+
+            // ---------- historique (liste fabriquée)
+            var t0 = new DateTime(2026, 12, 9, 20, 0, 0);
+            var hA = new PlayerInfo { Id = "1", BanId = "765611980001", Name = "Scotty" };
+            var hB = new PlayerInfo { Id = "2", BanId = "765611980002", Name = "Bob" };
+            var hx = S("palworld");
+            History.Update(hx, new List<PlayerInfo> { hA, hB }, t0);
+            History.Update(hx, new List<PlayerInfo> { hA, hB }, t0.AddSeconds(15));
+            History.Update(hx, new List<PlayerInfo> { hA }, t0.AddSeconds(30));
+            History.Update(hx, new List<PlayerInfo> { hA, hB }, t0.AddSeconds(45));
+            var hist = History.Get(hx);
+            var rA = hist.Players.First(p => p.Key == "765611980001"); var rB = hist.Players.First(p => p.Key == "765611980002");
+            check(rA.Visits == 1 && rB.Visits == 2 && Math.Abs(rA.Seconds - 45) < 0.1 && Math.Abs(rB.Seconds - 15) < 0.1 && hist.Visits.Count(v => v.End == null) == 2,
+                "Historique : venues et temps de jeu (Scotty " + rA.Seconds + " s / " + rA.Visits + " venue, Bob " + rB.Seconds + " s / " + rB.Visits + " venues)");
+            History.CloseAll(hx);
+            check(History.Get(hx).Visits.All(v => v.End != null) && File.Exists(Path.Combine(Servers.DataDir, "joueurs", hx.Id + ".json")), "Historique : venues fermées à l'arrêt, fichier enregistré");
+            check(History.KeyOf(S("cs2"), new PlayerInfo { Id = "3", Name = "Kévin" }) == "Kévin" && History.KeyOf(hx, hA) == "765611980001", "Historique : joueur reconnu par son compte (par son nom pour CS2)");
+
+            // ---------- Valheim : journal et permittedlist.txt
+            var vl = History.ParseValheim("vt", "12/09/2026 20:01:02: Got connection SteamID 76561198000000001\n12/09/2026 20:01:20: Got character ZDOID from Scotty : -123456:1\n12/09/2026 20:02:00: Got connection SteamID 76561198000000002\n", true);
+            var vl2 = History.ParseValheim("vt", "12/09/2026 20:30:00: Closing socket 76561198000000001\n", false);
+            check(vl.Count == 2 && vl.Any(p => p.Name == "Scotty" && p.BanId == "76561198000000001") && vl2.Count == 1 && vl2[0].Id == "76561198000000002", "Valheim : arrivées, nom et départs lus dans le journal");
+            var vhW = S("valheim");
+            var plf = Path.Combine(vhW.Dir, "sauvegardes", "permittedlist.txt");
+            Directory.CreateDirectory(Path.GetDirectoryName(plf));
+            File.WriteAllText(plf, "// liste a la main\r\n76561198000000009\r\n");
+            History.SetWhitelist(vhW, true);
+            History.Allow(vhW, "76561198000000001", "Scotty");
+            var pl1 = File.ReadAllText(plf);
+            check(pl1.Contains("\n76561198000000009") && pl1.Contains("\n76561198000000001") && vhW.Allowed.Count == 2, "Valheim : liste blanche dans permittedlist.txt (l'entrée écrite à la main est gardée)");
+            History.SetWhitelist(vhW, false);
+            var pl2 = File.ReadAllText(plf);
+            check(pl2.Contains("// 76561198000000001") && !pl2.Contains("\n76561198000000001"), "Valheim : liste coupée → lignes gardées en commentaire");
+
+            // ---------- liste blanche sur le faux serveur (expulsion par la console)
+            Servers.Start(fe);
+            WaitState(fe, ServerState.Online, 25);
+            var on = Players.Fetch(fe);
+            if (on != null && on.Count >= 2)
+            {
+                fe.Whitelist = true;
+                fe.Allowed = new List<AllowEntry> { new AllowEntry { Key = History.KeyOf(fe, on[0]), Name = on[0].Name, Added = DateTime.Now } };
+                History.Enforce(fe, on);
+                var left = Players.Fetch(fe);
+                check(left.Count == 1 && left[0].Name == on[0].Name, "Liste blanche : les joueurs pas autorisés sont expulsés (" + left.Count + " restant : " + string.Join(", ", left.Select(p => p.Name)) + ")");
+                fe.Whitelist = false; fe.Allowed = new List<AllowEntry>();
+            }
+            else check(false, "Liste blanche : pas assez de joueurs sur le faux serveur (" + (on == null ? "rien" : on.Count.ToString()) + ")");
+            rt.PlayersAt = DateTime.MinValue;
+            Servers.Tick();
+            var until = DateTime.Now.AddSeconds(8);
+            while (DateTime.Now < until && History.OnlineKeys(fe).Count == 0) Thread.Sleep(200);
+            check(History.OnlineKeys(fe).Count > 0, "Historique tenu tout seul pendant que le serveur tourne (" + History.OnlineKeys(fe).Count + " connecté)");
+            Servers.Stop(fe);
+            Servers.Tick();
+            check(History.OnlineKeys(fe).Count == 0, "Serveur arrêté : venues fermées");
+            check(Watch.Load(fe, 2).Count >= 1, "Suivi des ressources : relevé écrit pendant que le serveur tournait (" + Watch.Load(fe, 2).Count + ")");
+            var sdir = Watch.StatsDir(fe);
+            File.WriteAllText(Path.Combine(sdir, DateTime.Now.AddDays(-1).ToString("yyyy-MM-dd") + ".csv"), DateTime.Now.AddHours(-3).ToString("HH:mm") + ",12.5,2.25,3\r\nabimé\r\n");
+            var pts = Watch.Load(fe, 30);
+            check(pts.Any(p => Math.Abs(p.Cpu - 12.5) < 0.01 && p.Players == 3 && Math.Abs(p.RamGo - 2.25) < 0.01), "Suivi des ressources : relevés relus (ligne abîmée ignorée)");
+            Thread.Sleep(1100);
+
+            // ---------- mondes
+            string monde = Path.Combine(fe.Dir, "monde", "monde.txt");
+            string m1 = File.Exists(monde) ? File.ReadAllText(monde) : null;
+            File.WriteAllText(Path.Combine(fe.Dir, "config.txt"), "reglages");
+            var wl = Worlds.List(fe);
+            check(wl.Count == 1 && fe.CurrentWorld == "Monde 1" && m1 != null, "Mondes : le monde actuel s'appelle « Monde 1 »");
+            string we = Worlds.New(fe, "Deuxième monde", null, null);
+            check(we == null && !File.Exists(monde) && File.Exists(Worlds.ZipOf(fe, "Monde 1")) && fe.CurrentWorld == "Deuxième monde" && File.ReadAllText(Path.Combine(fe.Dir, "config.txt")) == "reglages",
+                "Nouveau monde : l'ancien est rangé dans un zip, place nette, réglages pas touchés" + (we == null ? "" : " — " + we));
+            Directory.CreateDirectory(Path.GetDirectoryName(monde)); File.WriteAllText(monde, "monde deux");
+            we = Worlds.Switch(fe, "Monde 1");
+            check(we == null && File.ReadAllText(monde) == m1 && fe.CurrentWorld == "Monde 1", "Retour sur « Monde 1 » : remis tel quel");
+            we = Worlds.Switch(fe, "Deuxième monde");
+            check(we == null && File.ReadAllText(monde) == "monde deux", "Et de nouveau le deuxième : remis tel quel");
+            check(Worlds.Rename(fe, "Monde 1", "Le premier") == null && File.Exists(Worlds.ZipOf(fe, "Le premier")) && !File.Exists(Worlds.ZipOf(fe, "Monde 1")), "Renommer un monde rangé");
+            check(Worlds.Delete(fe, "Deuxième monde") != null && Worlds.New(fe, "le PREMIER", null, null) != null, "Pas de suppression du monde actuel, pas deux mondes du même nom");
+            Servers.Start(fe); WaitState(fe, ServerState.Online, 25);
+            check(Worlds.Switch(fe, "Le premier") == "arrête d'abord le serveur", "Changer de monde refusé tant que le serveur tourne");
+            Servers.Stop(fe); Servers.Tick();
+            Thread.Sleep(1100);
+
+            // ---------- déplacer
+            string oldDir = fe.Dir;
+            string before = File.ReadAllText(Path.Combine(oldDir, "monde", "monde.txt"));
+            var oldBk = Maintenance.List(fe).Count;
+            string mvParent = Path.Combine(root, "autre disque");
+            string mv = Mover.Move(fe, mvParent, true, null, null);
+            string newDir = Path.Combine(mvParent, Path.GetFileName(oldDir));
+            check(mv == null && fe.Dir == newDir && File.Exists(Path.Combine(newDir, "fauxserveur.exe")) && File.ReadAllText(Path.Combine(newDir, "monde", "monde.txt")) == before
+                && !Directory.Exists(oldDir) && Directory.Exists(oldDir + Mover.OldSuffix) && fe.OldDirs.Contains(oldDir + Mover.OldSuffix) && !fe.FirewallDone,
+                "Déplacer : copié et vérifié, l'ancien dossier gardé « (ancien emplacement) »" + (mv == null ? "" : " — " + mv));
+            check(fe.BackupRoot == Path.GetFullPath(mvParent) && Maintenance.List(fe).Count == oldBk && File.Exists(Worlds.ZipOf(fe, "Le premier")), "Déplacer : sauvegardes et mondes rangés suivent (" + Maintenance.List(fe).Count + " sauvegardes)");
+            check(Mover.Move(fe, mvParent, true, null, null) != null && Mover.Move(fe, Path.Combine(fe.Dir, "dedans"), false, null, null) != null, "Déplacer : refusé vers le même dossier ou dans son propre dossier");
+            Servers.Start(fe);
+            check(WaitState(fe, ServerState.Online, 25), "Le serveur déplacé démarre depuis son nouveau dossier");
+            check(Mover.Move(fe, Path.Combine(root, "x"), false, null, null) == "arrête d'abord le serveur", "Déplacer refusé tant que le serveur tourne");
+            Servers.Stop(fe); Servers.Tick();
+            Thread.Sleep(1100);
+            var src = Path.Combine(root, "copie-src"); Directory.CreateDirectory(Path.Combine(src, "a", "b"));
+            File.WriteAllBytes(Path.Combine(src, "a", "b", "gros.bin"), new byte[3 << 20]); File.WriteAllText(Path.Combine(src, "petit.txt"), "x");
+            int calls = 0;
+            var cerr = Mover.CopyTree(src, Path.Combine(root, "copie-dst"), rel => rel == "petit.txt", (f, p) => calls++, null);
+            check(cerr == null && new FileInfo(Path.Combine(root, "copie-dst", "a", "b", "gros.bin")).Length == (3 << 20) && !File.Exists(Path.Combine(root, "copie-dst", "petit.txt")) && calls > 0, "Copie de dossier : tailles vérifiées, fichiers exclus laissés, progression");
+            check(Mover.CopyTree(src, Path.Combine(root, "copie-annulee"), null, null, () => true) == "annulé", "Copie annulée");
+
+            // ---------- dupliquer
+            string derr;
+            var dup = Mover.Duplicate(fe, "Copie du faux", Path.Combine(root, "copie-faux"), false, null, null, out derr);
+            check(dup != null && File.Exists(Path.Combine(dup.Dir, "fauxserveur.exe")) && !Directory.Exists(Path.Combine(dup.Dir, "monde")) && File.Exists(Path.Combine(dup.Dir, "config.txt"))
+                && dup.Port != fe.Port && dup.RconPassword != fe.RconPassword && dup.Installed && dup.Worlds.Count == 0, "Dupliquer sans le monde : mêmes fichiers, monde laissé, ports et mot de passe neufs" + (derr == null ? "" : " — " + derr));
+            if (dup != null) Servers.Remove(dup, true);
+            before = File.ReadAllText(Path.Combine(fe.Dir, "monde", "monde.txt"));
+            var dup2 = Mover.Duplicate(fe, "Copie avec monde", Path.Combine(root, "copie-faux2"), true, null, null, out derr);
+            check(dup2 != null && File.ReadAllText(Path.Combine(dup2.Dir, "monde", "monde.txt")) == before, "Dupliquer avec le monde");
+            if (dup2 != null) Servers.Remove(dup2, true);
+
+            // ---------- Rust : wipe et carte
+            var ru = S("rust");
+            var id = RustTools.Identity(ru); Directory.CreateDirectory(Path.Combine(id, "cfg"));
+            foreach (var f in new[] { "proceduralmap.3500.123.257.map", "proceduralmap.3500.123.257.sav", "proceduralmap.3500.123.257.sav.1", "player.blueprints.5.db", "player.states.257.db", "sv.files.257.db", "player.deaths.257.db", "player.tokens.db" })
+                File.WriteAllText(Path.Combine(id, f), "x");
+            File.WriteAllText(Path.Combine(id, "cfg", "users.cfg"), "ownerid 1");
+            check(RustTools.WipeFiles(ru, false).Count == 6 && RustTools.WipeFiles(ru, true).Count == 7, "Rust : fichiers d'un wipe de carte (6) et d'un wipe complet (7)");
+            var wpe = RustTools.Wipe(ru, false, "42", "4000");
+            check(wpe == null && File.Exists(Path.Combine(id, "player.blueprints.5.db")) && File.Exists(Path.Combine(id, "player.tokens.db")) && File.Exists(Path.Combine(id, "cfg", "users.cfg"))
+                && !File.Exists(Path.Combine(id, "proceduralmap.3500.123.257.map")) && ru.World == "42" && Catalog.O(ru, "worldsize") == "4000" && Maintenance.List(ru).Any(b => b.Label == "avant-wipe"),
+                "Rust : wipe de carte (plans, admins gardés ; graine 42 taille 4000 ; sauvegarde avant)" + (wpe == null ? "" : " — " + wpe));
+            var ra = Catalog.Get("rust").Args(ru);
+            check(ra.Contains("+server.seed 42") && ra.Contains("+server.worldsize 4000") && !ra.Contains("levelurl"), "Rust : nouvelle graine dans la ligne de lancement");
+            var mapf = Path.Combine(root, "Ma Carte.map"); File.WriteAllBytes(mapf, new byte[200 * 1024]);
+            check(RustTools.CheckMap(mapf) == null && RustTools.CheckMap(Path.Combine(root, "x.txt")) != null, "Rust : fichier de carte vérifié");
+            Catalog.Put(ru, "levelfile", mapf);
+            ra = Catalog.Get("rust").Args(ru);
+            check(ra.Contains("+server.levelurl \"http://") && ra.Contains("Ma%20Carte.map") && !ra.Contains("+server.seed") && NetAccess.PortList(ru).Any(p => p.Key == ru.Port + 5 && p.Value == "TCP") && Servers.UsedPorts(ru).Contains(ru.Port + 5),
+                "Rust : carte personnalisée → lien dans le lancement, port de la carte ajouté");
+            MapHost.Bind = System.Net.IPAddress.Loopback;
+            var he = RustTools.StartHost(ru);
+            long got = -1;
+            try
+            {
+                var rq = (System.Net.HttpWebRequest)System.Net.WebRequest.Create("http://127.0.0.1:" + RustTools.MapPort(ru) + "/Ma%20Carte.map");
+                rq.Timeout = 5000;
+                using (var rs = rq.GetResponse()) using (var ms = new MemoryStream()) { rs.GetResponseStream().CopyTo(ms); got = ms.Length; }
+            }
+            catch { }
+            bool nf = false;
+            try { var rq = (System.Net.HttpWebRequest)System.Net.WebRequest.Create("http://127.0.0.1:" + RustTools.MapPort(ru) + "/../serveurs.json"); rq.Timeout = 5000; rq.GetResponse().Close(); }
+            catch (System.Net.WebException ex) { nf = ex.Response is System.Net.HttpWebResponse && ((System.Net.HttpWebResponse)ex.Response).StatusCode == System.Net.HttpStatusCode.NotFound; }
+            RustTools.StopHost(ru);
+            check(he == null && got == 200 * 1024 && nf && RustTools.Downloads(ru) == 0, "Rust : la carte est servie (" + got + " octets), rien d'autre");
+            Catalog.Put(ru, "levelfile", ""); Catalog.Put(ru, "levelurl", "https://exemple.fr/carte.map");
+            ra = Catalog.Get("rust").Args(ru);
+            check(ra.Contains("+server.levelurl \"https://exemple.fr/carte.map\"") && !NetAccess.PortList(ru).Any(p => p.Key == ru.Port + 5), "Rust : carte par lien (pas de port en plus)");
+            Catalog.Put(ru, "levelurl", "");
+
+            // ---------- alertes et mises à jour
+            const string vdf = "\"427520\"\n{\n\t\"common\"\n\t{\n\t\t\"name\"\t\t\"x\"\n\t}\n\t\"depots\"\n\t{\n\t\t\"branches\"\n\t\t{\n\t\t\t\"public\"\n\t\t\t{\n\t\t\t\t\"buildid\"\t\t\"16523791\"\n\t\t\t\t\"timeupdated\"\t\t\"1733000000\"\n\t\t\t}\n\t\t\t\"experimental\"\n\t\t\t{\n\t\t\t\t\"buildid\"\t\t\"16600000\"\n\t\t\t\t\"description\"\t\t\"x\"\n\t\t\t}\n\t\t}\n\t}\n}\n";
+            check(Watch.ParseBuild(vdf, null) == "16523791" && Watch.ParseBuild(vdf, "experimental") == "16600000" && Watch.ParseBuild(vdf, "inconnue") == null && Watch.ParseBuild("rien", null) == null, "Mises à jour : version lue dans la réponse de SteamCMD (branche publique et bêta)");
+            ru.Build = "16523791"; ru.Installed = true; ru.LatestBuild = "16600000";
+            check(Watch.UpdateAvailable(ru) && Watch.Newer("10", "9") && !Watch.Newer("9", "10") && !Watch.Newer(null, "1"), "Mise à jour disponible repérée (comparaison des versions)");
+            ru.LatestBuild = null;
+
+            // ---------- mes potes peuvent entrer ?
+            var rr = Reach.Check(fe);
+            check(rr.Tone == 2 && rr.Steps.Count == 1 && rr.Steps[0].Fix == "start" && rr.Verdict.StartsWith("Non"), "« Mes potes peuvent entrer ? » : serveur arrêté → Non, avec « Démarrer »");
+            var sl = Reach.ParseSteamList("{\"response\":{\"success\":true,\"servers\":[{\"addr\":\"82.64.1.2:2457\",\"gmsindex\":-1,\"steamid\":\"9\",\"appid\":892970,\"gamedir\":\"valheim\",\"lan\":false,\"gameport\":2456,\"specport\":0}]}}");
+            check(sl.Count == 1 && sl[2456] == 892970 && Reach.ParseSteamList("{\"response\":{\"success\":true}}").Count == 0, "Liste des serveurs que Steam voit à ton adresse : lue");
+
+            // ---------- Minecraft et Factorio
+            check(Players.ParseMinecraft("There are 2 of a max of 20 players online: Steve, Alex_99").Count == 2 && Players.ParseMinecraft("There are 0 of a max of 20 players online: ").Count == 0
+                && Players.ParseMinecraft("§6There are 1 of a max of 20 players online: §fNotch")[0].Name == "Notch", "Joueurs Minecraft (list, couleurs retirées)");
+            var fp = Players.ParseFactorio("Online players (2):\n  Scotty (online)\n  Bob le bricoleur (online)\n");
+            check(fp.Count == 2 && fp[1].Name == "Bob le bricoleur" && Players.ParseFactorio("Online players (0):\n").Count == 0, "Joueurs Factorio (/players online)");
+            var mc = S("minecraft");
+            var props = File.ReadAllText(Path.Combine(mc.Dir, "server.properties"));
+            check(props.Contains("rcon.password=" + mc.RconPassword) && props.Contains("server-port=" + mc.Port) && props.Contains("enable-rcon=true") && File.ReadAllText(Path.Combine(mc.Dir, "eula.txt")).Contains("eula=true")
+                && Catalog.Get("minecraft").Args(mc).Contains("--world-container mondes"), "Minecraft : server.properties, CLUF et ligne de lancement");
+            var pb = NewGames.ParseBuild("26.4", new System.Web.Script.Serialization.JavaScriptSerializer().DeserializeObject("{\"id\":57,\"channel\":\"ALPHA\",\"downloads\":{\"server:default\":{\"name\":\"paper-26.4-57.jar\",\"checksums\":{\"sha256\":\"abc\"},\"size\":5,\"url\":\"https://fill-data.papermc.io/v1/objects/abc/paper-26.4-57.jar\"}}}") as Dictionary<string, object>);
+            check(pb != null && pb.Build == 57 && !pb.Stable && pb.Sha256 == "abc" && pb.Url.EndsWith("paper-26.4-57.jar") && pb.Id == "26.4-57", "Minecraft : version de Paper lue (build, canal, empreinte)");
+            var fa = S("factorio");
+            var fargs = Catalog.Get("factorio").Args(fa);
+            check(fargs.Contains("--port " + fa.Port) && fargs.Contains("--rcon-bind 127.0.0.1:" + fa.RconPort) && fargs.Contains("--start-server"), "Factorio : ligne de lancement");
+            var fgame = NewGames.FactorioGame();
+            check(fgame == null || NewGames.FactorioVersion(fgame) != null, "Factorio : jeu trouvé sur ce PC → " + (fgame == null ? "pas installé" : fgame + " (version " + NewGames.FactorioVersion(fgame) + ")"));
+            check(Mover.IsWorld(Catalog.Get("valheim"), "sauvegardes\\worlds_local\\Monde.db") && !Mover.IsWorld(Catalog.Get("valheim"), "sauvegardes\\adminlist.txt") && Worlds.Supported(Catalog.Get("factorio")) && !Worlds.Supported(Catalog.Get("cs2")),
+                "Ce qui fait « le monde » de chaque jeu (pas les listes d'admins)");
         }
 
         static bool WaitState(ServerEntry e, ServerState want, int seconds)

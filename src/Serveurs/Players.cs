@@ -69,6 +69,14 @@ namespace MyDashboard.ServeursApp
                 Kick = new[] { "kickid {id} \"" + KickReason + "\"" },
                 Ban = new[] { "banid 0 {ban}", "writeid", "kickid {id} \"" + BanReason + "\"" },
                 Unban = new[] { "removeid {ban}", "writeid" } } },
+            { "minecraft", new PlayerDef {
+                List = "list", Parse = ParseMinecraft,
+                Kick = new[] { "kick {name} " + KickReason }, Ban = new[] { "ban {name} " + BanReason }, Unban = new[] { "pardon {name}" },
+                Note = "Pour nommer un admin : op TonPseudo dans le champ de la console." } },
+            { "factorio", new PlayerDef {
+                List = "/players online", Parse = ParseFactorio,
+                Kick = new[] { "/kick {name} " + KickReason }, Ban = new[] { "/ban {name} " + BanReason }, Unban = new[] { "/unban {name}" },
+                Note = "Pour nommer un admin : /promote TonPseudo dans le champ de la console." } },
             { "test", new PlayerDef {
                 List = "joueurs", Parse = ParseDashList,
                 Kick = new[] { "kick {name}" }, Ban = new[] { "ban {name}" }, Unban = new[] { "unban {name}" } } },
@@ -81,6 +89,33 @@ namespace MyDashboard.ServeursApp
             { "satisfactory", "Satisfactory se gère depuis le jeu : le premier qui se connecte réclame le serveur et en devient l'admin (Gestionnaire de serveur), avec la liste des joueurs." },
             { "vrising", "La console à distance de V Rising ne donne pas la liste des joueurs. Les admins (adminlist.txt, Réglages → Fichiers de config) expulsent et bannissent depuis la console du jeu (touche ²), après la commande adminauth." },
         };
+
+        /// <summary>Minecraft : « There are 2 of a max of 20 players online: Steve, Alex ».</summary>
+        public static List<PlayerInfo> ParseMinecraft(string reply)
+        {
+            var l = new List<PlayerInfo>();
+            var t = Regex.Replace(reply ?? "", "§.", "");   // codes de couleur
+            int i = t.IndexOf("online:", StringComparison.OrdinalIgnoreCase);
+            if (i < 0) return l;
+            foreach (var n in t.Substring(i + 7).Split(new[] { ',', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var name = n.Trim();
+                if (Regex.IsMatch(name, "^[A-Za-z0-9_]{2,16}$")) l.Add(new PlayerInfo { Id = name, BanId = name, Name = name });
+            }
+            return l;
+        }
+
+        /// <summary>Factorio : « Online players (2): » puis une ligne « Nom (online) » par joueur.</summary>
+        public static List<PlayerInfo> ParseFactorio(string reply)
+        {
+            var l = new List<PlayerInfo>();
+            foreach (var raw in (reply ?? "").Replace("\r", "").Split('\n'))
+            {
+                var m = Regex.Match(raw, @"^\s+(\S.*?)\s*\(online\)\s*$");
+                if (m.Success) { var n = m.Groups[1].Value.Trim(); l.Add(new PlayerInfo { Id = n, BanId = n, Name = n }); }
+            }
+            return l;
+        }
 
         public static PlayerDef Def(string game) { PlayerDef d; return defs.TryGetValue(game, out d) ? d : null; }
         public static string NoListNote(string game) { string n; return noList.TryGetValue(game, out n) ? n : null; }
@@ -109,7 +144,11 @@ namespace MyDashboard.ServeursApp
             r.PlayersBusy = true;
             ThreadPool.QueueUserWorkItem(_ =>
             {
-                try { r.Players = Fetch(e); r.PlayersError = null; }
+                try
+                {
+                    var l = Fetch(e); r.Players = l; r.PlayersError = null;
+                    if (l != null) { History.Update(e, l, DateTime.Now); History.Enforce(e, l); }
+                }
                 catch (Exception ex) { r.PlayersError = ex.Message; }
                 finally { r.PlayersAt = DateTime.Now; r.PlayersBusy = false; }
             });

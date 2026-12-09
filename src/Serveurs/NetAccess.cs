@@ -480,7 +480,7 @@ namespace MyDashboard.ServeursApp
         {
             var l = new List<KeyValuePair<int, string>>();
             var g = Catalog.Get(e.Game);
-            foreach (var p in g.Ports)
+            foreach (var p in g.AllPorts(e))
             {
                 if (p.Udp) l.Add(new KeyValuePair<int, string>(e.Port + p.Offset, "UDP"));
                 if (p.Tcp) l.Add(new KeyValuePair<int, string>(e.Port + p.Offset, "TCP"));

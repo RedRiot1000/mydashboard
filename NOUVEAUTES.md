@@ -3,6 +3,27 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.5.0 — 9 décembre 2026
+- **Serveurs**, beaucoup de nouveautés :
+  - **Déplacer** un serveur sur un autre disque (bouton sur sa page, serveur arrêté). Il est copié et chaque fichier est vérifié, avec ses sauvegardes et ses mondes si tu veux. L'ancien dossier n'est pas effacé : il est gardé « (ancien emplacement) », et un bouton te propose de le mettre à la corbeille une fois que tout marche.
+  - **Dupliquer** un serveur : une copie avec les mêmes réglages et les mêmes mods, avec son monde ou un monde neuf. Elle a ses propres ports et peut tourner en même temps que l'original.
+  - **Mes potes peuvent entrer ?** : un bouton vérifie tout ce qui peut les bloquer, depuis ce PC. Il regarde si le serveur est en ligne et à jour, ses ports, le pare-feu de Windows, la box, ton adresse publique et la liste de Steam, puis répond Oui ou Non avec la raison. Rien n'est modifié.
+  - **Alertes dans la cloche** :
+    - mise à jour du jeu sortie (tes potes à jour seraient refusés) ;
+    - disque presque plein ;
+    - disque d'un serveur qui va lâcher, d'après Santé des disques ;
+    - PC qui sature (processeur à fond ou mémoire pleine) pendant que tu joues à autre chose, avec le serveur qui pèse le plus.
+  - **Suivi des ressources** : processeur, mémoire et joueurs de chaque serveur, en courbes sur 6 h, 24 h ou 7 jours.
+  - **Historique des joueurs** : qui est venu, quand, combien de temps en tout. Pour Valheim, c'est lu dans son journal.
+  - **Liste blanche** : seuls les joueurs autorisés peuvent entrer. Pour Valheim, elle est écrite dans permittedlist.txt et marche même MyDashboard fermé. Pour les jeux avec console, MyDashboard expulse les autres tant qu'il est ouvert.
+  - **Plusieurs mondes** par serveur : crée un monde neuf, passe de l'un à l'autre, renomme. Les mondes qui attendent sont zippés à part. Les listes d'admins et les réglages ne bougent pas.
+  - **Rust** :
+    - **wipe en un clic**, de la carte seule ou de la carte et des plans, avec une nouvelle graine et une taille au choix ; une sauvegarde est faite juste avant ;
+    - **carte personnalisée** : un fichier .map, servi à tes potes par MyDashboard, ou un lien direct.
+  - **Minecraft (Java)** : serveur Paper. MyDashboard télécharge Paper et la bonne version de Java dans le dossier du serveur. Il gère les plugins, la console, les joueurs, les sauvegardes et la mise à jour. Il faut cocher l'acceptation du CLUF de Minecraft à la création.
+  - **Factorio** : le serveur reprend ton jeu Factorio installé, rien n'est téléchargé. Il recopie tes mods à chaque démarrage, tes mods maison compris, et gère la console, les joueurs et les sauvegardes.
+  - Un disque qui va lâcher est signalé dès le formulaire de création.
+
 ## 0.4.9 — 7 décembre 2026
 - Capture : les clips pouvaient échouer avec « sample rate not set ». Après une mise à jour, l'enregistreur de l'ancienne version continuait de tourner en cachette et mélangeait ses morceaux, sans son, au tampon de clips. Il est maintenant arrêté avec MyDashboard, même en cas de fermeture brutale, et un reste éventuel est nettoyé au lancement du tampon.
 

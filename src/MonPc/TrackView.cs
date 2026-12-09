@@ -27,6 +27,8 @@ namespace MyDashboard.MonPcApp
         public List<ChartSeries> Series = new List<ChartSeries>();
         public string Unit = "°C";
         public double MinY = double.NaN, MaxY = double.NaN, Step = 20;
+        public Func<double, string> XLabel;     // texte d'un instant (ex. heure de la journée), sinon durée depuis le début
+        public double XSpan;                    // largeur fixe de l'axe (secondes), 0 = jusqu'au dernier point
         double hoverX = -1;
         static readonly CultureInfo Fr = CultureInfo.GetCultureInfo("fr-FR");
         const double Left = 46, Right = 10, Top = 10, Bottom = 24;
@@ -68,7 +70,7 @@ namespace MyDashboard.MonPcApp
             double pw = w - Left - Right, ph = h - Top - Bottom;
             if (pw < 20 || ph < 20) return;
             double lo, hi; Range(out lo, out hi);
-            double xmax = X.Length > 0 ? Math.Max(X[X.Length - 1], 60) : 60;
+            double xmax = XSpan > 0 ? XSpan : X.Length > 0 ? Math.Max(X[X.Length - 1], 60) : 60;
             Func<double, double> px = t => Left + t / xmax * pw;
             Func<double, double> py = v => Top + ph - (v - lo) / (hi - lo) * ph;
             var faint = B("FaintText");
@@ -81,11 +83,11 @@ namespace MyDashboard.MonPcApp
                 dc.DrawText(t, new Point(Left - 8 - t.Width, y - t.Height / 2));
             }
             // repères de temps
-            double[] steps = { 30, 60, 120, 300, 600, 900, 1800, 3600, 7200 };
-            double ts = steps.FirstOrDefault(s => xmax / s <= 8); if (ts == 0) ts = 7200;
+            double[] steps = { 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 14400 };
+            double ts = steps.FirstOrDefault(s => xmax / s <= 8); if (ts == 0) ts = 14400;
             for (double t = 0; t <= xmax + 0.1; t += ts)
             {
-                var lab = Txt(t < 60 ? t + " s" : t < 3600 ? (t / 60).ToString("0", Fr) + " min" : (t / 3600).ToString("0.#", Fr) + " h", 10.5, faint);
+                var lab = XLabel != null ? Txt(XLabel(t), 10.5, faint) : Txt(t < 60 ? t + " s" : t < 3600 ? (t / 60).ToString("0", Fr) + " min" : (t / 3600).ToString("0.#", Fr) + " h", 10.5, faint);
                 double x = px(t);
                 dc.DrawText(lab, new Point(Math.Min(w - Right - lab.Width, Math.Max(Left, x - lab.Width / 2)), h - Bottom + 6));
             }
@@ -128,7 +130,7 @@ namespace MyDashboard.MonPcApp
                 double x = px(X[k]);
                 dc.DrawLine(new Pen(new SolidColorBrush(Color.FromArgb(0x50, 0xFF, 0xFF, 0xFF)), 1), new Point(x, Top), new Point(x, Top + ph));
                 var lines = new List<KeyValuePair<FormattedText, Color>>();
-                lines.Add(new KeyValuePair<FormattedText, Color>(Txt(TempRecorder.Dur(X[k]), 11, faint), Colors.Transparent));
+                lines.Add(new KeyValuePair<FormattedText, Color>(Txt(XLabel != null ? XLabel(X[k]) : TempRecorder.Dur(X[k]), 11, faint), Colors.Transparent));
                 foreach (var s in Series)
                 {
                     var v = s.Values[k];

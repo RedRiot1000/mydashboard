@@ -52,7 +52,7 @@ namespace MyDashboard.ServeursApp
         }
     }
 
-    public class ServeursPage : Grid
+    public partial class ServeursPage : Grid
     {
         readonly bool still;
         readonly StackPanel content = new StackPanel { Margin = new Thickness(0, 0, 10, 20) };
@@ -89,7 +89,12 @@ namespace MyDashboard.ServeursApp
             if (i == 1) ShowPick();
             else if (i == 2) ShowForm(Catalog.Get("valheim"));
             else if (i == 3 && Servers.Data.Servers.Count > 0) ShowDetail(Servers.Data.Servers[0].Id);
-            else if (i >= 20 && Servers.Data.Servers.Count > i - 20) ShowMods(Servers.Data.Servers[i - 20].Id);
+            else if (i == 60) ShowForm(Catalog.Get("minecraft"));
+            else if (i == 61) ShowForm(Catalog.Get("factorio"));
+            else if (i == 40 && Servers.Data.Servers.Count > 0) ShowMove(Servers.Data.Servers[0].Id);
+            else if (i == 41 && Servers.Data.Servers.Count > 0) ShowDuplicate(Servers.Data.Servers[0].Id);
+            else if (i >= 42 && i < 60 && Servers.Data.Servers.Count > i - 42) ShowDetail(Servers.Data.Servers[i - 42].Id);
+            else if (i >= 20 && i < 40 && Servers.Data.Servers.Count > i - 20) ShowMods(Servers.Data.Servers[i - 20].Id);
             else if (i >= 4 && i < 20 && Servers.Data.Servers.Count > i - 4) ShowSettings(Servers.Data.Servers[i - 4].Id);
             else ShowList();
             if (still) { Servers.Tick(); Servers.Tick(); if (live != null) live(); }
@@ -192,6 +197,7 @@ namespace MyDashboard.ServeursApp
             }
 
             content.Children.Add(NetSummary());
+            content.Children.Add(ListAlerts(list));
             var updates = new List<Action>();
             foreach (var e in list)
             {
@@ -206,7 +212,7 @@ namespace MyDashboard.ServeursApp
                 var names = new StackPanel { Margin = new Thickness(14, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
                 var nm = Ui.Text(e.Name, 15, FontWeights.SemiBold, "Text", new Thickness(0)); nm.TextWrapping = TextWrapping.NoWrap; nm.TextTrimming = TextTrimming.CharacterEllipsis;
                 names.Children.Add(nm);
-                var sub = Ui.Text(g.Name + "  ·  port " + e.Port, 12, FontWeights.Normal, "FaintText", new Thickness(0, 1, 0, 0)); sub.TextWrapping = TextWrapping.NoWrap; sub.TextTrimming = TextTrimming.CharacterEllipsis;
+                var sub = Ui.Text(g.Name + "  ·  port " + e.Port + (Watch.UpdateAvailable(e) ? "  ·  mise à jour disponible" : "") + (e.Whitelist ? "  ·  liste blanche" : "") + (!string.IsNullOrEmpty(e.CurrentWorld) && e.Worlds != null && e.Worlds.Count > 1 ? "  ·  monde « " + e.CurrentWorld + " »" : ""), 12, FontWeights.Normal, "FaintText", new Thickness(0, 1, 0, 0)); sub.TextWrapping = TextWrapping.NoWrap; sub.TextTrimming = TextTrimming.CharacterEllipsis;
                 names.Children.Add(sub);
                 Grid.SetColumn(names, 1); grid.Children.Add(names);
                 var stats = Ui.Text("", 12, FontWeights.Normal, "SubText", new Thickness(0)); stats.VerticalAlignment = VerticalAlignment.Center; stats.TextWrapping = TextWrapping.NoWrap;
@@ -279,7 +285,6 @@ namespace MyDashboard.ServeursApp
                 grid.Children.Add(card);
             }
             content.Children.Add(grid);
-            content.Children.Add(Ui.Text("D'autres jeux pourront être ajoutés (Minecraft, Factorio…).", 12, FontWeights.Normal, "FaintText", new Thickness(4, 4, 0, 0)));
         }
 
         // ================================================================== formulaire
@@ -380,8 +385,9 @@ namespace MyDashboard.ServeursApp
                 bool low = free >= 0 && free < (long)(g.SizeGo * 1.15 * (1L << 30));
                 space.Text = "Place nécessaire : environ " + g.SizeGo + " Go" + (free >= 0 ? "  ·  libre sur " + Path.GetPathRoot(Path.GetFullPath(dir.Text)) + " : " + Servers.Gb(free) : "")
                     + (low ? "  ·  pas assez de place !" : "")
+                    + (DiskFailing(dir.Text) ? "  ·  ce disque va lâcher : choisis-en un autre !" : "")
                     + (File.Exists(Path.Combine(dir.Text, g.Exe)) ? "  ·  un serveur est déjà installé ici : il sera repris" : "");
-                space.Foreground = low ? new SolidColorBrush(Red) : Ui.Res("FaintText");
+                space.Foreground = low || DiskFailing(dir.Text) ? new SolidColorBrush(Red) : Ui.Res("FaintText");
             };
             name.TextChanged += (s, ev) => { if (!dirEdited) dir.Text = Path.Combine(Path.GetDirectoryName(dir.Text) ?? Servers.DefaultRoot(), Servers.Slug(name.Text)); };
             dir.TextChanged += (s, ev) => { if (dir.IsKeyboardFocused) dirEdited = true; try { showSpace(); } catch { space.Text = ""; } };
@@ -393,6 +399,23 @@ namespace MyDashboard.ServeursApp
                 var nc = Ui.Card(note, new Thickness(14, 10, 14, 10)); nc.Margin = new Thickness(0, 16, 0, 0);
                 form.Children.Add(nc);
             }
+            CheckBox eula = null;
+            if (g.Id == "minecraft")
+            {
+                eula = Ui.Toggle("J'accepte le CLUF de Minecraft (les règles de Mojang pour héberger un serveur)", false, on => { });
+                eula.Margin = new Thickness(0, 14, 0, 0); eula.IsEnabled = !still;
+                form.Children.Add(eula);
+                var read = Ui.Button("Link", Ui.IconLabel("", "Lire le CLUF (aka.ms/MinecraftEULA)"), () => { try { Process.Start("https://aka.ms/MinecraftEULA"); } catch { } });
+                read.HorizontalAlignment = HorizontalAlignment.Left; read.IsEnabled = !still;
+                form.Children.Add(read);
+            }
+            if (g.Id == "factorio" && NewGames.FactorioGame() == null)
+            {
+                var nf = Ui.Text("Factorio n'est pas trouvé sur ce PC : le serveur Windows de Factorio, c'est le jeu lui-même. Installe-le d'abord (Steam ou factorio.com).",
+                    12.5, FontWeights.SemiBold, null, new Thickness(0, 14, 0, 0));
+                nf.Foreground = new SolidColorBrush(Amber);
+                form.Children.Add(nf);
+            }
             var error = Ui.Text("", 12.5, FontWeights.SemiBold, null, new Thickness(0, 14, 0, 0)); error.Foreground = new SolidColorBrush(Red);
             error.Visibility = Visibility.Collapsed;
             form.Children.Add(error);
@@ -403,6 +426,7 @@ namespace MyDashboard.ServeursApp
                 int pl;
                 string pass = pw == null ? "" : pw.Text.Trim();
                 if (n.Length < 3) err = "Donne un nom d'au moins 3 caractères au serveur.";
+                else if (eula != null && eula.IsChecked != true) err = "Pour héberger un serveur Minecraft, il faut accepter le CLUF de Minecraft (case ci-dessus).";
                 else if (!int.TryParse(players.Text.Trim(), out pl) || pl < 1 || pl > g.MaxPlayersLimit) err = "Le nombre de joueurs doit être entre 1 et " + g.MaxPlayersLimit + ".";
                 else if (g.PasswordRequired && pass.Length < g.PasswordMin) err = "Le mot de passe doit faire au moins " + g.PasswordMin + " caractères.";
                 else if (g.Id == "valheim" && pass.Length > 0 && n.IndexOf(pass, StringComparison.OrdinalIgnoreCase) >= 0) err = "Valheim refuse un mot de passe contenu dans le nom du serveur.";
@@ -426,7 +450,7 @@ namespace MyDashboard.ServeursApp
             });
             go.HorizontalAlignment = HorizontalAlignment.Left; go.Margin = new Thickness(0, 16, 0, 0); go.IsEnabled = !still;
             form.Children.Add(go);
-            form.Children.Add(Ui.Text("La première fois, MyDashboard télécharge SteamCMD (3 Mo, l'outil officiel de Valve), qui télécharge ensuite le serveur.", 11.5, FontWeights.Normal, "FaintText", new Thickness(0, 8, 0, 0)));
+            form.Children.Add(Ui.Text(g.InstallNote ?? "La première fois, MyDashboard télécharge SteamCMD (3 Mo, l'outil officiel de Valve), qui télécharge ensuite le serveur.", 11.5, FontWeights.Normal, "FaintText", new Thickness(0, 8, 0, 0)));
             content.Children.Add(Ui.Card(form, new Thickness(20, 6, 20, 20)));
         }
 
@@ -454,6 +478,8 @@ namespace MyDashboard.ServeursApp
 
             var msg = Ui.Text("", 12.5, FontWeights.SemiBold, null, new Thickness(2, 0, 0, 10));
             content.Children.Add(msg);
+            Action alertsRefresh;
+            content.Children.Add(Alerts(e, g, out alertsRefresh));
 
             // installation en cours
             var prog = new StackPanel();
@@ -481,6 +507,9 @@ namespace MyDashboard.ServeursApp
             content.Children.Add(NetCard(e, g, adrV));
             Action playersUpdate;
             content.Children.Add(PlayersCard(e, g, out playersUpdate));
+            content.Children.Add(ReachCard(e, g));
+            Action histTick, statsTick, worldsTick = null, rustTick = null;
+            content.Children.Add(HistoryCard(e, g, out histTick));
             if (adrV.Text == "—") adrV.Text = "…";
             adrS.Text = "toi, sur ce PC : " + Servers.LocalIp() + ":" + (e.Port + g.JoinOffset);
             ramS.Text = "prévu : " + g.Ram;
@@ -497,6 +526,9 @@ namespace MyDashboard.ServeursApp
             auto.Margin = new Thickness(2, 14, 0, 0); auto.IsEnabled = !still;
             content.Children.Add(auto);
             if (g.SaveDirs != null) content.Children.Add(MaintCard(e, g));
+            if (Worlds.Supported(g)) content.Children.Add(WorldsCard(e, g, out worldsTick));
+            if (e.Game == "rust") content.Children.Add(RustCard(e, out rustTick));
+            content.Children.Add(StatsCard(e, out statsTick));
 
             // console
             var cp = new StackPanel();
@@ -567,7 +599,8 @@ namespace MyDashboard.ServeursApp
                     double w = trackGrid.ActualWidth > 0 ? trackGrid.ActualWidth : 600;
                     fill.Width = r.Progress >= 0 ? Math.Max(8, w * r.Progress / 100) : 8;
                 }
-                if (r.State != shown) { shown = r.State; FillActions(actions, e, r); }
+                if (r.State != shown) { shown = r.State; FillActions(actions, e, r); alertsRefresh(); }
+                histTick(); statsTick(); if (worldsTick != null) worldsTick(); if (rustTick != null) rustTick();
                 string s; Color c; StateInfo(e, r, out s, out c);
                 stV.Text = s; stV.Foreground = new SolidColorBrush(c);
                 stS.Text = r.Since != null ? "depuis " + r.Since.Value.ToString("HH:mm") + (r.Since.Value.Date != DateTime.Today ? " (" + r.Since.Value.ToString("dd/MM") + ")" : "")
@@ -638,6 +671,11 @@ namespace MyDashboard.ServeursApp
             if (r.State == ServerState.Stopped || r.State == ServerState.Crashed) add(Ui.Button("Ghost", Ui.IconLabel("", "Mettre à jour"), () => DoInstall(e)));
             if (r.State != ServerState.Installing && (Mods.Def(e.Game) != null || Catalog.Get(e.Game).ModsNote != null)) add(Ui.Button("Ghost", Ui.IconLabel("\uE74C", "Mods"), () => ShowMods(e.Id)));
             if (r.State != ServerState.Installing) add(Ui.Button("Ghost", Ui.IconLabel("", "Réglages"), () => ShowSettings(e.Id)));
+            if (r.State == ServerState.Stopped || r.State == ServerState.Crashed)
+            {
+                add(Ui.Button("Ghost", Ui.IconLabel("", "Déplacer…"), () => ShowMove(e.Id)));
+                add(Ui.Button("Ghost", Ui.IconLabel("", "Dupliquer…"), () => ShowDuplicate(e.Id)));
+            }
             add(Ui.Button("Ghost", Ui.IconLabel("", "Ouvrir le dossier"), () => { if (Directory.Exists(e.Dir)) try { Process.Start("explorer.exe", "\"" + e.Dir + "\""); } catch { } }));
             if (running || r.State == ServerState.Stopping) add(Ui.Button("Link", Ui.IconLabel("", "Forcer l'arrêt"), () =>
             {
@@ -1378,7 +1416,7 @@ namespace MyDashboard.ServeursApp
                 var rb = new RadioButton { Content = ch[1], GroupName = group, IsChecked = ch[0] == (current ?? ""), Margin = new Thickness(0, 0, 8, 8) };
                 rb.SetResourceReference(FrameworkElement.StyleProperty, "Chip");
                 var val = ch[0];
-                rb.Checked += (s, ev) => set(val);
+                rb.Checked += (s, ev) => { if (set != null) set(val); };
                 w.Children.Add(rb);
             }
             return w;

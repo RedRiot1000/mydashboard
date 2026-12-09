@@ -59,6 +59,37 @@ namespace MyDashboard.ServeursApp
         public List<BanEntry> Bans = new List<BanEntry>();   // bannis depuis MyDashboard
         public bool ModLoader;               // chargeur de mods installé par MyDashboard
         public bool ModsReapply = true;      // le remettre après chaque mise à jour
+        // déplacement
+        public string BackupRoot;            // sauvegardes et mondes rangés ailleurs que la racine commune (après un déplacement)
+        public List<string> OldDirs = new List<string>();   // anciens dossiers gardés après un déplacement (à mettre à la corbeille)
+        // mises à jour
+        public string LatestBuild;           // version disponible chez Steam (vue par la surveillance)
+        public DateTime? LatestCheck;
+        // joueurs
+        public bool Whitelist;               // seuls les joueurs de Allowed peuvent rester
+        public List<AllowEntry> Allowed = new List<AllowEntry>();
+        // mondes
+        public List<WorldSlot> Worlds = new List<WorldSlot>();
+        public string CurrentWorld;
+        // Rust
+        public DateTime? LastWipe;
+        public string LastWipeKind;
+    }
+
+    /// <summary>Un joueur de la liste blanche.</summary>
+    public class AllowEntry
+    {
+        public string Key, Name;
+        public DateTime Added;
+    }
+
+    /// <summary>Un monde gardé de côté (zip dans « mondes ») ou le monde actuel.</summary>
+    public class WorldSlot
+    {
+        public string Name;       // nom donné par Scotty
+        public string Value;      // valeur du champ « monde » du jeu (graine, nom de sauvegarde, carte…)
+        public Dictionary<string, string> Options;   // réglages propres à ce monde (taille de carte Rust…)
+        public DateTime Created, LastUsed;
     }
 
     public enum OptKind { Bool, Int, Number, Text, Choice }
@@ -133,6 +164,14 @@ namespace MyDashboard.ServeursApp
         public bool StdoutLog;           // la sortie console est le journal
         public string ReadyPattern;
         public bool Hidden;              // jeu de test, pas dans la liste
+        public int QueryOffset = -1;     // port qui répond à la question Steam A2S (port + décalage), -1 = aucun
+        public bool NoWorlds;            // pas de « mondes » (CS2 : des cartes, pas de monde)
+        public string[] WorldDirs;       // ce qui fait le monde (sinon SaveDirs) : changer de monde ne touche qu'à ça
+        public string[] WorldOptions;    // réglages qui suivent le monde quand on change de monde (ex. taille de carte)
+        public Func<ServerEntry, PortDef[]> MorePorts;   // ports en plus selon les réglages (carte Rust servie par MyDashboard)
+        public Func<ServerEntry, Action<string>, Runtime, string> Installer;   // installation hors SteamCMD (Minecraft, Factorio)
+        public Func<ServerEntry, string> LatestVersion;  // version disponible (hors SteamCMD), null si inconnue
+        public string InstallNote;       // ce que fait l'installation (sous le bouton du formulaire)
         public Dictionary<string, string> Env = new Dictionary<string, string>();
         public Func<ServerEntry, string> Args;
         public Func<ServerEntry, string> Log;           // fichier journal (chemin complet)
@@ -143,10 +182,17 @@ namespace MyDashboard.ServeursApp
         public string InstalledExe(ServerEntry e) { return Path.Combine(e.Dir, Exe); }
         public string LogPath(ServerEntry e) { return Log != null ? Log(e) : Path.Combine(e.Dir, "mydashboard-console.log"); }
 
+        public PortDef[] AllPorts(ServerEntry e)
+        {
+            if (MorePorts == null || e == null) return Ports;
+            var more = MorePorts(e);
+            return more == null || more.Length == 0 ? Ports : Ports.Concat(more).ToArray();
+        }
+
         public string PortsText(ServerEntry e)
         {
             var parts = new List<string>();
-            foreach (var p in Ports)
+            foreach (var p in AllPorts(e))
                 parts.Add((e.Port + p.Offset) + " " + (p.Udp && p.Tcp ? "UDP+TCP" : p.Udp ? "UDP" : "TCP"));
             return string.Join(", ", parts);
         }
@@ -178,6 +224,12 @@ namespace MyDashboard.ServeursApp
         public static bool B(ServerEntry e, string key) { return O(e, key) == "true"; }
         /// <summary>Réglage choisi par Scotty (les réglages dans des fichiers ne sont écrits que s'il les a changés).</summary>
         public static bool Set(ServerEntry e, string key) { return e.Options != null && e.Options.ContainsKey(key); }
+        /// <summary>Change un réglage (vide = retiré).</summary>
+        public static void Put(ServerEntry e, string key, string value)
+        {
+            if (e.Options == null) e.Options = new Dictionary<string, string>();
+            if (string.IsNullOrEmpty(value)) e.Options.Remove(key); else e.Options[key] = value;
+        }
         /// <summary>Nombre décimal écrit à l'anglaise (1.5).</summary>
         public static string N(ServerEntry e, string key)
         {
@@ -200,6 +252,8 @@ namespace MyDashboard.ServeursApp
             l.Add(new GameDef
             {
                 SaveDirs = new[] { "server\\mydashboard" }, SaveCommand = "server.save", SayCommand = "say {m}",
+                QueryOffset = 2, WorldOptions = new[] { "worldsize", "levelfile", "levelurl" },
+                MorePorts = e => RustTools.LevelFile(e) != null && RustTools.LevelUrl(e) == null ? new[] { new PortDef("Carte (téléchargement)", 5, false, true) } : null,
                 Id = "rust", SteamGame = 252490, Name = "Rust", Short = "RU", Colors = new[] { C("#CE422B"), C("#7C2D12") },
                 Blurb = "Survie et raids, monde généré à partir d'une graine.",
                 JoinOffset = 0, JoinHow = "Dans Rust : touche F1, puis client.connect {a}",
@@ -228,7 +282,7 @@ namespace MyDashboard.ServeursApp
                         + " +server.identity \"mydashboard\" +server.port " + e.Port + " +server.queryport " + (e.Port + 2)
                         + " +rcon.port " + e.RconPort + " +rcon.password " + Q(e.RconPassword) + " +rcon.web 1 +rcon.ip 127.0.0.1"
                         + " +server.hostname " + Q(e.Name) + " +server.maxplayers " + e.MaxPlayers
-                        + " +server.worldsize " + O(e, "worldsize") + " +server.seed " + seed + " +server.saveinterval 300"
+                        + (RustTools.MapLink(e) != null ? " +server.levelurl \"" + RustTools.MapLink(e).Replace("\"", "") + "\"" : " +server.worldsize " + O(e, "worldsize") + " +server.seed " + seed) + " +server.saveinterval 300"
                         + (O(e, "description").Length > 0 ? " +server.description " + Q(O(e, "description")) : "")
                         + (B(e, "pve") ? " +server.pve true" : "") + (B(e, "decay") ? "" : " +decay.scale 0")
                         + (string.IsNullOrWhiteSpace(e.Extra) ? "" : " " + e.Extra.Trim());
@@ -281,6 +335,7 @@ namespace MyDashboard.ServeursApp
             l.Add(new GameDef
             {
                 SaveDirs = new[] { "sauvegardes" },
+                QueryOffset = 1,
                 Id = "valheim", SteamGame = 892970, Name = "Valheim", Short = "VH", Colors = new[] { C("#0F766E"), C("#78350F") },
                 Blurb = "Survie viking en coop, jusqu'à 10 joueurs.",
                 JoinOffset = 0, JoinHow = "Rejoindre une partie → Ajouter un serveur : {a}",
@@ -347,6 +402,7 @@ namespace MyDashboard.ServeursApp
             l.Add(new GameDef
             {
                 SaveDirs = new[] { "savegame", "enshrouded_server.json" },
+                QueryOffset = 1, NoWorlds = false,
                 Id = "enshrouded", SteamGame = 1203620, Name = "Enshrouded", Short = "EN", Colors = new[] { C("#7C3AED"), C("#0E7490") },
                 Blurb = "Survie et construction en coop, jusqu'à 16 joueurs.",
                 JoinOffset = 1, JoinHow = "Rejoindre → cherche « {n} » dans la liste, ou l'adresse {a}",
@@ -371,6 +427,7 @@ namespace MyDashboard.ServeursApp
             l.Add(new GameDef
             {
                 SaveDirs = new[] { "UserData", "mydashboard_config.xml" }, SaveCommand = "saveworld", SayCommand = "say \"{m}\"",
+                QueryOffset = 0,
                 Id = "7dtd", SteamGame = 251570, Name = "7 Days to Die", Short = "7D", Colors = new[] { C("#991B1B"), C("#57534E") },
                 Blurb = "Survie aux zombies, une horde tous les 7 jours.",
                 JoinOffset = 0, JoinHow = "Rejoindre une partie → Connexion à l'IP : {a}",
@@ -467,6 +524,7 @@ namespace MyDashboard.ServeursApp
             l.Add(new GameDef
             {
                 SaveDirs = new[] { "game\\csgo\\cfg" }, SayCommand = "say {m}",
+                QueryOffset = 0, NoWorlds = true,
                 Id = "cs2", SteamGame = 730, Name = "Counter-Strike 2", Short = "CS", Colors = new[] { C("#EAB308"), C("#1E3A8A") },
                 Blurb = "Parties privées entre potes, cartes et modes au choix.",
                 JoinOffset = 0, JoinHow = "Console du jeu (touche ²) : connect {a}",
@@ -498,6 +556,7 @@ namespace MyDashboard.ServeursApp
             l.Add(new GameDef
             {
                 SaveDirs = new[] { "garrysmod\\data", "garrysmod\\cfg", "garrysmod\\sv.db" }, SayCommand = "say {m}",
+                QueryOffset = 0,
                 Id = "gmod", SteamGame = 4000, Name = "Garry's Mod", Short = "GM", Colors = new[] { C("#2563EB"), C("#0EA5E9") },
                 Blurb = "Bac à sable, modes de jeu et contenu du Workshop.",
                 JoinOffset = 0, JoinHow = "Console du jeu (touche ²) : connect {a}",
@@ -529,6 +588,7 @@ namespace MyDashboard.ServeursApp
             l.Add(new GameDef
             {
                 SaveDirs = new[] { "save-data" }, SayCommand = "announce {m}",
+                QueryOffset = 1,
                 Id = "vrising", SteamGame = 1604030, Name = "V Rising", Short = "VR", Colors = new[] { C("#9F1239"), C("#4C1D95") },
                 Blurb = "Survie de vampires, château et boss.",
                 JoinOffset = 0, JoinHow = "Jouer → Rejoindre en direct (Direct Connect) : {a}",
@@ -554,10 +614,14 @@ namespace MyDashboard.ServeursApp
                 Prepare = e => VRisingPrepare(e)
             });
 
+            l.Add(NewGames.Minecraft());
+            l.Add(NewGames.Factorio());
+
             // ------------------------------------------------------------------ faux serveur (tests automatiques)
             l.Add(new GameDef
             {
                 SaveDirs = new[] { "monde", "config.txt" }, SaveCommand = "save", SayCommand = "say {m}", SaveWaitSeconds = 1,
+                QueryOffset = -1,
                 Id = "test", Name = "Serveur de test", Short = "TE", Colors = new[] { C("#64748B"), C("#334155") }, Hidden = true,
                 AppId = 0, SizeGo = 0, Ram = "—", DefaultPort = 39000, DefaultRcon = 39001, DefaultPlayers = 4,
                 Ports = new[] { new PortDef("Jeu", 0, true, false) },
@@ -566,6 +630,23 @@ namespace MyDashboard.ServeursApp
                 StdoutLog = true, ReadyPattern = @"\*\*\* PRET \*\*\*",
                 Args = e => "--faux-serveur " + e.RconPort + " " + e.RconPassword + (string.IsNullOrWhiteSpace(e.Extra) ? "" : " " + e.Extra.Trim())
             });
+            // ce qui fait « le monde » (changer de monde ne touche qu'à ça ; les sauvegardes prennent tout SaveDirs)
+            var wd = new Dictionary<string, string[]> {
+                { "valheim", new[] { "sauvegardes\\worlds_local", "sauvegardes\\worlds" } },
+                { "zomboid", new[] { "Zomboid\\Saves", "Zomboid\\db" } },
+                { "palworld", new[] { "Pal\\Saved\\SaveGames" } },
+                { "enshrouded", new[] { "savegame" } },
+                { "7dtd", new[] { "UserData" } },
+                { "ark", new[] { "ShooterGame\\Saved\\SavedArks" } },
+                { "vrising", new[] { "save-data\\Saves" } },
+                { "minecraft", new[] { "mondes" } },
+                { "factorio", new[] { "saves" } },
+                { "test", new[] { "monde" } } };
+            foreach (var g in l)
+            {
+                string[] w; if (wd.TryGetValue(g.Id, out w)) g.WorldDirs = w;
+                if (g.Id == "gmod") g.NoWorlds = true;
+            }
             return l;
         }
 

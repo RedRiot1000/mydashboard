@@ -24,8 +24,14 @@ namespace MyDashboard.ServeursApp
 
         public static string BackupDir(ServerEntry e)
         {
-            string root = string.IsNullOrEmpty(Servers.Data.Root) ? Servers.DefaultRoot() : Servers.Data.Root;
-            return Path.Combine(root, "sauvegardes", e.Id);
+            return Path.Combine(RootOf(e), "sauvegardes", e.Id);
+        }
+
+        /// <summary>Où ranger sauvegardes et mondes : la racine commune, ou celle choisie au déplacement du serveur.</summary>
+        public static string RootOf(ServerEntry e)
+        {
+            if (!string.IsNullOrEmpty(e.BackupRoot)) return e.BackupRoot;
+            return string.IsNullOrEmpty(Servers.Data.Root) ? Servers.DefaultRoot() : Servers.Data.Root;
         }
 
         static string Expand(ServerEntry e, string spec)
@@ -61,34 +67,8 @@ namespace MyDashboard.ServeursApp
                 string name = DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss") + "_" + label + ".zip";
                 string path = Path.Combine(dir, name);
                 string tmp = path + ".part";
-                int files = 0, skipped = 0;
-                var man = new StringBuilder();
-                man.AppendLine("MyDashboard " + AppInfo.Version + " · " + g.Name + " · " + e.Name + " · " + DateTime.Now.ToString("dd/MM/yyyy HH:mm:ss"));
-                using (var fs = new FileStream(tmp, FileMode.Create))
-                using (var zip = new ZipArchive(fs, ZipArchiveMode.Create))
-                {
-                    for (int i = 0; i < g.SaveDirs.Length; i++)
-                    {
-                        string src = Expand(e, g.SaveDirs[i]);
-                        if (File.Exists(src))
-                        {
-                            man.AppendLine(i + "|fichier|" + g.SaveDirs[i]);
-                            if (AddFile(zip, src, i + "/" + Path.GetFileName(src))) files++; else skipped++;
-                        }
-                        else if (Directory.Exists(src))
-                        {
-                            man.AppendLine(i + "|dossier|" + g.SaveDirs[i]);
-                            foreach (var f in Directory.EnumerateFiles(src, "*", SearchOption.AllDirectories))
-                            {
-                                string rel = f.Substring(src.TrimEnd('\\').Length + 1).Replace('\\', '/');
-                                if (AddFile(zip, f, i + "/" + rel)) files++; else skipped++;
-                            }
-                        }
-                        else man.AppendLine(i + "|absent|" + g.SaveDirs[i]);
-                    }
-                    var me = zip.CreateEntry(Manifest);
-                    using (var w = new StreamWriter(me.Open(), new UTF8Encoding(false))) w.Write(man.ToString());
-                }
+                int files, skipped;
+                ZipWorld(e, tmp, out files, out skipped);
                 if (files == 0) { File.Delete(tmp); return "le serveur n'a encore rien sauvegardé (lance-le une première fois)"; }
                 File.Move(tmp, path);
                 e.LastBackup = DateTime.Now; Servers.Save();
@@ -97,6 +77,56 @@ namespace MyDashboard.ServeursApp
             }
             catch (Exception ex) { return ex.Message; }
             finally { r.Backing = false; }
+        }
+
+        /// <summary>Zippe le monde du serveur (SaveDirs) avec son manifeste. Ne demande pas au serveur de sauvegarder.</summary>
+        public static void ZipWorld(ServerEntry e, string path, out int files, out int skipped, string[] specs = null)
+        {
+            var g = Catalog.Get(e.Game);
+            var sd = specs ?? g.SaveDirs;
+            files = 0; skipped = 0;
+            var man = new StringBuilder();
+            man.AppendLine("MyDashboard " + AppInfo.Version + " · " + g.Name + " · " + e.Name + " · " + DateTime.Now.ToString("dd/MM/yyyy HH:mm:ss"));
+            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+            using (var fs = new FileStream(path, FileMode.Create))
+            using (var zip = new ZipArchive(fs, ZipArchiveMode.Create))
+            {
+                for (int i = 0; i < sd.Length; i++)
+                {
+                    string src = Expand(e, sd[i]);
+                    if (File.Exists(src))
+                    {
+                        man.AppendLine(i + "|fichier|" + sd[i]);
+                        if (AddFile(zip, src, i + "/" + System.IO.Path.GetFileName(src))) files++; else skipped++;
+                    }
+                    else if (Directory.Exists(src))
+                    {
+                        man.AppendLine(i + "|dossier|" + sd[i]);
+                        foreach (var f in Directory.EnumerateFiles(src, "*", SearchOption.AllDirectories))
+                        {
+                            string rel = f.Substring(src.TrimEnd('\\').Length + 1).Replace('\\', '/');
+                            if (AddFile(zip, f, i + "/" + rel)) files++; else skipped++;
+                        }
+                    }
+                    else man.AppendLine(i + "|absent|" + sd[i]);
+                }
+                var me = zip.CreateEntry(Manifest);
+                using (var w = new StreamWriter(me.Open(), new UTF8Encoding(false))) w.Write(man.ToString());
+            }
+        }
+
+        /// <summary>Efface le monde actuel (SaveDirs) : dossiers vidés, fichiers retirés. Serveur arrêté.</summary>
+        public static void ClearWorld(ServerEntry e, string[] specs = null)
+        {
+            var g = Catalog.Get(e.Game);
+            foreach (var spec in specs ?? g.SaveDirs)
+            {
+                string t = Expand(e, spec);
+                if (t.TrimEnd('\\').Length <= 3) continue;
+                if (!t.StartsWith(System.IO.Path.GetFullPath(e.Dir).TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase) && !spec.Contains("%")) continue;
+                if (Directory.Exists(t)) Directory.Delete(t, true);
+                else if (File.Exists(t)) File.Delete(t);
+            }
         }
 
         static bool AddFile(ZipArchive zip, string file, string entry)
@@ -145,6 +175,8 @@ namespace MyDashboard.ServeursApp
                 case "manuelle": return "à la main";
                 case "avant-restauration": return "avant une restauration";
                 case "quotidien": return "redémarrage quotidien";
+                case "avant-wipe": return "avant un wipe";
+                case "avant-changement": return "avant un changement de monde";
                 default: return label;
             }
         }
@@ -170,6 +202,12 @@ namespace MyDashboard.ServeursApp
             if (!File.Exists(zipPath)) return "sauvegarde introuvable";
             string safety = Backup(e, "avant-restauration");
             if (safety != null && !safety.StartsWith("le serveur n'a encore rien")) { if (!safety.StartsWith("sauvegarde faite")) return "sauvegarde de sécurité impossible : " + safety; }
+            return Extract(e, zipPath);
+        }
+
+        /// <summary>Remet le contenu d'un zip de monde à sa place (les dossiers du zip sont d'abord vidés). Serveur arrêté.</summary>
+        public static string Extract(ServerEntry e, string zipPath)
+        {
             try
             {
                 using (var zip = ZipFile.OpenRead(zipPath))

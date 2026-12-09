@@ -37,6 +37,7 @@ namespace MyDashboard.ServeursApp
         public volatile bool Backing, Maintaining;
         public string Warned5, Warned1;
         public volatile List<PlayerInfo> Players;   // null = pas encore lue
+        public volatile List<PlayerInfo> LogPlayers;   // connectés lus dans le journal (Valheim)
         public DateTime PlayersAt;
         public string PlayersError;
         public volatile bool PlayersBusy;
@@ -56,7 +57,7 @@ namespace MyDashboard.ServeursApp
     public static class Servers
     {
         /// <summary>Alerte (cloche + bulle près de l'horloge) ; rien pendant les tests sans fenêtre.</summary>
-        static void Warn(string title, string text)
+        public static void Warn(string title, string text)
         {
             var app = System.Windows.Application.Current;
             if (app == null) return;
@@ -68,7 +69,7 @@ namespace MyDashboard.ServeursApp
         public const string FakeFlag = "--faux-serveur";
         const string SteamCmdUrl = "https://steamcdn-a.akamaihd.net/client/installer/steamcmd.zip";
 
-        public static string DataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MyDashboard", "serveurs");
+        public static string DataDir = Environment.GetEnvironmentVariable("MYDASHBOARD_SERVEURS_DIR") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MyDashboard", "serveurs");   // variable : rendus de vérification seulement
         static string StorePath { get { return Path.Combine(DataDir, "serveurs.json"); } }
 
         public static readonly object Gate = new object();
@@ -166,7 +167,7 @@ namespace MyDashboard.ServeursApp
         {
             var h = new HashSet<int>();
             var g = Catalog.Get(e.Game);
-            if (g != null) foreach (var p in g.Ports) h.Add(e.Port + p.Offset);
+            if (g != null) foreach (var p in g.AllPorts(e)) h.Add(e.Port + p.Offset);
             if (e.RconPort > 0) h.Add(e.RconPort);
             return h;
         }
@@ -303,6 +304,7 @@ namespace MyDashboard.ServeursApp
                 snap = Snapshot();
                 bool first = firstTick; firstTick = false;
                 foreach (var e in list) TickOne(e, snap, first);
+                Watch.Tick(list);
             }
             catch (Exception ex) { Debug.WriteLine(ex); }
             finally
@@ -351,9 +353,17 @@ namespace MyDashboard.ServeursApp
                 r.State = r.Stopping ? ServerState.Stopping : r.Ready ? ServerState.Online : ServerState.Starting;
                 if (!first) Maintenance.Tick(e, r);
                 if (r.State == ServerState.Online && (DateTime.Now - r.PlayersAt).TotalSeconds >= 15) Players.RefreshAsync(e, r);
+                if (e.Game == "valheim" && (DateTime.Now - r.PlayersAt).TotalSeconds >= 10)
+                {
+                    r.PlayersAt = DateTime.Now;
+                    var vl = History.ReadValheim(e, r);
+                    if (vl != null) { r.LogPlayers = vl; History.Update(e, vl, DateTime.Now); }
+                }
+                Watch.Sample(e, r);
                 return;
             }
 
+            if (r.Since != null) { History.CloseAll(e); History.ForgetLog(e); RustTools.StopHost(e); r.LogPlayers = null; }
             r.Since = null; r.Ready = false; r.logSize = -1; r.Players = null; r.PlayersError = null; r.PlayersAt = default(DateTime);
             if (r.Stopping)
             {
@@ -462,6 +472,8 @@ namespace MyDashboard.ServeursApp
             string exe, args;
             try
             {
+                if (e.Game == "rust") { var me = RustTools.StartHost(e); if (me != null) return "Carte personnalisée : " + me + "."; }
+                if (e.Game == "valheim" && (e.Whitelist || (e.Allowed != null && e.Allowed.Count > 0))) History.ApplyNative(e);
                 if (g.Prepare != null) g.Prepare(e);
                 exe = g.ExePath(e);
                 args = g.Args(e);
@@ -559,6 +571,7 @@ namespace MyDashboard.ServeursApp
                 }
             }
             ClosePortsLater(e);
+            RustTools.StopHost(e);
             Tick();
             return null;
         }
@@ -583,6 +596,7 @@ namespace MyDashboard.ServeursApp
             var r = Rt(e.Id);
             r.Stopping = true; e.WantRunning = false; Save();
             KillAll(e);
+            RustTools.StopHost(e);
             r.Message = "Arrêt forcé à " + DateTime.Now.ToString("HH:mm") + " (le monde n'a peut-être pas été sauvegardé)."; r.MessageBad = true;
             ClosePortsLater(e);
             Tick();
@@ -676,6 +690,19 @@ namespace MyDashboard.ServeursApp
             var r = Rt(e.Id);
             if (Alive(e).Count > 0) return "Arrête le serveur avant de le mettre à jour.";
             r.State = ServerState.Installing; r.Progress = -1; r.ProgressText = "Préparation…"; r.CancelInstall = false;
+            if (g.Installer != null)
+            {
+                try
+                {
+                    Directory.CreateDirectory(e.Dir);
+                    var ierr = g.Installer(e, log, r);
+                    if (r.CancelInstall) return "Installation annulée.";
+                    if (ierr == null && File.Exists(g.InstalledExe(e))) { e.Installed = true; if (e.LatestBuild != null && !Watch.Newer(e.LatestBuild, e.Build)) e.LatestBuild = e.Build; Save(); log("Serveur prêt" + (e.Build != null ? " (version " + e.Build + ")" : "") + "."); return null; }
+                    return ierr ?? "L'installation n'a pas abouti : regarde la console.";
+                }
+                catch (Exception ex) { return ex.Message; }
+                finally { r.Installer = null; r.Progress = -1; r.ProgressText = null; r.State = e.Installed ? ServerState.Stopped : ServerState.NotInstalled; }
+            }
             try
             {
                 Directory.CreateDirectory(e.Dir);
@@ -782,6 +809,12 @@ namespace MyDashboard.ServeursApp
                 Netsh("advfirewall firewall add rule name=\"" + name + "\" dir=in action=allow program=\"" + prog + "\" enable=yes profile=any");
                 // le code de retour de netsh n'est pas fiable : on vérifie que la règle existe
                 if (Netsh("advfirewall firewall show rule name=\"" + name + "\"") != 0) bad++;
+            }
+            if (e.Game == "rust" && RustTools.LevelFile(e) != null && RustTools.LevelUrl(e) == null)
+            {
+                string name = "MyDashboard serveur - " + Catalog.Clean(e.Name) + " - carte";
+                Netsh("advfirewall firewall delete rule name=\"" + name + "\"");
+                Netsh("advfirewall firewall add rule name=\"" + name + "\" dir=in action=allow program=\"" + Updater.ExePath + "\" protocol=TCP localport=" + RustTools.MapPort(e) + " enable=yes profile=any");
             }
             return bad == 0 ? 0 : 1;
         }
