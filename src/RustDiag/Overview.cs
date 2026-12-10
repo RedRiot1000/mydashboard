@@ -11,6 +11,7 @@ namespace MyDashboard.RustDiagApp
         public string Label;
         public double Hours;
         public int Lags;
+        public int Sessions;
         public double PerHour { get { return Hours > 0 ? Lags / Hours : 0; } }
     }
 
@@ -25,6 +26,7 @@ namespace MyDashboard.RustDiagApp
         public List<OverviewSlot> Moments = new List<OverviewSlot>();  // matin, après-midi, soirée, nuit
         public OverviewSlot Week = new OverviewSlot { Label = "en semaine" }, Weekend = new OverviewSlot { Label = "le week-end" };
         public List<KeyValuePair<string, int>> Causes = new List<KeyValuePair<string, int>>();
+        public List<OverviewSlot> Servers = new List<OverviewSlot>();  // les serveurs les plus joués, quand l'adresse est connue
         public double PerHour { get { return Hours > 0 ? Lags / Hours : 0; } }
     }
 
@@ -78,6 +80,9 @@ namespace MyDashboard.RustDiagApp
                     if (wi >= 0 && wi < 8) o.Weeks[wi].Lags++;
                 }
             }
+            o.Servers = of.Where(g => !string.IsNullOrEmpty(g.Server)).GroupBy(g => g.Server)
+                .Select(x => new OverviewSlot { Label = x.Key, Hours = x.Sum(g => g.Minutes) / 60, Lags = x.Sum(g => g.Lags), Sessions = x.Count() })
+                .OrderByDescending(x => x.Hours).Take(4).ToList();
             o.Causes = of.SelectMany(g => g.Causes ?? new List<string>()).Where(c => !string.IsNullOrEmpty(c)).GroupBy(c => c)
                 .Select(x => new KeyValuePair<string, int>(x.Key, x.Count())).OrderByDescending(x => x.Value).ThenBy(x => x.Key).Take(4).ToList();
             return o;
@@ -118,6 +123,27 @@ namespace MyDashboard.RustDiagApp
             verdict = r < b - gap ? 1 : r > b + gap ? -1 : 0;
             return "Ces deux dernières semaines : " + N(r) + " lag par heure, contre " + N(b) + " les six d'avant"
                 + (verdict > 0 ? " : ça s'améliore." : verdict < 0 ? " : ça se dégrade." : " : c'est stable.");
+        }
+
+        /// <summary>Une ligne par serveur : « 51.38.112.47  —  3 parties, 6 h 10, 2,1 lags par heure ».</summary>
+        public static List<string> ServerLines(GameOverview o)
+        {
+            return o.Servers.Select(s => s.Label + "  —  " + s.Sessions + " partie" + (s.Sessions > 1 ? "s" : "") + ", " + LagHistory.Duration(s.Hours * 60) + ", "
+                + (s.Lags == 0 ? "aucun lag signalé" : N(s.PerHour) + " lag" + (s.PerHour >= 2 ? "s" : "") + " par heure")).ToList();
+        }
+
+        /// <summary>Le serveur où ça lag nettement plus que sur les autres (assez joué, au moins 3 lags, moitié plus que le reste). null sinon.</summary>
+        public static string WorstServer(GameOverview o)
+        {
+            foreach (var s in o.Servers.Where(x => x.Hours >= MinHours && x.Lags >= 3).OrderByDescending(x => x.PerHour))
+            {
+                double restH = o.Hours - s.Hours; int restL = o.Lags - s.Lags;
+                if (restH < MinHours) continue;
+                double rest = restL / restH;
+                if (s.PerHour >= rest * 1.5 && s.PerHour - rest >= 0.5)
+                    return "Ça lag surtout sur le serveur " + s.Label + " : " + N(s.PerHour) + " par heure, contre " + N(rest) + " ailleurs.";
+            }
+            return null;
         }
 
         /// <summary>Le moment où ça lag nettement plus que d'habitude (assez joué, au moins 3 lags, moitié plus que la moyenne). null sinon.</summary>

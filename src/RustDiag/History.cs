@@ -18,6 +18,7 @@ namespace MyDashboard.RustDiagApp
         public double Minutes { get { return (End - Start).TotalMinutes; } }
         public List<string> Verdicts = new List<string>();   // un par lag signalé : pc, net, autre
         public List<DateTime> LagTimes = new List<DateTime>();   // l'heure de chaque lag (même ordre)
+        public string Server = "";                               // adresse du serveur de jeu, si Trafic › En partie l'a trouvée
         public List<string> Causes = new List<string>();         // sa cause principale (vide : ni le PC ni la connexion)
         public bool HasGpu, HasNet, HasCpuTotal;
         // moyennes et extrêmes

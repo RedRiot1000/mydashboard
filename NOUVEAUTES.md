@@ -3,6 +3,20 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.6.0 — 10 décembre 2026
+- **Pourquoi ça lag ? › fiche de partie : ce qui chargeait la connexion pendant un lag.**
+  - Chaque lag indique si la connexion était chargée à ce moment : « 2,9 Mo/s, contre 139 ko/s d'habitude ».
+  - Le nom du programme est donné quand Trafic réseau › Programmes tournait pendant le jeu (il se met en pause en jeu par défaut, par prudence anti-triche).
+  - Le bilan de la partie dit combien de lags sont tombés pendant que la connexion était chargée.
+- **Pourquoi ça lag ? : le serveur de chaque partie.**
+  - L'adresse du serveur s'affiche sur chaque partie de l'historique ; la fiche donne son ping moyen, le pire et les pertes.
+  - La vue d'ensemble range les parties par serveur (temps joué, lags par heure) et dit quand un serveur est nettement pire que les autres.
+  - Ces relevés viennent de Trafic réseau › En partie, qui doit être activé. Surtout utile quand on revient sur le même serveur (Rust) ; sur un jeu où l'adresse change à chaque match, le classement ne dit pas grand-chose.
+- **Un seul MyDashboard à la fois, même en administrateur.**
+  - À la fermeture, MyDashboard s'arrête pour de bon : plus d'ancien exemplaire qui reste en fond et bloque la mise à jour suivante.
+  - Une relance attend correctement un exemplaire ouvert en administrateur.
+  - Si MyDashboard est déjà ouvert mais ne répond pas, une fenêtre le dit au lieu d'en ouvrir un second sans prévenir.
+
 ## 0.5.9 — 10 décembre 2026
 - **Capture › Images : « Texte à l'écran ».**
   - Trace un rectangle autour d'un texte (message d'erreur, adresse de serveur, code dans une vidéo) : il est lu et copié, prêt à coller.

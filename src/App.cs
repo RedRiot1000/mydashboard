@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.IO.Pipes;
 using System.Linq;
@@ -174,17 +175,35 @@ namespace MyDashboard
             {
                 Updater.CleanupOld();
                 bool first = true;
-                try { mutex = new Mutex(true, "MyDashboard.SingleInstance.v1", out first); }
-                catch (UnauthorizedAccessException) { first = false; }   // instance ouverte en administrateur
+                try { mutex = OpenMutex(out first); }
+                catch (UnauthorizedAccessException) { first = false; }   // instance d'une ancienne version ouverte en administrateur
                 if (!first)
                 {
-                    if (replacing && mutex != null)
+                    if (replacing)
                     {
-                        try { mutex.WaitOne(15000); } catch (AbandonedMutexException) { }
-                        Updater.CleanupOld();   // l'ancienne instance vient de se fermer : son exe peut maintenant être effacé
+                        if (mutex != null) { try { mutex.WaitOne(15000); } catch (AbandonedMutexException) { } }
+                        WaitOthersGone(15000);   // ancienne instance en administrateur : son verrou est illisible d'ici, on attend qu'elle disparaisse
+                        Updater.CleanupOld();    // l'ancienne instance vient de se fermer : son exe peut maintenant être effacé
                     }
                     else if (argList.Contains(Shell.BackgroundFlag)) return;   // lancé avec Windows alors qu'il tourne déjà : rien à faire
-                    else if (SendToRunning(argList)) return;
+                    else
+                    {
+                        // la première instance ne répond pas tout de suite (elle démarre, ou elle se ferme) : on insiste un peu
+                        for (int attempt = 0; attempt < 4; attempt++)
+                        {
+                            if (SendToRunning(argList)) return;
+                            if (OtherInstances() == 0) break;
+                            Thread.Sleep(700);
+                        }
+                        if (OtherInstances() > 0)
+                        {
+                            // jamais deux MyDashboard côte à côte sans le dire : deux instances se marchent dessus (mises à jour, raccourcis, réglages)
+                            var r = MessageBox.Show("MyDashboard est déjà ouvert, mais il ne répond pas (il est peut-être en train de se fermer, ou bloqué).\n\n"
+                                + "Le mieux : le fermer depuis le Gestionnaire des tâches, puis relancer.\n\nEn ouvrir un second quand même ?",
+                                "MyDashboard", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+                            if (r != MessageBoxResult.Yes) return;
+                        }
+                    }
                 }
             }
 
@@ -258,6 +277,49 @@ namespace MyDashboard
                 shell.StartUpdateCheck();
             };
             app.Run(shell);
+            // un fil oublié par un module ne doit pas laisser un MyDashboard fantôme en fond : il garderait le verrou
+            // « déjà ouvert » et l'ancien exe, et bloquerait la mise à jour suivante
+            try { if (mutex != null) mutex.ReleaseMutex(); } catch { }
+            Environment.Exit(0);
+        }
+
+        /// <summary>Le verrou « une seule instance », ouvert à tous les comptes : une instance normale peut ainsi attendre une instance en administrateur.</summary>
+        static Mutex OpenMutex(out bool first)
+        {
+            const string name = "MyDashboard.SingleInstance.v1";
+            try
+            {
+                var sec = new System.Security.AccessControl.MutexSecurity();
+                sec.AddAccessRule(new System.Security.AccessControl.MutexAccessRule(
+                    new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.AuthenticatedUserSid, null),
+                    System.Security.AccessControl.MutexRights.Synchronize | System.Security.AccessControl.MutexRights.Modify, System.Security.AccessControl.AccessControlType.Allow));
+                sec.AddAccessRule(new System.Security.AccessControl.MutexAccessRule(System.Security.Principal.WindowsIdentity.GetCurrent().User,
+                    System.Security.AccessControl.MutexRights.FullControl, System.Security.AccessControl.AccessControlType.Allow));
+                return new Mutex(true, name, out first, sec);
+            }
+            catch (UnauthorizedAccessException) { throw; }
+            catch { return new Mutex(true, name, out first); }
+        }
+
+        /// <summary>Les autres MyDashboard ouverts (même nom d'exe), quel que soit leur niveau de droits.</summary>
+        public static int OtherInstances()
+        {
+            try
+            {
+                using (var me = Process.GetCurrentProcess())
+                {
+                    int n = 0;
+                    foreach (var p in Process.GetProcessesByName(me.ProcessName)) { if (p.Id != me.Id) n++; p.Dispose(); }
+                    return n;
+                }
+            }
+            catch { return 0; }
+        }
+
+        static void WaitOthersGone(int ms)
+        {
+            var sw = Stopwatch.StartNew();
+            while (OtherInstances() > 0 && sw.ElapsedMilliseconds < ms) Thread.Sleep(200);
         }
 
         [System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]

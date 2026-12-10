@@ -178,6 +178,36 @@ namespace MyDashboard.RustDiagApp
                 var night = Overviews.Build("Rust", new List<GameSession> { og(1, 23, 120, 0) }, nowO);
                 check(Math.Abs(night.Moments[3].Hours - 1) < 0.01 && Math.Abs(night.Moments[0].Hours - 1) < 0.01 && Overviews.Trend(night, out otv) == null, "Vue d'ensemble : une partie qui passe minuit est partagée entre soirée et nuit ; pas de tendance sans assez d'heures");
 
+                // charge de la connexion pendant un lag, serveur de la partie (relevés de Trafic › En partie)
+                var lg = gs(6, 0);
+                var gline = new TraficApp.GSession { Game = "Rust", Server = "51.38.112.47", Start = lg.Start.AddSeconds(5), End = lg.End };
+                for (int k = 0; k < 3600; k++) { bool dl = k >= 1200 && k < 1260; gline.Load.Add(dl ? 2800 : 120); gline.Srv.Add(dl ? 150 : 30); }
+                gline.Spikes.Add(new TraficApp.GSpike { At = 1210, Seconds = 20, Procs = new List<string> { "Steam 2,7 Mo/s" } });
+                var older = new TraficApp.GSession { Game = "Rust", Server = "1.2.3.4", Start = lg.Start.AddHours(-5), End = lg.Start.AddHours(-4) };
+                var lsheet = Sheets.Build(lg, new List<LagMarker>(), new List<TraficApp.GameNetLog>(), new List<KeyValuePair<DateTime, double>>(), new List<TraficApp.GSession> { older, gline });
+                var busyDrop = new Drop { Start = lg.Start.AddSeconds(1225), End = lg.Start.AddSeconds(1245) }; busyDrop.Findings.Add(new Finding { Score = 80, Net = true, Title = "Ping en hausse", Detail = "d" });
+                var calmDrop = new Drop { Start = lg.Start.AddSeconds(2400), End = lg.Start.AddSeconds(2420) }; calmDrop.Findings.Add(new Finding { Score = 80, Title = "Processeur", Detail = "d" });
+                lsheet.Drops.Add(busyDrop); lsheet.Drops.Add(calmDrop);
+                int pk0, us0; List<string> pr0;
+                bool busy0 = Sheets.Loaded(lsheet.Line, busyDrop, out pk0, out us0, out pr0);
+                check(lsheet.Line == gline && busy0 && pk0 == 2800 && us0 == 120 && pr0.Count == 1 && !Sheets.Loaded(lsheet.Line, calmDrop, out pk0, out us0, out pr0),
+                    "Fiche : la connexion était chargée pendant le premier lag (2800 ko/s contre 120 d'habitude), pas pendant le second");
+                var ll = Sheets.LagLines(lsheet);
+                check(ll[0].EndsWith("connexion chargée à ce moment : 2,7 Mo/s (d'habitude 120 ko/s), par Steam 2,7 Mo/s") && !ll[1].Contains("chargée") && Sheets.Summary(lsheet).Contains("1 lag est tombé pendant que la connexion était chargée."),
+                    "Fiche : le lag dit ce qui chargeait la connexion (" + ll[0] + ")");
+                check(Sheets.ServerLine(lsheet) == "Serveur : 51.38.112.47  —  ping moyen 32 ms, pire 150 ms" && Sheets.ServerLine(bare) == null, "Fiche : serveur de la partie et son ping (" + Sheets.ServerLine(lsheet) + ")");
+                var srvHist = new List<GameSession> { og(1, 21, 180, 9), og(2, 9, 180, 1), og(3, 10, 180, 0) };
+                Sheets.AttachServers(srvHist, new List<TraficApp.GSession> {
+                    new TraficApp.GSession { Server = "51.38.112.47", Start = srvHist[0].Start, End = srvHist[0].End },
+                    new TraficApp.GSession { Server = "92.222.14.9", Start = srvHist[1].Start, End = srvHist[1].End },
+                    new TraficApp.GSession { Server = "92.222.14.9", Start = srvHist[2].Start.AddMinutes(3), End = srvHist[2].End } });
+                var sov = Overviews.Build("Rust", srvHist, nowO);
+                check(srvHist[0].Server == "51.38.112.47" && sov.Servers.Count == 2 && sov.Servers[0].Label == "92.222.14.9" && sov.Servers[0].Sessions == 2
+                    && Overviews.ServerLines(sov)[0] == "92.222.14.9  —  2 parties, 6 h 00, 0,2 lag par heure",
+                    "Vue d'ensemble : les parties sont rangées par serveur (" + Overviews.ServerLines(sov)[0] + ")");
+                check(Overviews.WorstServer(sov) == "Ça lag surtout sur le serveur 51.38.112.47 : 3,0 par heure, contre 0,2 ailleurs." && Overviews.WorstServer(ov) == null,
+                    "Vue d'ensemble : " + Overviews.WorstServer(sov));
+
                 // relance pour une mise à jour : le suivi d'une partie ne la bloque pas et reprend après
                 var lagMod = new RustDiagModule(); Module otherMod = new SanteApp.SanteModule();
                 var busyMods = new List<Module> { lagMod, otherMod };

@@ -43,7 +43,7 @@ namespace MyDashboard.RustDiagApp
         void LoadHistory()
         {
             if (still) { RenderHistory(); return; }
-            Task.Run(() => { int n; var l = LagHistory.All(out n); return new KeyValuePair<int, List<GameSession>>(n, l); })
+            Task.Run(() => { int n; var l = LagHistory.All(out n); try { Sheets.AttachServers(l, TraficApp.GameNet.Load()); } catch { } return new KeyValuePair<int, List<GameSession>>(n, l); })
                 .ContinueWith(t => Dispatcher.BeginInvoke(new Action(() =>
                 {
                     if (t.IsFaulted) return;
@@ -141,6 +141,7 @@ namespace MyDashboard.RustDiagApp
             if (g.HasCpuTotal) bits.Add("processeur " + g.CpuTotal.ToString("0", Fr) + " %");
             if (g.HasGpu) bits.Add("carte graphique " + g.Gpu.ToString("0", Fr) + " %" + (g.GpuTempMax > 0 ? ", " + g.GpuTempMax.ToString("0", Fr) + " °C au plus" : "") + (g.SharedMax >= 500 ? ", mémoire vidéo débordée (" + g.SharedMax.ToString("0", Fr) + " Mo)" : ""));
             bits.Add("RAM libre " + (g.RamFreeMin / 1024).ToString("0.0", Fr) + " Go au plus bas");
+            if (!string.IsNullOrEmpty(g.Server)) bits.Add("serveur " + g.Server);
             if (g.HasNet) bits.Add("ping " + g.NetMs.ToString("0", Fr) + " ms" + (g.NetLossPct > 0 ? ", pertes " + g.NetLossPct.ToString("0.0", Fr) + " %" : ""));
             row.Children.Add(RUi.Text(string.Join("  ·  ", bits), 11.5, "Faint"));
             string key = SheetKey(g);
@@ -207,6 +208,8 @@ namespace MyDashboard.RustDiagApp
                 if (cause != null) { var ct = RUi.Text(cause, 12.5, "Text"); ct.TextWrapping = TextWrapping.Wrap; ct.Margin = new Thickness(0, 6, 0, 0); ct.Foreground = RUi.Color("#FBBF24"); box.Children.Add(ct); }
             }
 
+            var srvLine = Sheets.ServerLine(sh);
+            if (srvLine != null) { var st = RUi.Text(srvLine, 12.5, "SubText"); st.Margin = new Thickness(0, 10, 0, 0); box.Children.Add(st); }
             var h2 = RUi.Text("Les autres programmes sur la connexion", 12.5, "SubText", FontWeights.SemiBold); h2.Margin = new Thickness(0, 10, 0, 2);
             box.Children.Add(h2);
             var nets = Sheets.NetLines(sh);
@@ -253,6 +256,14 @@ namespace MyDashboard.RustDiagApp
             slots.Add(new OverviewSlot { Label = "week-end", Hours = o.Weekend.Hours, Lags = o.Weekend.Lags });
             p.Children.Add(Bars(slots, 6, 48, s => s.Label));
 
+            if (o.Servers.Count > 0)
+            {
+                var sl = RUi.Text("Par serveur", 12.5, "SubText", FontWeights.SemiBold); sl.Margin = new Thickness(0, 12, 0, 2);
+                p.Children.Add(sl);
+                foreach (var s in Overviews.ServerLines(o)) p.Children.Add(RUi.Text(s, 12.5, "SubText"));
+                var ws = Overviews.WorstServer(o);
+                if (ws != null) { var wst = RUi.Text(ws, 12.5, "SubText", FontWeights.SemiBold); wst.Foreground = RUi.Color("#FBBF24"); wst.Margin = new Thickness(0, 4, 0, 0); p.Children.Add(wst); }
+            }
             if (o.Causes.Count > 0)
             {
                 var cl = RUi.Text("Les causes qui reviennent", 12.5, "SubText", FontWeights.SemiBold); cl.Margin = new Thickness(0, 12, 0, 2);
@@ -448,6 +459,10 @@ namespace MyDashboard.RustDiagApp
             dsh.Net.Others.Add(new TraficApp.NetProc { Name = "Discord", TotDown = 9L << 20, TotUp = 8L << 20, Down = 60000 });
             for (int k = 0; k < 240; k++) dsh.CpuTemp.Add(new KeyValuePair<DateTime, double>(dg.Start.AddSeconds(30 * k), 64 + 10 * Math.Sin(k / 18.0) + rnd.Next(3)));
             dsh.Changes.Add(new LagMarker { Auto = true, Text = "Mise à jour de Rust" });
+            dsh.Line = new TraficApp.GSession { Game = "Rust", Server = "51.38.112.47", Start = dg.Start, End = dg.End };
+            for (int k = 0; k < 7200; k++) { bool dl = k > 4540 && k < 4600; dsh.Line.Load.Add(dl ? 2600 + rnd.Next(400) : 110 + rnd.Next(60)); dsh.Line.Srv.Add(dl ? 140 + rnd.Next(60) : 28 + rnd.Next(8)); }
+            dsh.Line.Spikes.Add(new TraficApp.GSpike { At = 4550, Seconds = 30, Procs = new List<string> { "Steam 2,6 Mo/s" } });
+            foreach (var hg in history.Where(x => x.Game == "Rust")) hg.Server = hg.Lags >= 3 ? "51.38.112.47" : "92.222.14.9";
             sheets[SheetKey(dg)] = dsh;
             openSheet = SheetKey(dg);
             RenderHistory();
