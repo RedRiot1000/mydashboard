@@ -58,6 +58,7 @@ namespace MyDashboard.RustDiagApp
         void RenderHistory()
         {
             historyBox.Children.Clear();
+            if (history.Count > 0) historyBox.Children.Add(OverviewCard());   // d'abord la vue de haut, puis le détail partie par partie
             historyBox.Children.Add(HistoryCard());
             historyBox.Children.Add(CompareCard());
         }
@@ -216,6 +217,80 @@ namespace MyDashboard.RustDiagApp
             return frame;
         }
 
+        string ovGame;   // jeu de la vue d'ensemble
+
+        /// <summary>Toutes les parties d'un jeu vues de haut : total, tendance par semaine, moments où ça lag, causes qui reviennent.</summary>
+        UIElement OverviewCard()
+        {
+            var p = new StackPanel();
+            p.Children.Add(RUi.Text("Vue d'ensemble par jeu", 15, "Text", FontWeights.SemiBold));
+            var games = history.GroupBy(g => g.Game).OrderByDescending(x => x.Sum(g => g.Minutes)).Select(x => x.Key).ToList();
+            if (ovGame == null || !games.Contains(ovGame)) ovGame = games[0];
+            var chips = Chips("lag-ov", games.Take(8).Select(x => new[] { x, x }).ToArray(), ovGame, v => { ovGame = v; RenderHistory(); });
+            chips.Margin = new Thickness(0, 8, 0, 4);
+            p.Children.Add(chips);
+            var o = Overviews.Build(ovGame, history, DateTime.Now);
+            var head = RUi.Text(Overviews.Headline(o), 14, "Text", FontWeights.SemiBold); head.TextWrapping = TextWrapping.Wrap;
+            p.Children.Add(head);
+            var origin = Overviews.Origin(o);
+            if (origin != null) p.Children.Add(RUi.Text(origin, 12.5, "SubText"));
+            int tv;
+            var trend = Overviews.Trend(o, out tv);
+            if (trend != null) { var tt = RUi.Text(trend, 12.5, "SubText", FontWeights.SemiBold); if (tv != 0) tt.Foreground = RUi.Color(tv > 0 ? "#34D399" : "#F87171"); tt.Margin = new Thickness(0, 4, 0, 0); p.Children.Add(tt); }
+            var worst = Overviews.WorstMoment(o);
+            if (worst != null) { var wt = RUi.Text(worst, 12.5, "SubText", FontWeights.SemiBold); wt.Foreground = RUi.Color("#FBBF24"); wt.Margin = new Thickness(0, 4, 0, 0); p.Children.Add(wt); }
+
+            // lags par heure, semaine par semaine
+            var wl = RUi.Text("Lags signalés par heure de jeu, semaine par semaine", 12, "Faint"); wl.Margin = new Thickness(0, 12, 0, 4);
+            p.Children.Add(wl);
+            p.Children.Add(Bars(o.Weeks, 8, 64, s => s.Label));
+            // moments de la journée, semaine / week-end
+            var ml = RUi.Text("Selon le moment", 12, "Faint"); ml.Margin = new Thickness(0, 12, 0, 4);
+            p.Children.Add(ml);
+            var short4 = new[] { "nuit", "matin", "après-midi", "soirée" };
+            var slots = o.Moments.Select((s, i) => new OverviewSlot { Label = short4[i], Hours = s.Hours, Lags = s.Lags }).ToList();
+            slots.Add(new OverviewSlot { Label = "semaine", Hours = o.Week.Hours, Lags = o.Week.Lags });
+            slots.Add(new OverviewSlot { Label = "week-end", Hours = o.Weekend.Hours, Lags = o.Weekend.Lags });
+            p.Children.Add(Bars(slots, 6, 48, s => s.Label));
+
+            if (o.Causes.Count > 0)
+            {
+                var cl = RUi.Text("Les causes qui reviennent", 12.5, "SubText", FontWeights.SemiBold); cl.Margin = new Thickness(0, 12, 0, 2);
+                p.Children.Add(cl);
+                foreach (var c in o.Causes) p.Children.Add(RUi.Text(c.Value + " fois  —  " + c.Key, 12.5, "SubText"));
+            }
+            return RUi.Card(p, new Thickness(0, 0, 0, 14));
+        }
+
+        /// <summary>Petites barres : hauteur = lags par heure ; une tranche trop peu jouée est grisée.</summary>
+        UIElement Bars(List<OverviewSlot> slots, int columns, double height, Func<OverviewSlot, string> label)
+        {
+            var grid = new Grid();
+            double max = Math.Max(0.5, slots.Where(s => s.Hours >= 0.5).Select(s => s.PerHour).DefaultIfEmpty(0).Max());
+            for (int i = 0; i < slots.Count; i++)
+            {
+                grid.ColumnDefinitions.Add(new ColumnDefinition());
+                var s = slots[i];
+                bool played = s.Hours >= 0.5;
+                var col = new StackPanel { Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Bottom };
+                var val = RUi.Text(played ? s.PerHour.ToString("0.0", Fr) : "—", 11.5, played ? "SubText" : "Faint", FontWeights.SemiBold);
+                val.HorizontalAlignment = HorizontalAlignment.Center;
+                col.Children.Add(val);
+                col.Children.Add(new Border
+                {
+                    Height = played ? Math.Max(3, s.PerHour / max * height) : 3, CornerRadius = new CornerRadius(3), Margin = new Thickness(0, 2, 0, 3),
+                    Background = RUi.Color(!played ? "#22FFFFFF" : s.Lags == 0 ? "#34D399" : s.Hours < Overviews.MinHours ? "#66FBBF24" : "#FBBF24")
+                });
+                var lb = RUi.Text(label(s), 11, "Faint"); lb.HorizontalAlignment = HorizontalAlignment.Center;
+                col.Children.Add(lb);
+                var hrs = RUi.Text(played ? LagHistory.Duration(s.Hours * 60) : "pas joué", 10.5, "Faint"); hrs.HorizontalAlignment = HorizontalAlignment.Center;
+                col.Children.Add(hrs);
+                Grid.SetColumn(col, i);
+                grid.Children.Add(col);
+            }
+            return grid;
+        }
+
         UIElement CompareCard()
         {
             var p = new StackPanel();
@@ -334,11 +409,17 @@ namespace MyDashboard.RustDiagApp
                 var g = new GameSession { Game = game, Start = now.AddDays(-daysAgo), HasGpu = true, HasNet = true, HasCpuTotal = true, Gpu = 88, GpuTempMax = 71, VramMax = 7000, SharedMax = 150,
                     Main = main, MainFull = mainFull, CpuTotal = main * 0.6, RamFreeMin = 9500, NetMs = ping, NetLossPct = loss, BoxLossPct = loss * 0.8, NetHigh = loss * 2 };
                 g.End = g.Start.AddMinutes(minutes);
-                for (int k = 0; k < lags; k++) g.Verdicts.Add(k % 2 == 0 ? "net" : "pc");
+                for (int k = 0; k < lags; k++)
+                {
+                    g.Verdicts.Add(k % 2 == 0 ? "net" : "pc");
+                    g.LagTimes.Add(g.Start.AddMinutes(20 + 25 * k));
+                    g.Causes.Add(k % 2 == 0 ? "Ta connexion Internet a coupé" : "Le processeur n'arrivait plus à suivre le jeu");
+                }
                 return g;
             };
             history = new List<GameSession> { s("Rust", 0, 95, 61, 2, 17, 0, 0), s("Rust", 1, 140, 63, 3, 18, 0.1, 1), s("cs2", 1, 48, 44, 0, 9, 0, 0),
                 s("Rust", 3, 120, 66, 6, 31, 2.4, 4), s("Rust", 4, 75, 64, 5, 29, 1.9, 3), s("Factorio", 5, 210, 38, 0, 0, 0, 0) };
+            history.AddRange(new[] { s("Rust", 9, 130, 65, 5, 30, 2.1, 4), s("Rust", 12, 100, 66, 6, 32, 2.6, 3), s("Rust", 17, 150, 64, 4, 30, 2.0, 5), s("Rust", 24, 110, 65, 5, 31, 2.2, 3), s("Rust", 33, 90, 63, 4, 29, 1.8, 2) });
             markers = new List<LagMarker> { new LagMarker { When = now.AddDays(-2), Text = "Câble Ethernet au lieu du Wi-Fi" },
                 new LagMarker { When = now.AddDays(-0.5), Text = "Pilote graphique 560.94 → 566.36 (NVIDIA GeForce RTX 3070)", Auto = true } };
             shortCount = 14;

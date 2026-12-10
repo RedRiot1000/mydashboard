@@ -3,6 +3,16 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.5.7 — 10 décembre 2026
+- **Pourquoi ça lag ? › vue d'ensemble par jeu** (au-dessus de l'historique des parties) :
+  - Le total d'un jeu : temps joué, nombre de parties, lags signalés par heure de jeu.
+  - D'où viennent les lags : part de la connexion, du PC, du jeu ou du serveur.
+  - La tendance : les deux dernières semaines comparées aux six d'avant (ça s'améliore, ça se dégrade, c'est stable).
+  - Des barres semaine par semaine, puis selon le moment : nuit, matin, après-midi, soirée, semaine, week-end.
+  - Le moment où ça lag nettement plus que d'habitude, quand il y en a un.
+  - Les causes qui reviennent le plus.
+  - Tout est ramené à l'heure de jeu, et une tranche trop peu jouée est grisée au lieu de donner un chiffre trompeur.
+
 ## 0.5.6 — 10 décembre 2026
 - **Pourquoi ça lag ? › journal de partie** :
   - **Repères automatiques** : au début d'une partie, si le pilote graphique, le pilote réseau, Windows ou le jeu lui-même a changé depuis la dernière fois, un repère se pose tout seul. Plus besoin d'y penser pour comparer avant / après.

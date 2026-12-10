@@ -153,6 +153,31 @@ namespace MyDashboard.RustDiagApp
                 foreach (var ti in new[] { "A", "A", "B" }) { var dr = new Drop { Start = fg.Start, End = fg.Start.AddMinutes(1) }; dr.Findings.Add(new Finding { Score = 80, Title = ti, Detail = "d" }); same.Drops.Add(dr); }
                 check(Sheets.MainCause(same) == "2 lags sur 3 ont la même cause : A. d" && Sheets.LagLines(same).Count == 3 && Sheets.MainCause(bare) == null, "Fiche : la cause qui revient le plus est mise en avant");
 
+                // vue d'ensemble par jeu
+                var nowO = new DateTime(2026, 12, 10, 12, 0, 0);   // un jeudi
+                Func<int, int, double, int, GameSession> og = (daysAgo, hour, minutes, lags) =>
+                {
+                    var g1 = new GameSession { Game = "Rust", Start = nowO.Date.AddDays(-daysAgo).AddHours(hour), Main = 60, RamFreeMin = 9000 };
+                    g1.End = g1.Start.AddMinutes(minutes);
+                    for (int k = 0; k < lags; k++) { g1.Verdicts.Add(k % 3 == 0 ? "pc" : "net"); g1.LagTimes.Add(g1.Start.AddMinutes(10 + k)); g1.Causes.Add(k % 3 == 0 ? "Processeur" : "Connexion"); }
+                    return g1;
+                };
+                var oAll = new List<GameSession> { og(1, 21, 120, 0), og(3, 21, 120, 1), og(20, 21, 120, 6), og(27, 14, 120, 1), og(34, 21, 120, 6), og(5, 21, 60, 9) };
+                oAll[5].Game = "cs2";
+                var ov = Overviews.Build("Rust", oAll, nowO);
+                check(ov.Sessions == 5 && Math.Abs(ov.Hours - 10) < 0.01 && ov.Lags == 14 && ov.Pc + ov.Net == 14 && ov.Other == 0, "Vue d'ensemble : 5 parties de Rust, 10 h, 14 lags (l'autre jeu n'est pas compté)");
+                check(Overviews.Headline(ov) == "10 h 00 sur 5 parties depuis le 6 nov. : 1,4 lag signalé par heure.", "Vue d'ensemble : " + Overviews.Headline(ov));
+                check(ov.Weeks.Count == 8 && ov.Weeks[7].Lags == 1 && Math.Abs(ov.Weeks[7].Hours - 4) < 0.01 && ov.Weeks.Sum(w => w.Lags) == 14, "Vue d'ensemble : lags et heures rangés par semaine (cette semaine : " + ov.Weeks[7].Lags + " lag en " + ov.Weeks[7].Hours.ToString("0.0") + " h)");
+                int otv;
+                var otr = Overviews.Trend(ov, out otv);
+                check(otv == 1 && otr == "Ces deux dernières semaines : 0,3 lag par heure, contre 2,2 les six d'avant : ça s'améliore.", "Vue d'ensemble : " + otr);
+                check(Overviews.WorstMoment(ov) == null && ov.Moments[3].Lags == 13 && ov.Moments[2].Lags == 1, "Vue d'ensemble : lags rangés par moment de la journée, pas de « pire moment » sans écart net");
+                var ev = new List<GameSession> { og(1, 21, 180, 9), og(2, 9, 180, 0), og(3, 10, 180, 0) };
+                check(Overviews.WorstMoment(Overviews.Build("Rust", ev, nowO)) == "Ça lag surtout en soirée (18 h – minuit) : 3,0 par heure, contre 1,0 en moyenne.", "Vue d'ensemble : " + Overviews.WorstMoment(Overviews.Build("Rust", ev, nowO)));
+                check(ov.Causes.Count == 2 && ov.Causes[0].Key == "Connexion" && ov.Causes[0].Value == 8 && Overviews.Origin(ov) == "D'où ça vient (14 lags) : 57 % connexion, 43 % PC.", "Vue d'ensemble : causes qui reviennent et parts (" + Overviews.Origin(ov) + ")");
+                var night = Overviews.Build("Rust", new List<GameSession> { og(1, 23, 120, 0) }, nowO);
+                check(Math.Abs(night.Moments[3].Hours - 1) < 0.01 && Math.Abs(night.Moments[0].Hours - 1) < 0.01 && Overviews.Trend(night, out otv) == null, "Vue d'ensemble : une partie qui passe minuit est partagée entre soirée et nuit ; pas de tendance sans assez d'heures");
+
                 // vrais enregistrements : seulement lus
                 if (Directory.Exists(Recorder.Folder))
                 {
