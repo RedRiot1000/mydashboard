@@ -3,6 +3,17 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.5.6 — 10 décembre 2026
+- **Pourquoi ça lag ? › journal de partie** :
+  - **Repères automatiques** : au début d'une partie, si le pilote graphique, le pilote réseau, Windows ou le jeu lui-même a changé depuis la dernière fois, un repère se pose tout seul. Plus besoin d'y penser pour comparer avant / après.
+  - Sous chaque repère de l'historique, ce que ça a donné sur les parties suivantes (mieux ou moins bien).
+  - Une alerte dans la cloche si, trois parties après un changement, c'est nettement moins bien.
+  - **Fiche de la partie** (lien sous chaque partie de l'historique) : un bilan en quelques phrases, une frise de toute la partie avec les lags, la température du processeur, les lags un par un avec leur cause, et les autres programmes qui ont utilisé la connexion pendant que tu jouais.
+  - La fiche rapproche par l'heure ce que « Pourquoi ça lag ? », Trafic réseau et le suivi des températures de Mon PC ont enregistré. Rien de plus n'est mesuré, rien n'entre dans le jeu.
+- **Veille de sites** :
+  - Nouveau mode « flux » : chaque nouveauté (article, version) est annoncée avec son titre, et « Ouvrir » y mène directement.
+  - Colle simplement une adresse, MyDashboard reconnaît quoi suivre : une page GitHub (nouvelles versions du projet), la fiche Steam d'un jeu (actualités et mises à jour), un mod Factorio (nouvelles versions), un objet du Workshop (ses changements), ou un flux RSS / Atom.
+
 ## 0.5.5 — 9 décembre 2026
 Corrections après un tour complet des modules.
 - **Tes données ne se perdent plus en silence** (Notes, Veille, Masque, Colis, Garage, Capture, Suggestions, Serveurs, réglages…) :

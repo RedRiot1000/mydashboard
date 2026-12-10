@@ -132,6 +132,48 @@ namespace MyDashboard.VeilleApp
                 check(!Watcher.Due(new Watch { Minutes = 15, LastCheck = now.AddMinutes(-20), Fails = 2 }, now) && !Watcher.Due(new Watch { Minutes = 15, Paused = true }, now), "Site en panne espacé, pause respectée");
 
                 // ------------------------------------------------------------------ vraie page (lecture seule)
+                // ---------------------------------------------------------------- flux et adresses reconnues
+                string atom = @"<?xml version=""1.0"" encoding=""UTF-8""?>
+<feed xmlns=""http://www.w3.org/2005/Atom""><title>Release notes from godot</title>
+<link type=""text/html"" rel=""alternate"" href=""https://github.com/godotengine/godot/releases""/>
+<entry><id>tag:github.com,2008:Repository/1/4.7.2</id><link rel=""alternate"" type=""text/html"" href=""https://github.com/godotengine/godot/releases/tag/4.7.2""/><title>4.7.2 &amp; correctifs</title></entry>
+<entry><id>tag:github.com,2008:Repository/1/4.7.1</id><link rel=""alternate"" type=""text/html"" href=""https://github.com/godotengine/godot/releases/tag/4.7.1""/><title>4.7.1</title></entry>
+</feed>";
+                string ft;
+                var fa = Feeds.Parse(atom, out ft);
+                check(fa != null && fa.Count == 2 && fa[0].Title == "4.7.2 & correctifs" && fa[0].Link.EndsWith("/tag/4.7.2") && ft == "Release notes from godot", "Flux Atom (versions GitHub) lu : " + (fa == null ? "rien" : fa.Count + " entrées, « " + fa[0].Title + " »"));
+                string rss = @"<?xml version=""1.0""?><!-- commentaire --><rss version=""2.0""><channel><title>Actus</title>
+<item><title>SKIN DEEP</title><link><![CDATA[https://exemple.test/news/2]]></link><guid isPermaLink=""false"">n2</guid><description>&lt;p&gt;texte&lt;/p&gt;</description></item>
+<item><title>Avant</title><link>https://exemple.test/news/1</link></item></channel></rss>";
+                var fr = Feeds.Parse(rss, out ft);
+                check(fr != null && fr.Count == 2 && fr[0].Id == "n2" && fr[0].Link == "https://exemple.test/news/2" && fr[1].Id == "https://exemple.test/news/1", "Flux RSS (actualités Steam) lu, l'identifiant manquant est remplacé par le lien");
+                string fmod = @"{""name"":""flib"",""title"":""Factorio Library"",""releases"":[{""version"":""0.17.1"",""info_json"":{""factorio_version"":""2.0""}},{""version"":""0.17.2"",""info_json"":{""factorio_version"":""2.0""}}]}";
+                var fm = Feeds.Parse(fmod, out ft);
+                check(fm != null && fm.Count == 2 && fm[0].Id == "0.17.2" && fm[0].Title == "Factorio Library 0.17.2 (Factorio 2.0)" && ft == "Factorio Library", "Versions d'un mod Factorio lues, la plus récente d'abord : " + (fm == null ? "rien" : fm[0].Title));
+                check(Feeds.Parse(Page("179.99", "179,99", "En stock", 3), out ft) == null && Feeds.Parse("{\"autre\":1}", out ft) == null && Feeds.Parse("", out ft) == null, "Une page ordinaire n'est pas prise pour un flux");
+
+                var pg = Feeds.Recognize("https://github.com/godotengine/godot/tree/master/core");
+                check(pg != null && pg.Url == "https://github.com/godotengine/godot/releases.atom" && pg.Mode == "flux", "Page GitHub → flux des versions du projet");
+                var ps = Feeds.Recognize("https://store.steampowered.com/app/252490/Rust/");
+                check(ps != null && ps.Url == "https://store.steampowered.com/feeds/news/app/252490/" && ps.Name == "Actualités de Rust", "Fiche Steam → actualités du jeu (" + (ps == null ? "" : ps.Name) + ")");
+                var pf = Feeds.Recognize("https://mods.factorio.com/mod/flib?from=search");
+                check(pf != null && pf.Url == "https://mods.factorio.com/api/mods/flib", "Mod Factorio → liste de ses versions");
+                var pw = Feeds.Recognize("https://steamcommunity.com/sharedfiles/filedetails/?id=2009463077");
+                check(pw != null && pw.Url.EndsWith("/changelog/2009463077") && pw.Mode == "page", "Objet du Workshop → sa page des changements");
+                check(Feeds.Recognize("https://www.ldlc.com/fiche/PB1.html") == null && Feeds.Recognize("https://github.com/") == null && Feeds.Recognize("pas une adresse") == null, "Une adresse ordinaire n'est pas détournée");
+
+                var wf = new Watch { Mode = "flux", Name = "godot" };
+                Watcher.Baseline(wf, Watcher.Parse(atom));
+                check(wf.History.Count == 0 && wf.Lines.Count == 2 && wf.Value == "4.7.2 & correctifs", "Flux : état de départ noté sans alerte");
+                check(Watcher.Apply(wf, Watcher.Parse(atom), false) == null, "Flux inchangé : rien");
+                string atom2 = atom.Replace("<entry><id>tag:github.com,2008:Repository/1/4.7.2</id>", "<entry><id>tag:github.com,2008:Repository/1/4.8</id><link rel=\"alternate\" href=\"https://github.com/godotengine/godot/releases/tag/4.8\"/><title>4.8 stable</title></entry><entry><id>tag:github.com,2008:Repository/1/4.7.2</id>");
+                var cf = Watcher.Apply(wf, Watcher.Parse(atom2), false);
+                check(cf != null && cf.Alert && cf.Added.Count == 1 && cf.After.EndsWith("/tag/4.8") && Watcher.Describe(wf, cf) == "nouveau : « 4.8 stable »" && wf.Unseen, "Nouvelle entrée : alerte avec son titre (" + (cf == null ? "rien" : Watcher.Describe(wf, cf)) + ")");
+                // le flux ne montre plus que la dernière entrée : les anciennes ne redeviennent pas « nouvelles » si elles reviennent
+                string atomShort = atom2.Substring(0, atom2.IndexOf("<entry><id>tag:github.com,2008:Repository/1/4.7.2")) + "</feed>";
+                check(Watcher.Apply(wf, Watcher.Parse(atomShort), false) == null && Watcher.Apply(wf, Watcher.Parse(atom2), false) == null, "Entrées sorties du flux puis revenues : pas de fausse alerte");
+                check(Watcher.Apply(wf, Watcher.Parse(Page("1", "1", "x", 1)), false) == null && wf.Error != null, "Le flux devient une page ordinaire : erreur signalée, pas d'alerte");
+
                 if (!string.IsNullOrEmpty(url))
                 {
                     var t = DateTime.Now;

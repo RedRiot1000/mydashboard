@@ -156,11 +156,23 @@ namespace MyDashboard.VeilleApp
 
         static string Host(string url) { try { return new Uri(url).Host.Replace("www.", ""); } catch { return url; } }
 
+        /// <summary>Ce que « Ouvrir » montre : pour un flux, la nouveauté pas encore vue, sinon la page d'origine (jamais le fichier du flux).</summary>
+        static string OpenTarget(Watch w)
+        {
+            if (w.Mode == "flux")
+            {
+                var last = w.History.FirstOrDefault();
+                if (w.Unseen && last != null && !string.IsNullOrEmpty(last.After) && last.After.StartsWith("http", StringComparison.OrdinalIgnoreCase)) return last.After;
+            }
+            return string.IsNullOrEmpty(w.Link) ? w.Url : w.Link;
+        }
+
         // =============================================================== ajouter
 
         string url = "";
         PageInfo info;
         Watch draft;
+        Preset preset;        // l'adresse collée a été reconnue (GitHub, Steam, Factorio…)
         bool reading;
         TextBlock addStatus;
 
@@ -180,7 +192,7 @@ namespace MyDashboard.VeilleApp
             if (!reading) addStatus.Visibility = Visibility.Collapsed;
             sp.Children.Add(addStatus);
             if (info != null && draft != null) sp.Children.Add(BuildSetup());
-            addBox.Children.Add(Section("Surveiller une page", info == null ? "Une fiche produit, une page d'annonces, un site d'actualité…" : null, sp));
+            addBox.Children.Add(Section("Surveiller une page", info == null ? "Une fiche produit, une page d'annonces, un site d'actualité… ou colle la page d'un projet GitHub, la fiche Steam d'un jeu, un mod Factorio ou du Workshop, un flux RSS : MyDashboard suit alors ses nouveautés." : null, sp));
         }
 
         void Status(string text) { addStatus.Text = text; addStatus.Foreground = new SolidColorBrush(Red); addStatus.Visibility = Visibility.Visible; }
@@ -195,12 +207,41 @@ namespace MyDashboard.VeilleApp
             if (!Uri.TryCreate(u, UriKind.Absolute, out parsed)) { Status("Adresse pas valide."); return; }
             reading = true; info = null; draft = null;
             BuildAdd();
-            Task.Run(() => Watcher.Read(u)).ContinueWith(t => Dispatcher.BeginInvoke(new Action(() =>
+            // adresse connue (GitHub, fiche Steam, mod Factorio ou du Workshop) : on lit la source à suivre plutôt que la page elle-même
+            var known = Feeds.Recognize(u);
+            Task.Run(() =>
+            {
+                if (known != null)
+                {
+                    try
+                    {
+                        var pi = Watcher.Read(known.Url);
+                        if (known.Mode != "flux" || (pi.Feed != null && pi.Feed.Count > 0)) return new KeyValuePair<Preset, PageInfo>(known, pi);
+                    }
+                    catch { }
+                }
+                return new KeyValuePair<Preset, PageInfo>(null, Watcher.Read(u));
+            }).ContinueWith(t => Dispatcher.BeginInvoke(new Action(() =>
             {
                 reading = false;
                 if (t.IsFaulted) { BuildAdd(); Status("Page illisible : " + t.Exception.InnerException.Message); return; }
-                info = t.Result;
+                info = t.Result.Value;
+                preset = t.Result.Key;
                 url = u;
+                if (info.Feed != null)
+                {
+                    string fname = preset != null && preset.Name != null ? preset.Name : info.Title.Length > 0 ? info.Title : Host(u);
+                    draft = new Watch { Id = Watcher.NewId(), Url = preset != null ? preset.Url : u, Link = u, Name = fname.Length > 70 ? fname.Substring(0, 70) + "…" : fname, Mode = "flux" };
+                    BuildAdd();
+                    return;
+                }
+                if (preset != null)
+                {
+                    string pname = info.Title.Length > 0 ? info.Title : Host(u);
+                    draft = new Watch { Id = Watcher.NewId(), Url = preset.Url, Link = u, Name = pname.Length > 70 ? pname.Substring(0, 70) + "…" : pname, Mode = preset.Mode };
+                    BuildAdd();
+                    return;
+                }
                 draft = new Watch { Id = Watcher.NewId(), Url = u, Name = info.Title.Length > 0 ? (info.Title.Length > 70 ? info.Title.Substring(0, 70) + "…" : info.Title) : Host(u), Mode = info.Prices.Count > 0 ? "prix" : "texte" };
                 var first = Watcher.Choices(info.Prices).FirstOrDefault();
                 if (first != null) { draft.PriceContext = first.Context; draft.PriceIndex = first.Index; }
@@ -213,16 +254,21 @@ namespace MyDashboard.VeilleApp
             var d = draft;
             var sp = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
             var choices = Watcher.Choices(info.Prices);
-            sp.Children.Add(Small("Page lue : " + info.Lines.Count + " lignes de texte" + (choices.Count > 0 ? ", " + choices.Count + " montant" + (choices.Count > 1 ? "s différents" : "") : "") + ".", "SubText"));
+            if (preset != null) sp.Children.Add(Small("Adresse reconnue : " + preset.What + ".", "SubText"));
+            sp.Children.Add(Small(info.Feed != null
+                ? "Flux lu : " + info.Feed.Count + " entrée" + (info.Feed.Count > 1 ? "s" : "") + (info.Feed.Count > 0 ? ". La plus récente : « " + (info.Feed[0].Title.Length > 90 ? info.Feed[0].Title.Substring(0, 90) + "…" : info.Feed[0].Title) + " »" : "") + "."
+                : "Page lue : " + info.Lines.Count + " lignes de texte" + (choices.Count > 0 ? ", " + choices.Count + " montant" + (choices.Count > 1 ? "s différents" : "") : "") + ".", "SubText"));
             sp.Children.Add(new Border { Height = 10 });
             var name = Field("Nom", d.Name, 420, v => d.Name = v);
             sp.Children.Add(Row("Nom", name));
             var modeBody = new StackPanel();
             Action fill = null;
-            sp.Children.Add(Row("Surveiller", Chips("vw-mode", new[] { new[] { "prix", "Un prix" }, new[] { "texte", "Un texte qui apparaît ou disparaît" }, new[] { "page", "Toute la page" } }, d.Mode, v => { d.Mode = v; fill(); }), modeBody));
+            if (info.Feed != null) sp.Children.Add(Row("Surveiller", Small("Chaque nouveauté du flux (article, version…) est annoncée avec son titre.", "SubText")));
+            else sp.Children.Add(Row("Surveiller", Chips("vw-mode", new[] { new[] { "prix", "Un prix" }, new[] { "texte", "Un texte qui apparaît ou disparaît" }, new[] { "page", "Toute la page" } }, d.Mode, v => { d.Mode = v; fill(); }), modeBody));
             fill = () =>
             {
                 modeBody.Children.Clear();
+                if (d.Mode == "flux") return;
                 if (d.Mode == "prix")
                 {
                     if (choices.Count == 0) { modeBody.Children.Add(Small("Aucun prix trouvé dans le texte de la page (elle s'affiche peut-être en JavaScript). Essaie « un texte » ou « toute la page ».", "SubText")); return; }
@@ -292,7 +338,7 @@ namespace MyDashboard.VeilleApp
             sp.Children.Add(Row("Vérifier", Chips("vw-every", new[] { new[] { "15", "15 min" }, new[] { "60", "1 h" }, new[] { "180", "3 h" }, new[] { "720", "12 h" }, new[] { "1440", "1 jour" } }, d.Minutes.ToString(), v => d.Minutes = int.Parse(v))));
             var btns = new WrapPanel { Margin = new Thickness(130, 8, 0, 0) };
             var ok = Ui.Button("Primary", Ui.IconLabel("", "Surveiller"), AddWatch); ok.Margin = new Thickness(0, 0, 8, 0); ok.IsEnabled = !still;
-            var cancel = Ui.Button("Ghost", "Annuler", () => { info = null; draft = null; url = ""; BuildAdd(); });
+            var cancel = Ui.Button("Ghost", "Annuler", () => { info = null; draft = null; preset = null; url = ""; BuildAdd(); });
             btns.Children.Add(ok); btns.Children.Add(cancel);
             sp.Children.Add(btns);
             return sp;
@@ -334,12 +380,12 @@ namespace MyDashboard.VeilleApp
             var top = new DockPanel();
             var acts = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
             var check = Ui.Button("Ghost", Ui.IconLabel("", "Vérifier"), () => CheckNow(w)); check.Margin = new Thickness(0, 0, 6, 0);
-            var openB = Ui.Button("Ghost", Ui.IconLabel("", "Ouvrir"), () => { try { Process.Start(w.Url); } catch { } w.Unseen = false; Watcher.Save(); Refresh(); }); openB.Margin = new Thickness(0, 0, 6, 0);
+            var openB = Ui.Button("Ghost", Ui.IconLabel("", "Ouvrir"), () => { try { Process.Start(OpenTarget(w)); } catch { } w.Unseen = false; Watcher.Save(); Refresh(); }); openB.Margin = new Thickness(0, 0, 6, 0);
             var pause = Ui.Button("Ghost", Ui.IconLabel(w.Paused ? "" : "", w.Paused ? "Reprendre" : "Pause"), () => { w.Paused = !w.Paused; Watcher.Save(); Refresh(); }); pause.Margin = new Thickness(0, 0, 6, 0);
             var del = Ui.Button("Ghost", Ui.IconLabel("", ""), () => Remove(w)); del.ToolTip = "Arrêter de surveiller cette page";
             foreach (var b in new[] { check, openB, pause, del }) { b.IsEnabled = !still; acts.Children.Add(b); }
             DockPanel.SetDock(acts, Dock.Right); top.Children.Add(acts);
-            var ic = Ui.GlyphTile(w.Mode == "prix" ? "" : w.Mode == "texte" ? "" : "", 38, 17, 11, Palette); ic.Margin = new Thickness(0, 0, 12, 0); ic.VerticalAlignment = VerticalAlignment.Top;
+            var ic = Ui.GlyphTile(w.Mode == "prix" ? "" : w.Mode == "texte" ? "" : w.Mode == "flux" ? "\uE789" : "", 38, 17, 11, Palette); ic.Margin = new Thickness(0, 0, 12, 0); ic.VerticalAlignment = VerticalAlignment.Top;
             if (w.Paused) ic.Opacity = 0.4;
             DockPanel.SetDock(ic, Dock.Left); top.Children.Add(ic);
             var tx = new StackPanel();
@@ -353,8 +399,8 @@ namespace MyDashboard.VeilleApp
                 nl.Children.Add(badge);
             }
             tx.Children.Add(nl);
-            string what = w.Mode == "prix" ? "Prix" + (w.Below > 0 ? " (alerte sous " + Watcher.Money(w.Below) + ")" : "") : w.Mode == "texte" ? "« " + w.Text + " » (alerte quand il " + (w.WhenAppears ? "apparaît" : "disparaît") + ")" : "Toute la page";
-            var sub = Ui.Text(Host(w.Url) + "  ·  " + what + "  ·  " + (w.Paused ? "en pause" : Every(w.Minutes)), 11.5, FontWeights.Normal, "FaintText", new Thickness(0, 1, 0, 0)); sub.TextTrimming = TextTrimming.CharacterEllipsis;
+            string what = w.Mode == "prix" ? "Prix" + (w.Below > 0 ? " (alerte sous " + Watcher.Money(w.Below) + ")" : "") : w.Mode == "texte" ? "« " + w.Text + " » (alerte quand il " + (w.WhenAppears ? "apparaît" : "disparaît") + ")" : w.Mode == "flux" ? "Chaque nouveauté" : "Toute la page";
+            var sub = Ui.Text(Host(string.IsNullOrEmpty(w.Link) ? w.Url : w.Link) + "  ·  " + what + "  ·  " + (w.Paused ? "en pause" : Every(w.Minutes)), 11.5, FontWeights.Normal, "FaintText", new Thickness(0, 1, 0, 0)); sub.TextTrimming = TextTrimming.CharacterEllipsis;
             tx.Children.Add(sub);
             top.Children.Add(tx);
             sp.Children.Add(top);
@@ -475,7 +521,9 @@ namespace MyDashboard.VeilleApp
             ch.Added.Add("December Update — Christmas event, new vehicle, performance fixes"); ch.Added.Add("Published 5 December 2026"); ch.Removed.Add("November Update — Monument rework");
             c.History.Add(ch);
             var e = new Watch { Id = "e", Name = "Annonces RTX 4070 — Leboncoin", Url = "https://www.leboncoin.fr/recherche?text=rtx%204070", Mode = "page", Value = "", Minutes = 60, LastCheck = now.AddMinutes(-40), Added = now.AddDays(-1), Error = "le site répond « 403 Forbidden » (il bloque peut-être les robots)", Paused = false };
-            demo = new List<Watch> { a, b, c, e };
+            var f = new Watch { Id = "f", Name = "Versions de godotengine/godot", Url = "https://github.com/godotengine/godot/releases.atom", Link = "https://github.com/godotengine/godot", Mode = "flux", Value = "4.8 stable", Minutes = 180, LastCheck = now.AddMinutes(-25), Added = now.AddDays(-20), Unseen = true };
+            f.History.Add(new WatchChange { When = now.AddHours(-3), Alert = true, After = "https://github.com/godotengine/godot/releases/tag/4.8", Added = new List<string> { "4.8 stable" } });
+            demo = new List<Watch> { f, a, b, c, e };
             if (i == 0) open.Add("c");
             if (i == 1 || i == 2)
             {

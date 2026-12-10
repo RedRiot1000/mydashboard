@@ -32,7 +32,8 @@ namespace MyDashboard.VeilleApp
     public class Watch
     {
         public string Id, Name, Url;
-        public string Mode = "page";          // prix, texte, page
+        public string Link;                   // page à ouvrir quand Url est un flux ou une source technique (sinon vide)
+        public string Mode = "page";          // prix, texte, page, flux
         public string Text = "";              // texte : ce qu'on cherche
         public bool WhenAppears = true;       // texte : prévenir quand il apparaît (sinon quand il disparaît)
         public string PriceContext = "";      // prix : texte juste avant le prix choisi
@@ -70,6 +71,7 @@ namespace MyDashboard.VeilleApp
         public List<string> Lines = new List<string>();
         public List<PriceHit> Prices = new List<PriceHit>();
         public string Html;
+        public List<FeedItem> Feed;           // flux RSS / Atom / versions d'un mod : ses entrées (null si la page n'en est pas un)
     }
 
     public static class Watcher
@@ -168,6 +170,15 @@ namespace MyDashboard.VeilleApp
         public static PageInfo Parse(string html)
         {
             var p = new PageInfo { Html = html };
+            string feedTitle;
+            p.Feed = Feeds.Parse(html, out feedTitle);
+            if (p.Feed != null)
+            {
+                // un flux n'est pas une page : pas de prix ni de lignes de texte à y chercher
+                p.Title = feedTitle;
+                p.Lines = p.Feed.Select(i => i.Title).ToList();
+                return p;
+            }
             var tm = Regex.Match(html, @"<title[^>]*>(.*?)</title>", RegexOptions.IgnoreCase | RegexOptions.Singleline);
             if (tm.Success) p.Title = Squash(WebUtility.HtmlDecode(tm.Groups[1].Value));
             p.Lines = TextLines(html);
@@ -431,6 +442,21 @@ namespace MyDashboard.VeilleApp
                         w.Value = v;
                         break;
                     }
+                case "flux":
+                    {
+                        if (p.Feed == null) { w.Error = "ce n'est plus un flux (l'adresse a changé ?)"; return null; }
+                        List<string> known;
+                        var fresh = Feeds.Fresh(p.Feed, w.Lines, out known);
+                        if (!first && fresh.Count > 0)
+                        {
+                            ch = new WatchChange { When = DateTime.Now, Alert = true, After = fresh[0].Link };
+                            ch.Added = fresh.Take(6).Select(i => i.Title).ToList();
+                            if (fresh.Count > 6) ch.Added.Add("… et " + (fresh.Count - 6) + " de plus");
+                        }
+                        w.Lines = known;
+                        w.Value = p.Feed.Count > 0 ? p.Feed[0].Title : "";
+                        break;
+                    }
                 default:
                     {
                         var norm = PageLines(w, p.Lines);
@@ -509,6 +535,12 @@ namespace MyDashboard.VeilleApp
                 return c.Before + " → " + c.After + arrow;
             }
             if (w.Mode == "texte") return "« " + w.Text + " » " + (c.After == "présent" ? "est apparu" : "a disparu");
+            if (w.Mode == "flux")
+            {
+                var f0 = c.Added.FirstOrDefault() ?? "";
+                int more = c.Added.Count - 1;
+                return "nouveau : « " + (f0.Length > 90 ? f0.Substring(0, 90) + "…" : f0) + " »" + (more > 0 ? " et " + more + " autre" + (more > 1 ? "s" : "") : "");
+            }
             var l = c.Added.FirstOrDefault() ?? c.Removed.FirstOrDefault() ?? "";
             return "la page a changé" + (l.Length > 0 ? " : « " + (l.Length > 80 ? l.Substring(0, 80) + "…" : l) + " »" : "");
         }

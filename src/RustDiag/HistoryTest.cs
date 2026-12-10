@@ -93,6 +93,66 @@ namespace MyDashboard.RustDiagApp
                 check(LagHistory.Markers(mp)[0].When.Ticks == posed.When.Ticks && posed.When == new DateTime(2026, 12, 9, 21, 4, 5), "Repère posé : même heure exacte après relecture (le repère choisi pour comparer reste choisi)");
                 check(LagHistory.Markers(Path.Combine(dir, "absent.json")).Count == 0, "Pas de fichier de repères : liste vide");
 
+                // repères automatiques
+                var st0 = new Dictionary<string, string> { { "windows", "26100.2314" }, { "gpu|NVIDIA GeForce RTX 3070", "32.0.15.6094" }, { "net|Realtek Gaming 2.5GbE", "10.50.511.2021" }, { "jeu|Rust", "build 100" } };
+                var st1 = new Dictionary<string, string> { { "windows", "26100.2605" }, { "gpu|NVIDIA GeForce RTX 3070", "32.0.15.6636" }, { "net|Realtek Gaming 2.5GbE", "10.50.511.2021" }, { "jeu|Rust", "build 101" }, { "jeu|cs2", "build 7" } };
+                var df = AutoMarks.Diff(st0, st1, new DateTime(2026, 12, 9, 20, 0, 0));
+                check(df.Count == 3 && df.All(x => x.Auto), "État du PC comparé : 3 changements (Windows, pilote graphique, jeu), le pilote réseau inchangé et le nouveau jeu ne comptent pas");
+                check(df.Any(x => x.Text == "Pilote graphique 560.94 → 566.36 (NVIDIA GeForce RTX 3070)"), "Pilote NVIDIA dit avec son numéro habituel : " + string.Join(" | ", df.Select(x => x.Text)));
+                check(df.Single(x => x.Text == "Mise à jour de Rust").Game == "Rust" && df.Count(x => x.Game == null) == 2, "Une mise à jour de jeu ne concerne que ce jeu");
+                check(AutoMarks.Diff(null, st1, DateTime.Now).Count == 0 && AutoMarks.Diff(st1, st1, DateTime.Now).Count == 0, "Première fois ou rien de changé : aucun repère");
+                string sp2 = Path.Combine(dir, "etat-pc.json"), mp2 = Path.Combine(dir, "reperes-auto.json");
+                LagHistory.AddMarker(LagHistory.NewMarker("Posé à la main", new DateTime(2026, 12, 1, 10, 0, 0)), mp2);
+                check(AutoMarks.Check("Rust", null, sp2, mp2, st0).Count == 0 && File.Exists(sp2), "Première partie : l'état est retenu, sans repère");
+                var posedAuto = AutoMarks.Check("Rust", null, sp2, mp2, st1);
+                var all2 = LagHistory.Markers(mp2);
+                check(posedAuto.Count == 3 && all2.Count == 4 && all2.Any(x => x.Text == "Posé à la main"), "Partie suivante : 3 repères posés, celui posé à la main est toujours là");
+                check(AutoMarks.Check("Rust", null, sp2, mp2, st1).Count == 0 && LagHistory.Markers(mp2).Count == 4, "Même état à la partie d'après : rien de nouveau");
+                LagHistory.RemoveMarker(all2.First(x => x.Text == "Mise à jour de Rust"), mp2);
+                check(LagHistory.Markers(mp2).Count == 3, "Un repère retiré : les autres restent");
+                // jugement : 2 parties avant, 3 après, nettement plus de lags
+                Func<int, int, GameSession> gs = (day, lags) =>
+                {
+                    var g0 = new GameSession { Game = "Rust", Start = new DateTime(2026, 12, day, 21, 0, 0), Main = 60, RamFreeMin = 9000 };
+                    g0.End = g0.Start.AddMinutes(60);
+                    for (int k = 0; k < lags; k++) g0.Verdicts.Add("pc");
+                    return g0;
+                };
+                string mp3 = Path.Combine(dir, "reperes-juges.json");
+                var jm = LagHistory.NewMarker("Pilote graphique", new DateTime(2026, 12, 5, 12, 0, 0)); jm.Auto = true;
+                LagHistory.AddMarker(jm, mp3);
+                var hist2 = new List<GameSession> { gs(3, 0), gs(4, 0), gs(6, 4), gs(7, 5) };
+                check(AutoMarks.Judge(hist2, mp3).Count == 0 && !LagHistory.Markers(mp3)[0].Judged, "Deux parties après le repère : pas encore de jugement");
+                hist2.Add(gs(8, 3));
+                var judged = AutoMarks.Judge(hist2, mp3);
+                check(judged.Count == 1 && judged[0].Value.StartsWith("Rust, 3 parties depuis : C'est moins bien après") && LagHistory.Markers(mp3)[0].Judged, "Trois parties après, nettement plus de lags : une alerte (" + (judged.Count > 0 ? judged[0].Value : "") + ")");
+                check(AutoMarks.Judge(hist2, mp3).Count == 0, "L'alerte n'est donnée qu'une fois par repère");
+                var real0 = AutoMarks.Read("test", null);
+                check(real0.ContainsKey("windows"), "État réel de ce PC lu (lecture seule) : " + string.Join(" ; ", real0.Select(x => x.Key + " = " + x.Value)));
+
+                // fiche d'une partie
+                var fg = gs(6, 0); fg.HasGpu = true; fg.GpuTempMax = 81;
+                var nets0 = new List<TraficApp.GameNetLog> {
+                    new TraficApp.GameNetLog { Game = "Rust", Start = fg.Start.AddMinutes(-200), End = fg.Start.AddMinutes(-100) },
+                    new TraficApp.GameNetLog { Game = "Rust", Start = fg.Start.AddMinutes(2), End = fg.End.AddMinutes(1) },
+                    new TraficApp.GameNetLog { Game = "cs2", Start = fg.End.AddMinutes(-5), End = fg.End.AddMinutes(60) } };
+                nets0[1].Others.Add(new TraficApp.NetProc { Name = "steam", Desc = "Steam", TotDown = 343L << 20, Down = 2 * 1048576 });
+                nets0[1].Others.Add(new TraficApp.NetProc { Name = "Discord", TotDown = 9L << 20, TotUp = 8L << 20 });
+                check(Sheets.MatchNet(nets0, fg.Start, fg.End) == nets0[1] && Sheets.MatchNet(nets0, fg.Start.AddDays(3), fg.End.AddDays(3)) == null, "Fiche : le bon journal de Trafic est retrouvé par l'heure (pas la partie d'avant, ni celle qui déborde à peine)");
+                var auto0 = new LagMarker { When = fg.Start.AddSeconds(-5), Text = "Mise à jour de Rust", Auto = true, Game = "Rust" };
+                var other0 = new LagMarker { When = fg.Start.AddSeconds(-5), Text = "Mise à jour de cs2", Auto = true, Game = "cs2" };
+                var hand0 = new LagMarker { When = fg.Start.AddSeconds(-30), Text = "Posé à la main" };
+                var temps0 = new List<KeyValuePair<DateTime, double>> { new KeyValuePair<DateTime, double>(fg.Start.AddMinutes(5), 70), new KeyValuePair<DateTime, double>(fg.Start.AddMinutes(9), 78.4) };
+                var sheet = Sheets.Build(fg, new List<LagMarker> { auto0, other0, hand0 }, nets0, temps0);
+                var bilan = Sheets.Summary(sheet);
+                check(sheet.Changes.Count == 1 && sheet.Net == nets0[1] && bilan == "1 h 00 de Rust : aucun lag signalé. Steam a téléchargé 343 Mo pendant la partie (jusqu'à 2,0 Mo/s). Carte graphique jusqu'à 81 °C, processeur jusqu'à 78 °C. Nouveau depuis la partie d'avant : Mise à jour de Rust.", "Fiche : bilan complet (" + bilan + ")");
+                check(Sheets.NetLines(sheet).Count == 2 && Sheets.NetLines(sheet)[0].StartsWith("Steam"), "Fiche : les autres programmes, du plus gros au plus petit");
+                var bare = Sheets.Build(gs(6, 2), new List<LagMarker>(), new List<TraficApp.GameNetLog>(), new List<KeyValuePair<DateTime, double>>());
+                check(Sheets.Summary(bare) == "1 h 00 de Rust : 2 lags signalés : 2 PC." && bare.Net == null && bare.CpuTempMax < 0, "Fiche sans trafic ni températures : seulement ce qui est connu (" + Sheets.Summary(bare) + ")");
+                var same = new GameSheet { S = fg };
+                foreach (var ti in new[] { "A", "A", "B" }) { var dr = new Drop { Start = fg.Start, End = fg.Start.AddMinutes(1) }; dr.Findings.Add(new Finding { Score = 80, Title = ti, Detail = "d" }); same.Drops.Add(dr); }
+                check(Sheets.MainCause(same) == "2 lags sur 3 ont la même cause : A. d" && Sheets.LagLines(same).Count == 3 && Sheets.MainCause(bare) == null, "Fiche : la cause qui revient le plus est mise en avant");
+
                 // vrais enregistrements : seulement lus
                 if (Directory.Exists(Recorder.Folder))
                 {

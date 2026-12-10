@@ -30,6 +30,9 @@ namespace MyDashboard.RustDiagApp
     {
         public DateTime When;
         public string Text;
+        public bool Auto;      // posé tout seul (pilote, Windows, mise à jour du jeu)
+        public string Game;    // ne concerne que ce jeu (null : tous)
+        public bool Judged;    // repère automatique : la comparaison a déjà été faite pour l'alerte
     }
 
     /// <summary>Une ligne de comparaison avant / après.</summary>
@@ -134,7 +137,17 @@ namespace MyDashboard.RustDiagApp
                 g.NetLossPct = nl.Count(s => s.NetLost > 0) * 100.0 / nl.Count;
                 g.BoxLossPct = nl.Count(s => s.BoxLost > 0) * 100.0 / nl.Count;
             }
-            // lags signalés : mêmes règles que pendant la partie (2e appui rapproché = même lag)
+            foreach (var d in Drops(l))
+            {
+                var top = d.Findings.FirstOrDefault(f => f.Score >= 40);
+                g.Verdicts.Add(top == null ? "autre" : top.Net ? "net" : "pc");
+            }
+            return g;
+        }
+
+        /// <summary>Les lags signalés d'une partie, analysés : mêmes règles que pendant la partie (2e appui rapproché = même lag).</summary>
+        public static List<Drop> Drops(List<Sample> l)
+        {
             var drops = new List<Drop>();
             Drop open = null;   // ancienne version de Surveille Rust : « debut » puis « fin »
             foreach (var s in l.Where(x => !string.IsNullOrEmpty(x.Mark)))
@@ -145,13 +158,8 @@ namespace MyDashboard.RustDiagApp
                 if (last != null && (s.Time - last.End.Value).TotalSeconds < 30) last.End = s.Time;
                 else drops.Add(new Drop { Start = s.Time.AddSeconds(-20), End = s.Time });
             }
-            foreach (var d in drops)
-            {
-                Analysis.Run(d, l, drops, null);
-                var top = d.Findings.FirstOrDefault(f => f.Score >= 40);
-                g.Verdicts.Add(top == null ? "autre" : top.Net ? "net" : "pc");
-            }
-            return g;
+            foreach (var d in drops) Analysis.Run(d, l, drops, null);
+            return drops;
         }
 
         public static GameSession Load(string path)
@@ -195,15 +203,13 @@ namespace MyDashboard.RustDiagApp
 
         // ------------------------------------------------------------------ repères
 
+        static readonly object markLock = new object();
+
         public static List<LagMarker> Markers(string path = null)
         {
-            try
-            {
-                path = path ?? MarkersPath;
-                if (!File.Exists(path)) return new List<LagMarker>();
-                return (new JavaScriptSerializer().Deserialize<List<LagMarker>>(File.ReadAllText(path)) ?? new List<LagMarker>()).Select(m => { m.When = m.When.ToLocalTime(); return m; }).OrderByDescending(m => m.When).ToList();
-            }
-            catch { return new List<LagMarker>(); }
+            // Json.Load : fichier occupé ou abîmé → copie de secours, et jamais écrasé par une liste vide
+            var l = Json.Load<List<LagMarker>>(path ?? MarkersPath) ?? new List<LagMarker>();
+            return l.Where(m => m != null).Select(m => { m.When = m.When.ToLocalTime(); return m; }).OrderByDescending(m => m.When).ToList();
         }
 
         /// <summary>
@@ -219,8 +225,24 @@ namespace MyDashboard.RustDiagApp
         {
             path = path ?? MarkersPath;
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
-            File.WriteAllText(path, new JavaScriptSerializer().Serialize(l), new UTF8Encoding(false));
+            Json.Save(path, l);
         }
+
+        public static bool Same(LagMarker a, LagMarker b) { return a.When.Ticks == b.When.Ticks && a.Text == b.Text; }
+
+        /// <summary>Relit, modifie, enregistre d'un bloc : l'écran et les repères automatiques ne s'écrasent pas l'un l'autre.</summary>
+        public static void EditMarkers(Action<List<LagMarker>> edit, string path = null)
+        {
+            lock (markLock)
+            {
+                var l = Markers(path);
+                edit(l);
+                SaveMarkers(l, path);
+            }
+        }
+
+        public static void AddMarker(LagMarker m, string path = null) { EditMarkers(l => { if (!l.Any(x => Same(x, m))) l.Add(m); }, path); }
+        public static void RemoveMarker(LagMarker m, string path = null) { EditMarkers(l => l.RemoveAll(x => Same(x, m)), path); }
 
         // ------------------------------------------------------------------ comparaison
 

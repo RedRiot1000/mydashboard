@@ -19,6 +19,9 @@ namespace MyDashboard.RustDiagApp
         List<LagMarker> markers = new List<LagMarker>();
         int shortCount;
         bool historyAll;
+        string openSheet;                                                   // la partie dont la fiche est ouverte (clé)
+        readonly Dictionary<string, GameSheet> sheets = new Dictionary<string, GameSheet>();
+        static string SheetKey(GameSession g) { return g.Game + "|" + g.Start.Ticks; }
         string cmpGame, cmpPoint;   // jeu comparé ; repère (ticks) ou « last »
         static readonly CultureInfo Fr = CultureInfo.GetCultureInfo("fr-FR");
 
@@ -88,10 +91,20 @@ namespace MyDashboard.RustDiagApp
                     var mr = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 12, 0, 0) };
                     var ic = MyDashboard.Ui.Icon("", 13); ic.Foreground = RUi.Color("#A78BFA"); ic.VerticalAlignment = VerticalAlignment.Center;
                     mr.Children.Add(ic);
-                    var mt = RUi.Text("Repère : " + m.Text + "  ·  " + When(m.When), 12.5, "Text", FontWeights.SemiBold);
+                    var mt = RUi.Text((m.Auto ? "Repère automatique : " : "Repère : ") + m.Text + "  ·  " + When(m.When), 12.5, "Text", FontWeights.SemiBold);
                     mt.Foreground = RUi.Color("#A78BFA"); mt.Margin = new Thickness(8, 0, 0, 0);
                     mr.Children.Add(mt);
                     p.Children.Add(mr);
+                    // ce que ça a donné sur les parties d'après, dès qu'il y en a une
+                    int ev;
+                    var effect = AutoMarks.Effect(m, history, out ev);
+                    if (effect != null)
+                    {
+                        var et = RUi.Text(effect, 12, "Faint");
+                        et.Margin = new Thickness(21, 2, 0, 0);
+                        if (ev != 0) et.Foreground = RUi.Color(ev > 0 ? "#34D399" : "#F87171");
+                        p.Children.Add(et);
+                    }
                     continue;
                 }
                 shown++;
@@ -129,14 +142,85 @@ namespace MyDashboard.RustDiagApp
             bits.Add("RAM libre " + (g.RamFreeMin / 1024).ToString("0.0", Fr) + " Go au plus bas");
             if (g.HasNet) bits.Add("ping " + g.NetMs.ToString("0", Fr) + " ms" + (g.NetLossPct > 0 ? ", pertes " + g.NetLossPct.ToString("0.0", Fr) + " %" : ""));
             row.Children.Add(RUi.Text(string.Join("  ·  ", bits), 11.5, "Faint"));
+            string key = SheetKey(g);
+            bool isOpen = openSheet == key;
+            var link = MyDashboard.Ui.Button("Link", isOpen ? "Fermer la fiche" : "Fiche de la partie", () => ToggleSheet(g));
+            link.HorizontalAlignment = HorizontalAlignment.Left; link.Margin = new Thickness(0, 2, 0, 0);
+            row.Children.Add(link);
+            if (isOpen) row.Children.Add(SheetView(g));
             return row;
+        }
+
+        void ToggleSheet(GameSession g)
+        {
+            string key = SheetKey(g);
+            if (openSheet == key) { openSheet = null; RenderHistory(); return; }
+            openSheet = key;
+            RenderHistory();
+            if (sheets.ContainsKey(key) || still) return;
+            var marks = markers.ToList();
+            Task.Run(() => Sheets.Build(g, marks)).ContinueWith(t => Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (t.IsFaulted) return;
+                sheets[key] = t.Result;
+                if (openSheet == key) RenderHistory();
+            })));
+        }
+
+        /// <summary>La fiche d'une partie : bilan, frise de toute la partie, lags un par un, autres programmes sur la connexion.</summary>
+        UIElement SheetView(GameSession g)
+        {
+            var box = new StackPanel { Margin = new Thickness(0, 8, 0, 4) };
+            var frame = new Border { CornerRadius = new CornerRadius(10), Padding = new Thickness(14, 12, 14, 12), Background = RUi.Color("#0DFFFFFF"), Child = box };
+            GameSheet sh;
+            if (!sheets.TryGetValue(SheetKey(g), out sh)) { box.Children.Add(RUi.Text("Lecture de la partie…", 12.5, "Faint")); return frame; }
+
+            var sum = RUi.Text(Sheets.Summary(sh), 13.5, "Text", FontWeights.SemiBold);
+            sum.TextWrapping = TextWrapping.Wrap;
+            box.Children.Add(sum);
+
+            if (sh.Samples.Count > 1)
+            {
+                var legend = new WrapPanel { Margin = new Thickness(0, 10, 0, 2) };
+                Action<string, string> leg = (color, label) =>
+                {
+                    var dot = new Border { Width = 12, Height = 3, CornerRadius = new CornerRadius(1.5), Background = RUi.Color(color), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
+                    var tx = RUi.Text(label, 11.5, "SubText"); tx.Margin = new Thickness(0, 0, 16, 0);
+                    legend.Children.Add(dot); legend.Children.Add(tx);
+                };
+                leg(Chart.Colors[0], "Carte graphique"); leg(Chart.Colors[1], "Fil principal du jeu"); leg(Chart.Colors[2], "Mémoire vidéo");
+                if (sh.CpuTemp.Count > 1) leg(Chart.TempColor, "Température du processeur (°C)");
+                leg("#EF4444", "Lag signalé"); leg("#F87171", "Ping perdu");
+                box.Children.Add(legend);
+                box.Children.Add(new Chart { Height = 150, Whole = true, Samples = sh.Samples, Drops = sh.Drops, Temp = sh.CpuTemp });
+            }
+
+            var lags = Sheets.LagLines(sh);
+            if (lags.Count > 0)
+            {
+                var h = RUi.Text("Les lags, un par un", 12.5, "SubText", FontWeights.SemiBold); h.Margin = new Thickness(0, 10, 0, 2);
+                box.Children.Add(h);
+                foreach (var l in lags.Take(10)) box.Children.Add(RUi.Text(l, 12.5, "SubText"));
+                if (lags.Count > 10) box.Children.Add(RUi.Text("… et " + (lags.Count - 10) + " de plus", 12, "Faint"));
+                var cause = Sheets.MainCause(sh);
+                if (cause != null) { var ct = RUi.Text(cause, 12.5, "Text"); ct.TextWrapping = TextWrapping.Wrap; ct.Margin = new Thickness(0, 6, 0, 0); ct.Foreground = RUi.Color("#FBBF24"); box.Children.Add(ct); }
+            }
+
+            var h2 = RUi.Text("Les autres programmes sur la connexion", 12.5, "SubText", FontWeights.SemiBold); h2.Margin = new Thickness(0, 10, 0, 2);
+            box.Children.Add(h2);
+            var nets = Sheets.NetLines(sh);
+            if (sh.Net == null) box.Children.Add(RUi.Text("Trafic réseau n'a pas suivi cette partie (sa surveillance n'était pas activée, ou la partie est trop ancienne : il garde les 30 dernières).", 12, "Faint"));
+            else if (nets.Count == 0) box.Children.Add(RUi.Text("Aucun autre programme n'a échangé plus d'1 Mo pendant la partie.", 12, "Faint"));
+            else foreach (var l in nets) box.Children.Add(RUi.Text(l, 12.5, "SubText"));
+            if (sh.CpuTemp.Count == 0) { var nt = RUi.Text("Température du processeur : pas de suivi pendant cette partie (Mon PC › suivi des températures, démarrage automatique en jeu).", 12, "Faint"); nt.Margin = new Thickness(0, 8, 0, 0); nt.TextWrapping = TextWrapping.Wrap; box.Children.Add(nt); }
+            return frame;
         }
 
         UIElement CompareCard()
         {
             var p = new StackPanel();
             p.Children.Add(RUi.Text("Avant / après un changement", 15, "Text", FontWeights.SemiBold));
-            p.Children.Add(RUi.Text("Tu changes un pilote, un réglage, passes au câble ? Pose un repère : les parties d'avant et d'après sont comparées, jeu par jeu.", 12, "Faint"));
+            p.Children.Add(RUi.Text("Un nouveau pilote graphique ou réseau, une mise à jour de Windows ou du jeu : le repère se pose tout seul au début de la partie suivante. Pour le reste (un réglage, le passage au câble), pose-le toi-même. Les parties d'avant et d'après sont comparées, jeu par jeu.", 12, "Faint"));
 
             // poser un repère
             var addRow = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
@@ -146,9 +230,9 @@ namespace MyDashboard.RustDiagApp
             Action add = () =>
             {
                 var tx = field.Text.Trim(); if (tx.Length == 0 || still) return;
-                markers.Insert(0, LagHistory.NewMarker(tx, DateTime.Now));
-                try { LagHistory.SaveMarkers(markers); } catch { }
-                cmpPoint = markers[0].When.Ticks.ToString();
+                var nm = LagHistory.NewMarker(tx, DateTime.Now);
+                try { LagHistory.AddMarker(nm); markers = LagHistory.Markers(); } catch { markers.Insert(0, nm); }
+                cmpPoint = nm.When.Ticks.ToString();
                 RenderHistory();
             };
             field.KeyDown += (s, ev) => { if (ev.Key == Key.Enter) { add(); ev.Handled = true; } };
@@ -161,9 +245,14 @@ namespace MyDashboard.RustDiagApp
             {
                 var mm = m;
                 var r = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
-                var del = MyDashboard.Ui.Button("Link", "Retirer", () => { markers.Remove(mm); if (!still) try { LagHistory.SaveMarkers(markers); } catch { } RenderHistory(); });
+                var del = MyDashboard.Ui.Button("Link", "Retirer", () =>
+                {
+                    markers.Remove(mm);
+                    if (!still) try { LagHistory.RemoveMarker(mm); markers = LagHistory.Markers(); } catch { }
+                    RenderHistory();
+                });
                 DockPanel.SetDock(del, Dock.Right); r.Children.Add(del);
-                r.Children.Add(RUi.Text(When(m.When) + "  ·  " + m.Text, 12.5, "SubText"));
+                r.Children.Add(RUi.Text(When(m.When) + "  ·  " + m.Text + (m.Auto ? "  (automatique)" : ""), 12.5, "SubText"));
                 p.Children.Add(r);
             }
 
@@ -172,8 +261,9 @@ namespace MyDashboard.RustDiagApp
             if (games.Count == 0) return RUi.Card(p, new Thickness(0, 0, 0, 14));
             if (cmpGame == null || !games.Contains(cmpGame)) cmpGame = games[0];
             var points = new List<string[]> { new[] { "last", "Dernière partie / les 5 d'avant" } };
-            points.AddRange(markers.Take(5).Select(m => new[] { m.When.Ticks.ToString(), "Repère « " + (m.Text.Length > 28 ? m.Text.Substring(0, 28) + "…" : m.Text) + " »" }));
-            if (cmpPoint == null || !points.Any(x => x[0] == cmpPoint)) cmpPoint = markers.Count > 0 ? markers[0].When.Ticks.ToString() : "last";
+            // un repère « mise à jour de tel jeu » ne sert qu'à ce jeu
+            points.AddRange(markers.Where(m => m.Game == null || m.Game == cmpGame).Take(5).Select(m => new[] { m.When.Ticks.ToString(), "Repère « " + (m.Text.Length > 28 ? m.Text.Substring(0, 28) + "…" : m.Text) + " »" }));
+            if (cmpPoint == null || !points.Any(x => x[0] == cmpPoint)) cmpPoint = points.Count > 1 ? points[1][0] : "last";
             p.Children.Add(RUi.Text("Jeu", 12.5, "SubText", FontWeights.SemiBold));
             ((FrameworkElement)p.Children[p.Children.Count - 1]).Margin = new Thickness(0, 14, 0, 6);
             p.Children.Add(Chips("lag-game", games.Take(8).Select(x => new[] { x, x }).ToArray(), cmpGame, v => { cmpGame = v; RenderHistory(); }));
@@ -249,9 +339,36 @@ namespace MyDashboard.RustDiagApp
             };
             history = new List<GameSession> { s("Rust", 0, 95, 61, 2, 17, 0, 0), s("Rust", 1, 140, 63, 3, 18, 0.1, 1), s("cs2", 1, 48, 44, 0, 9, 0, 0),
                 s("Rust", 3, 120, 66, 6, 31, 2.4, 4), s("Rust", 4, 75, 64, 5, 29, 1.9, 3), s("Factorio", 5, 210, 38, 0, 0, 0, 0) };
-            markers = new List<LagMarker> { new LagMarker { When = now.AddDays(-2), Text = "Câble Ethernet au lieu du Wi-Fi" } };
+            markers = new List<LagMarker> { new LagMarker { When = now.AddDays(-2), Text = "Câble Ethernet au lieu du Wi-Fi" },
+                new LagMarker { When = now.AddDays(-0.5), Text = "Pilote graphique 560.94 → 566.36 (NVIDIA GeForce RTX 3070)", Auto = true } };
             shortCount = 14;
             cmpGame = "Rust";
+            var dg = history[3];
+            var rnd = new Random(5);
+            var ds = new List<Sample>();
+            for (int k = 0; k < 2400; k++)
+            {
+                bool bad = (k > 700 && k < 730) || (k > 1500 && k < 1540) || (k > 1900 && k < 1925);
+                ds.Add(new Sample { Time = dg.Start.AddSeconds(3 * k), HasGpu = true, Gpu = (bad ? 58 : 90) + rnd.Next(6), Main = (bad ? 92 : 62) + rnd.Next(6), VramMo = 7000 + rnd.Next(200), VramTotalMo = 8192,
+                    NetMs = 30, NetLost = k > 1505 && k < 1512 ? 1 : 0, HasNet = true });
+            }
+            var dd = new List<Drop>();
+            foreach (var at in new[] { 715, 1520, 1912 })
+            {
+                var d0 = new Drop { Start = dg.Start.AddSeconds(3 * at - 20), End = dg.Start.AddSeconds(3 * at + 25) };
+                bool net0 = at == 1520;
+                d0.Findings.Add(new Finding { Score = 80, Net = net0, Title = net0 ? "Ta connexion Internet a coupé" : "Le processeur n'arrivait plus à suivre le jeu",
+                    Detail = net0 ? "" : "Le fil principal du jeu était à 95 % et la carte graphique attendait. Baisse la distance d'affichage." });
+                dd.Add(d0);
+            }
+            var dsh = new GameSheet { S = dg, Samples = ds, Drops = dd };
+            dsh.Net = new TraficApp.GameNetLog { Game = "Rust", Start = dg.Start, End = dg.End, GameDown = 90L << 20, GameUp = 30L << 20 };
+            dsh.Net.Others.Add(new TraficApp.NetProc { Name = "steam", Desc = "Steam", TotDown = 343L << 20, TotUp = 2L << 20, Down = 2.1 * 1048576 });
+            dsh.Net.Others.Add(new TraficApp.NetProc { Name = "Discord", TotDown = 9L << 20, TotUp = 8L << 20, Down = 60000 });
+            for (int k = 0; k < 240; k++) dsh.CpuTemp.Add(new KeyValuePair<DateTime, double>(dg.Start.AddSeconds(30 * k), 64 + 10 * Math.Sin(k / 18.0) + rnd.Next(3)));
+            dsh.Changes.Add(new LagMarker { Auto = true, Text = "Mise à jour de Rust" });
+            sheets[SheetKey(dg)] = dsh;
+            openSheet = SheetKey(dg);
             RenderHistory();
         }
     }

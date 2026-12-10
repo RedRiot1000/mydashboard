@@ -294,6 +294,7 @@ namespace MyDashboard.RustDiagApp
             samples.Clear(); drops.Clear(); pendingMark = "";
             gameName = game;
             recorder = new Recorder(game);
+            AutoMarks.AtGameStart(game, sampler.GamePath);   // ce qui a changé sur le PC depuis la dernière partie devient un repère
             net = new NetWatch();   // pings seulement pendant une partie
             recording = true; started = DateTime.Now; lastSample = started;
             markBtn.IsEnabled = true;

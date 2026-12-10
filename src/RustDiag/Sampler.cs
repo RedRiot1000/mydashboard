@@ -46,6 +46,8 @@ namespace MyDashboard.RustDiagApp
         public string GameName { get; private set; }
         /// <summary>Nom du programme du jeu suivi (sans .exe).</summary>
         public string GameExe { get { return gameExe; } }
+        /// <summary>Chemin du programme du jeu suivi, quand Windows le donne (sinon null).</summary>
+        public string GamePath { get; private set; }
 
         /// <summary>Pour les tests : impose le programme à suivre.</summary>
         public int ForcePid;
@@ -60,14 +62,14 @@ namespace MyDashboard.RustDiagApp
         void FindGame()
         {
             if (gamePid != 0 && Alive(gamePid)) return;
-            gamePid = 0; gameExe = null; GameName = null;
-            int pid = 0; string label = null;
+            gamePid = 0; gameExe = null; GameName = null; GamePath = null;
+            int pid = 0; string label = null, path = null;
             if (ForcePid > 0 && Alive(ForcePid)) pid = ForcePid;
             if (pid == 0)
                 try
                 {
                     var w = CaptureApp.GameWatch.Find(CaptureApp.CapSettings.Get());
-                    if (w != null) { pid = w.Pid; label = CaptureApp.Screens.Pretty(w.Exe); }
+                    if (w != null) { pid = w.Pid; label = CaptureApp.Screens.Pretty(w.Exe); path = w.Path; }
                 }
                 catch { }
             if (pid == 0)
@@ -89,6 +91,8 @@ namespace MyDashboard.RustDiagApp
                     gamePid = pid; gameExe = p.ProcessName;
                     GameName = string.IsNullOrWhiteSpace(label) ? p.ProcessName : label;
                     if (gameExe.Equals("RustClient", StringComparison.OrdinalIgnoreCase)) GameName = "Rust";
+                    if (string.IsNullOrEmpty(path)) { try { path = p.MainModule.FileName; } catch { } }   // refusé pour certains jeux protégés : tant pis
+                    GamePath = path;
                 }
             }
             catch { gamePid = 0; }

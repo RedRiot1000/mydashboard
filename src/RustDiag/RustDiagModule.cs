@@ -73,6 +73,11 @@ namespace MyDashboard.RustDiagApp
         public List<Sample> Samples = new List<Sample>();
         public List<Drop> Drops = new List<Drop>();
         public static readonly string[] Colors = { "#34D399", "#38BDF8", "#FBBF24" };
+        public const string TempColor = "#F472B6";
+        /// <summary>Fiche d'une partie : toute la partie (et pas seulement la dernière demi-heure).</summary>
+        public bool Whole;
+        /// <summary>Fiche d'une partie : température du processeur en °C, tracée sur la même échelle 0-100.</summary>
+        public List<KeyValuePair<DateTime, double>> Temp;
 
         static FormattedText Label(string s, Brush b)
         {
@@ -94,7 +99,7 @@ namespace MyDashboard.RustDiagApp
             if (Samples.Count < 2) return;
 
             DateTime last = Samples[Samples.Count - 1].Time;
-            double span = Math.Max(300, Math.Min(1800, (last - Samples[0].Time).TotalSeconds));
+            double span = Whole ? Math.Max(60, (last - Samples[0].Time).TotalSeconds) : Math.Max(300, Math.Min(1800, (last - Samples[0].Time).TotalSeconds));
             DateTime first = last.AddSeconds(-span);
             Func<DateTime, double> X = d => l + Math.Max(0, (d - first).TotalSeconds) / span * w;
 
@@ -127,6 +132,22 @@ namespace MyDashboard.RustDiagApp
                 }
                 g.Freeze();
                 dc.DrawGeometry(null, new Pen(RUi.Color(Colors[i]), 1.6) { LineJoin = PenLineJoin.Round }, g);
+            }
+            if (Temp != null && Temp.Count > 1)
+            {
+                var tg = new StreamGeometry();
+                using (var c = tg.Open())
+                {
+                    bool start = true;
+                    foreach (var p in Temp.Where(x => x.Key >= first && x.Key <= last))
+                    {
+                        var pt = new Point(X(p.Key), t + h - Math.Min(100, p.Value) / 100 * h);
+                        if (start) { c.BeginFigure(pt, false, false); start = false; }
+                        else c.LineTo(pt, true, false);
+                    }
+                }
+                tg.Freeze();
+                dc.DrawGeometry(null, new Pen(RUi.Color(TempColor), 1.3) { LineJoin = PenLineJoin.Round, DashStyle = DashStyles.Dash }, tg);
             }
             dc.DrawText(Label(first.ToString("HH:mm"), faint), new Point(l, t + h + 4));
             var end2 = Label(last.ToString("HH:mm"), faint);
