@@ -178,6 +178,14 @@ namespace MyDashboard.RustDiagApp
                 var night = Overviews.Build("Rust", new List<GameSession> { og(1, 23, 120, 0) }, nowO);
                 check(Math.Abs(night.Moments[3].Hours - 1) < 0.01 && Math.Abs(night.Moments[0].Hours - 1) < 0.01 && Overviews.Trend(night, out otv) == null, "Vue d'ensemble : une partie qui passe minuit est partagée entre soirée et nuit ; pas de tendance sans assez d'heures");
 
+                // relance pour une mise à jour : le suivi d'une partie ne la bloque pas et reprend après
+                var lagMod = new RustDiagModule(); Module otherMod = new SanteApp.SanteModule();
+                var busyMods = new List<Module> { lagMod, otherMod };
+                check(Shell.RestartBlockers(new List<Module> { lagMod }).Count == 0 && Shell.RestartArgs(new List<Module> { lagMod }) == "--after-update --reprendre rustdiag",
+                    "Relance : une partie suivie ne bloque pas la mise à jour, et le suivi est repris après (" + Shell.RestartArgs(new List<Module> { lagMod }) + ")");
+                check(Shell.RestartBlockers(busyMods).Count == 1 && Shell.RestartBlockers(busyMods)[0] == otherMod && Shell.RestartArgs(new List<Module> { otherMod }) == "--after-update",
+                    "Relance : un vrai travail en cours (test de disque…) demande toujours l'accord avant d'être arrêté");
+
                 // vrais enregistrements : seulement lus
                 if (Directory.Exists(Recorder.Folder))
                 {

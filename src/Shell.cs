@@ -629,6 +629,14 @@ namespace MyDashboard
             for (int i = 0; i < args.Count; i++)
             {
                 if (args[i] == "--open" && i + 1 < args.Count) open = args[++i];
+                else if (args[i] == ResumeFlag && i + 1 < args.Count)
+                {
+                    foreach (var id in args[++i].Split(','))
+                    {
+                        var rm = Find(id);
+                        if (rm != null && rm != settingsModule && IsShown(rm)) { try { rm.Resume(); } catch { } }
+                    }
+                }
                 else if (!args[i].StartsWith("--")) files.Add(args[i]);
             }
             if (files.Count > 0)
@@ -765,15 +773,33 @@ namespace MyDashboard
             F<UIElement>("UpdateBanner").Visibility = Visibility.Visible;
         }
 
+        public const string ResumeFlag = "--reprendre";
+
+        /// <summary>Ce qui empêche de relancer sans demander : les modules occupés dont le travail ne reprend pas tout seul.</summary>
+        public static List<Module> RestartBlockers(IEnumerable<Module> busy) { return busy.Where(m => !m.ResumesAfterRestart).ToList(); }
+
+        /// <summary>Arguments de la relance : les modules occupés qui reprennent tout seuls sont nommés pour être relancés en fond.</summary>
+        public static string RestartArgs(IEnumerable<Module> busy)
+        {
+            var ids = busy.Where(m => m.ResumesAfterRestart).Select(m => m.Id).ToList();
+            return "--after-update" + (ids.Count > 0 ? " " + ResumeFlag + " " + string.Join(",", ids) : "");
+        }
+
         void Restart()
         {
-            if (AllModules.Any(m => m.Built && m.Busy))
+            var busy = AllModules.Where(m => m.Built && m.Busy).ToList();
+            var blockers = RestartBlockers(busy);
+            if (blockers.Count > 0)
             {
-                Toast("Attends la fin du travail en cours", "");
-                return;
+                // un suivi de partie reprend après la relance ; une compression, un envoi ou une installation serait perdu : on demande
+                var r = MessageBox.Show(this, string.Join("\n", blockers.Select(m => m.BusyText)) + "\n\nTout arrêter et relancer pour la mise à jour ?",
+                    "MyDashboard", MessageBoxButton.YesNo, MessageBoxImage.Question);
+                if (r != MessageBoxResult.Yes) return;
             }
-            try { Process.Start(Updater.ExePath, "--after-update"); } catch { return; }
-            quitting = true;
+            string args = RestartArgs(busy);
+            try { Process.Start(Updater.ExePath, args); } catch { return; }   // la nouvelle instance attend que celle-ci se ferme
+            foreach (var m in busy) { try { m.Cancel(); } catch { } }
+            quitting = true; forceClose = true;
             Application.Current.Shutdown();
         }
 

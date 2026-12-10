@@ -37,6 +37,8 @@ namespace MyDashboard.MonPcApp
         public override bool Busy { get { return TempRecorder.Recording; } }
         public override string BusyText { get { return "Les températures sont en cours d'enregistrement (Mon PC)."; } }
         public override void Cancel() { TempRecorder.Stop(); }
+        // un enregistrement lancé tout seul par le jeu reprend au démarrage (EnsureWatch) ; un enregistrement lancé à la main, non
+        public override bool ResumesAfterRestart { get { return TempRecorder.AutoRecord && TempRecorder.CurrentIsAuto; } }
         public override HomeStatus GetHomeStatus()
         {
             if (TempRecorder.Recording) return new HomeStatus("Enregistrement des températures en cours", HomeStatus.Tone.Neutral);

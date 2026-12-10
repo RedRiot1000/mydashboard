@@ -36,6 +36,10 @@ namespace MyDashboard
 
         /// <summary>Arrête proprement le travail en cours (fermeture du logiciel).</summary>
         public virtual void Cancel() { }
+        /// <summary>Ce qui occupe le module reprend tout seul après une relance (suivi d'une partie…) : la mise à jour n'a pas à attendre.</summary>
+        public virtual bool ResumesAfterRestart { get { return false; } }
+        /// <summary>Appelé au démarrage qui suit une relance, pour un module qui était occupé et qui reprend tout seul.</summary>
+        public virtual void Resume() { }
 
         /// <summary>Fichiers reçus depuis l'explorateur (menu Envoyer vers, glisser sur l'icône…).</summary>
         public virtual bool AcceptsFiles { get { return false; } }

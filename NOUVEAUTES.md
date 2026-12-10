@@ -3,6 +3,13 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.5.8 — 10 décembre 2026
+- **Mise à jour : « Relancer maintenant » n'est plus refusé pendant une partie.**
+  - Avant, dès qu'un jeu tournait, « Pourquoi ça lag ? » suivait la partie et la relance répondait seulement « Attends la fin du travail en cours ».
+  - Maintenant le suivi s'arrête proprement, MyDashboard se relance, et le suivi reprend tout seul. Pareil pour les températures de Mon PC quand c'est le jeu qui a lancé l'enregistrement.
+  - La partie en cours apparaît alors en deux lignes dans l'historique (avant et après la relance).
+  - Si un vrai travail est en cours (compression, envoi, installation, test de disque, enregistrement de l'écran), une fenêtre dit lequel et demande s'il faut tout arrêter pour relancer.
+
 ## 0.5.7 — 10 décembre 2026
 - **Pourquoi ça lag ? › vue d'ensemble par jeu** (au-dessus de l'historique des parties) :
   - Le total d'un jeu : temps joué, nombre de parties, lags signalés par heure de jeu.

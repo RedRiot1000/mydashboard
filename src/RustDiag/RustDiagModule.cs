@@ -187,6 +187,8 @@ namespace MyDashboard.RustDiagApp
         public override void OnEnabled() { var v = View; page.StartWatching(); }
         public override void OnDisabled() { if (page != null) page.StopWatching(); }
         public override void Cancel() { if (page != null) page.StopWatching(); }
+        public override bool ResumesAfterRestart { get { return true; } }
+        public override void Resume() { OnEnabled(); }   // la partie en cours est reprise (une nouvelle ligne dans l'historique)
 
         /// <summary>Au lancement de MyDashboard : la surveillance démarre si la page est activée (le jeu peut être lancé sans l'ouvrir).</summary>
         public static void AtStartup(Shell shell)
