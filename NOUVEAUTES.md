@@ -3,6 +3,17 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.5.9 — 10 décembre 2026
+- **Capture › Images : « Texte à l'écran ».**
+  - Trace un rectangle autour d'un texte (message d'erreur, adresse de serveur, code dans une vidéo) : il est lu et copié, prêt à coller.
+  - Raccourci Ctrl + Alt + T, même quand MyDashboard est caché ; une bulle confirme. Il se change dans l'onglet ou dans Réglages.
+  - « Depuis une image… » lit le texte d'une image que tu as déjà.
+  - Les 20 derniers textes lus restent dans une liste : copier, ouvrir pour corriger, chercher sur le web, retirer.
+  - La lecture est faite par Windows sur ton PC : aucune image n'est gardée, rien n'est envoyé. Elle n'est pas parfaite, surtout sur les polices fantaisie des jeux.
+- **Mise à jour : « Impossible de créer un fichier déjà existant » corrigé.**
+  - Quand un ancien MyDashboard était resté ouvert en fond, la nouvelle version ne pouvait pas s'installer, et la vérification automatique échouait sans rien dire.
+  - La mise à jour contourne maintenant l'ancien fichier bloqué, et le ménage se refait une fois l'ancien MyDashboard fermé.
+
 ## 0.5.8 — 10 décembre 2026
 - **Mise à jour : « Relancer maintenant » n'est plus refusé pendant une partie.**
   - Avant, dès qu'un jeu tournait, « Pourquoi ça lag ? » suivait la partie et la relance répondait seulement « Attends la fin du travail en cours ».

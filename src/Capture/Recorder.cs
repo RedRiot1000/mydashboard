@@ -22,6 +22,7 @@ namespace MyDashboard.CaptureApp
         public bool BufferOn;                    // garder les dernières secondes en permanence (relancé au démarrage)
         public string Folder = "";
         public string HotClip = "altf10", HotRecord = "altf9", HotPicker = "ctrlaltp";
+        public string HotShotText = "Ctrl+Alt+T";   // images : lire le texte d'une zone de l'écran
         public string HotShotWin = "Alt+Snapshot", HotShotScroll = "Ctrl+Alt+Snapshot";   // images : fenêtre active, défilante
         public string Encoder = "";              // encodeur trouvé (cache)
         public bool EncoderDirect;

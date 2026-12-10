@@ -15,11 +15,38 @@ namespace MyDashboard
     public static class Updater
     {
         public static string ExePath { get { return Assembly.GetExecutingAssembly().Location; } }
-        static string OldPath { get { return ExePath + ".old"; } }
-
-        public static void CleanupOld()
+        /// <summary>Efface les anciens exe mis de côté (.old, .old2…). Un exe encore ouvert par une autre instance reste, sans gêner.</summary>
+        public static void CleanupOld(string exe = null)
         {
-            try { if (File.Exists(OldPath)) File.Delete(OldPath); } catch { }
+            exe = exe ?? ExePath;
+            try
+            {
+                foreach (var f in Directory.GetFiles(Path.GetDirectoryName(exe), Path.GetFileName(exe) + ".old*"))
+                    try { File.Delete(f); } catch { }
+            }
+            catch { }
+        }
+
+        /// <summary>Un nom libre pour mettre l'exe actuel de côté : .old, ou .old2, .old3… si une autre instance encore ouverte tient le précédent.</summary>
+        static string FreeOldPath(string exe)
+        {
+            for (int i = 1; i < 50; i++)
+            {
+                var p = exe + ".old" + (i == 1 ? "" : i.ToString());
+                try { if (File.Exists(p)) File.Delete(p); } catch { }
+                if (!File.Exists(p)) return p;
+            }
+            throw new IOException("Trop d'anciennes versions encore ouvertes : ferme les autres MyDashboard.");
+        }
+
+        /// <summary>Met le nouvel exe à la place de l'actuel (qui est renommé, Windows le permet même s'il tourne).</summary>
+        public static void Swap(string exe, string tmp)
+        {
+            CleanupOld(exe);
+            var old = FreeOldPath(exe);
+            File.Move(exe, old);
+            try { File.Move(tmp, exe); }
+            catch { File.Move(old, exe); throw; }
         }
 
         /// Renvoie la nouvelle version installée, ou null s'il n'y avait rien à faire.
@@ -82,10 +109,7 @@ namespace MyDashboard
             var bytes = File.ReadAllBytes(tmp);
             if (bytes.Length < 20000 || bytes[0] != 'M' || bytes[1] != 'Z') { File.Delete(tmp); return null; }
 
-            CleanupOld();
-            File.Move(exe, OldPath);
-            try { File.Move(tmp, exe); }
-            catch { File.Move(OldPath, exe); throw; }
+            Swap(exe, tmp);
             return latest.ToString();
         }
     }

@@ -103,6 +103,22 @@ namespace MyDashboard
                 check(sw.ElapsedMilliseconds < 12000 && FormatageApp.Backup.LastCode == -1 && outp.Contains("Délai dépassé"), "Commande trop longue : arrêtée après le délai (" + sw.ElapsedMilliseconds + " ms)");
                 FormatageApp.Backup.Run("cmd", "/c exit 3", 10000);
                 check(FormatageApp.Backup.LastCode == 3, "Le code de sortie d'une commande est connu (3)");
+
+                // mise à jour : l'ancien exe mis de côté est encore tenu par une autre instance ouverte
+                var ud = Path.Combine(dir, "maj"); Directory.CreateDirectory(ud);
+                var uexe = Path.Combine(ud, "App.exe"); var utmp = uexe + ".download";
+                File.WriteAllText(uexe, "v2"); File.WriteAllText(uexe + ".old", "v1"); File.WriteAllText(utmp, "v3");
+                using (var held = new FileStream(uexe + ".old", FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    string err = null;
+                    try { Updater.Swap(uexe, utmp); } catch (Exception ex) { err = ex.Message; }
+                    check(err == null && File.ReadAllText(uexe) == "v3" && File.Exists(uexe + ".old2") && File.ReadAllText(uexe + ".old2") == "v2" && !File.Exists(utmp),
+                        "Mise à jour : l'ancien exe encore ouvert ailleurs n'empêche plus d'installer la nouvelle version" + (err != null ? " (" + err + ")" : ""));
+                    Updater.CleanupOld(uexe);
+                    check(File.Exists(uexe + ".old") && !File.Exists(uexe + ".old2"), "Mise à jour : le ménage efface ce qui est libre et laisse l'exe encore ouvert");
+                }
+                Updater.CleanupOld(uexe);
+                check(Directory.GetFiles(ud).Length == 1 && File.ReadAllText(uexe) == "v3", "Mise à jour : une fois l'autre instance fermée, il ne reste que le nouvel exe");
             }
             catch (Exception ex) { ko++; sb.AppendLine("ÉCHEC exception : " + ex); }
             sb.Insert(0, "Fichiers de données sûrs : " + ok + "/" + (ok + ko) + " réussis\r\n\r\n");

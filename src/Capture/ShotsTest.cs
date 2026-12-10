@@ -79,6 +79,33 @@ namespace MyDashboard.CaptureApp
                 var flatText = text.Replace("\r\n", " ").ToLowerInvariant();
                 check(flatText.Contains("bonjour") && flatText.Contains("essai") && flatText.Contains("deuxième"), "Lecture du texte en " + (DateTime.Now - t0).TotalSeconds.ToString("0.0") + " s : « " + text.Replace("\r\n", " / ") + " »");
                 check(flatText.Contains("été") || flatText.Contains("côté"), "Lecture : les accents sont gardés");
+
+                // ---- texte à l'écran : zone lue, texte copié, courte liste
+                check(ScreenText.Clean("\r\n  \r\nligne 1   \r\nligne 2\r\n\r\n") == "ligne 1\r\nligne 2", "Texte à l'écran : le texte lu est nettoyé (lignes vides et espaces de fin)");
+                check(ScreenText.Zoom(300, 40) == 3 && ScreenText.Zoom(900, 300) == 2 && ScreenText.Zoom(3000, 1500) == 1, "Texte à l'écran : une petite zone est agrandie avant la lecture");
+                check(ScreenText.Said("a\r\nb") == "Texte copié (2 lignes)" && ScreenText.Said("a") == "Texte copié (1 ligne)" && ScreenText.Said("") == "Aucun texte trouvé dans cette zone", "Texte à l'écran : la bulle dit ce qui s'est passé");
+                check(ScreenText.SearchUrl("erreur 0x80\r\nligne & deux") == "https://www.google.com/search?q=erreur%200x80%20ligne%20%26%20deux", "Texte à l'écran : recherche web sur une seule ligne (" + ScreenText.SearchUrl("erreur 0x80\r\nligne & deux") + ")");
+                var hp = Path.Combine(dir, "textes-lus.json");
+                var d0 = new DateTime(2026, 12, 10, 12, 0, 0);
+                for (int i = 0; i < 23; i++) ScreenText.Remember("texte " + i, d0.AddMinutes(i), hp);
+                ScreenText.Remember("texte 10", d0.AddHours(2), hp);
+                var hist = ScreenText.History(hp);
+                check(hist.Count == ScreenText.Keep && hist[0].Text == "texte 10" && hist.Count(x => x.Text == "texte 10") == 1 && hist[1].Text == "texte 22" && !ScreenText.Remember("  \r\n", d0, hp),
+                    "Texte à l'écran : la liste garde les " + ScreenText.Keep + " derniers, un texte relu remonte, un texte vide n'est pas gardé");
+                check(ScreenText.Forget(hist[1], hp) && ScreenText.History(hp).Count == ScreenText.Keep - 1 && ScreenText.History(hp)[1].Text == "texte 21", "Texte à l'écran : un texte se retire de la liste");
+                File.WriteAllText(hp, "{ abîmé");
+                check(!ScreenText.Remember("nouveau", d0, hp) || ScreenText.History(hp).Count > 1, "Texte à l'écran : une liste illisible n'est pas écrasée par une liste d'un seul texte");
+                using (var small = new System.Drawing.Bitmap(360, 44))
+                {
+                    using (var g = System.Drawing.Graphics.FromImage(small))
+                    {
+                        g.Clear(System.Drawing.Color.FromArgb(24, 26, 38));
+                        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+                        using (var f = new System.Drawing.Font("Segoe UI", 9f)) g.DrawString("connect 51.38.112.47:28015", f, System.Drawing.Brushes.White, 8, 12);
+                    }
+                    var zt = ScreenText.ReadBitmap(small);
+                    check(zt.Replace(" ", "").Contains("51.38.112.47:28015"), "Texte à l'écran : une petite zone sombre est lue (« " + zt + " »)");
+                }
             }
             catch (Exception ex) { ko++; sb.AppendLine("ÉCHEC exception : " + ex); }
             sb.Insert(0, "Images : " + ok + "/" + (ok + ko) + " réussis\r\n\r\n");

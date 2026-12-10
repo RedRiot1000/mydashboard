@@ -36,12 +36,14 @@ namespace MyDashboard.CaptureApp
                 Small("Le temps d'ouvrir un menu avant la capture (zone, écran, fenêtre).")));
             sp.Children.Add(Small("Après une capture prise ici, l'image s'ouvre pour l'annoter : flèches, cadres, texte, numéros, flou, recadrage, puis copier, enregistrer ou partager en lien. Défilante : ne touche à rien pendant qu'elle défile, Échap l'arrête.", "SubText"));
             shotView.Children.Add(Section("Capture d'écran", null, sp));
+            shotView.Children.Add(TextSection(s, on));
 
             // ---- raccourcis
             var hk = new StackPanel();
             hk.Children.Add(Row("Zone ou fenêtre", new HotkeyBox(cs.Hotkey, "Ctrl+Snapshot", ColisApp.Capture.HotId, v => { cs.Hotkey = v.Length == 0 ? "off" : v; cs.Save(); ColisApp.Capture.ApplyHotkey(); BuildShots(); }, on || demo)));
             hk.Children.Add(Row("Fenêtre active", new HotkeyBox(s.HotShotWin, Capturer.DefShotWin, Capturer.IdShotWin, v => { s.HotShotWin = v.Length == 0 ? "off" : v; s.Save(); Capturer.ApplyHotkeys(); BuildShots(); }, on || demo)));
             hk.Children.Add(Row("Défilante", new HotkeyBox(s.HotShotScroll, Capturer.DefShotScroll, Capturer.IdShotScroll, v => { s.HotShotScroll = v.Length == 0 ? "off" : v; s.Save(); Capturer.ApplyHotkeys(); BuildShots(); }, on || demo)));
+            hk.Children.Add(Row("Lire un texte", new HotkeyBox(s.HotShotText, Capturer.DefShotText, Capturer.IdShotText, v => { s.HotShotText = v.Length == 0 ? "off" : v; s.Save(); Capturer.ApplyHotkeys(); BuildShots(); }, on || demo)));
             hk.Children.Add(Row("Après le raccourci", Chips("shot-after", new[] { new[] { "copy", "Copier l'image" }, new[] { "edit", "Annoter" }, new[] { "link", "Copier un lien" }, new[] { "none", "Juste l'enregistrer" } },
                 cs.After ?? "copy", v => { cs.After = v; cs.Save(); BuildShots(); }),
                 Small(cs.After == "link" ? "L'image est envoyée sur Litterbox (effacée au bout de 3 jours) et le lien est copié." :
@@ -74,6 +76,76 @@ namespace MyDashboard.CaptureApp
             box.Children.Add(gal);
             var card = Ui.Card(box, new Thickness(20, 14, 20, 18)); card.Margin = new Thickness(0, 0, 0, 12);
             shotView.Children.Add(card);
+        }
+
+        bool textAll;
+
+        /// <summary>« Texte à l'écran » : lire une zone, et les derniers textes lus.</summary>
+        UIElement TextSection(CapSettings s, bool on)
+        {
+            var sp = new StackPanel();
+            var row = new WrapPanel();
+            var zone = Ui.Button("Primary", Ui.IconLabel("\uE8D2", "Lire une zone de l'écran"), () => ScreenText.Read(false));
+            zone.Margin = new Thickness(0, 0, 8, 8); zone.IsEnabled = on; zone.ToolTip = "Trace un rectangle autour du texte : il est lu et copié";
+            row.Children.Add(zone);
+            var file = Ui.Button("Ghost", Ui.IconLabel("\uE8B9", "Depuis une image…"), () =>
+            {
+                var dlg = new Microsoft.Win32.OpenFileDialog { Filter = "Images|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp|Tous les fichiers|*.*" };
+                if (dlg.ShowDialog(Window.GetWindow(this)) == true) ScreenText.ReadFile(dlg.FileName);
+            });
+            file.Margin = new Thickness(0, 0, 8, 8); file.IsEnabled = on;
+            row.Children.Add(file);
+            sp.Children.Add(row);
+            var key = string.IsNullOrEmpty(s.HotShotText) || s.HotShotText == "off" ? "" : " Raccourci : " + s.HotShotText.Replace("+", " + ") + ", même en jeu ou quand MyDashboard est caché.";
+            sp.Children.Add(Small("Un message d'erreur, une adresse de serveur, un code dans une vidéo : le texte est lu par Windows sur ton PC et copié, prêt à coller. Aucune image n'est gardée." + key, "SubText"));
+
+            var list = demo ? DemoTexts() : ScreenText.History();
+            if (list.Count > 0)
+            {
+                var h = Ui.Text("Derniers textes lus", 12.5, FontWeights.SemiBold, "SubText", new Thickness(0, 12, 0, 4));
+                sp.Children.Add(h);
+                foreach (var r0 in list.Take(textAll ? ScreenText.Keep : 4))
+                {
+                    var r = r0;
+                    var line = new DockPanel { Margin = new Thickness(0, 3, 0, 3) };
+                    var acts = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
+                    Action<string, string, Action, bool> add = (g, t, a, danger) =>
+                    {
+                        var b = Ui.Button("IconBtn", Ui.Icon(g, 13), a); b.ToolTip = t; b.IsEnabled = on; if (danger) b.Tag = "danger";
+                        acts.Children.Add(b);
+                    };
+                    add("\uE8C8", "Copier", () => { try { Clipboard.SetText(r.Text); Shell.Current.Toast("Texte copié", "\uE8C8"); } catch { } }, false);
+                    add("\uE8A7", "Ouvrir pour le corriger", () => TextWindow.Show(Window.GetWindow(this), r.Text), false);
+                    add("\uE721", "Chercher sur le web", () => ScreenText.Search(r.Text), false);
+                    add("\uE74D", "Retirer de la liste", () => { ScreenText.Forget(r); BuildShots(); }, true);
+                    DockPanel.SetDock(acts, Dock.Right); line.Children.Add(acts);
+                    var when = Ui.Text(r.When.ToString("d MMM HH:mm", System.Globalization.CultureInfo.GetCultureInfo("fr-FR")), 11.5, FontWeights.Normal, "FaintText", new Thickness(0, 2, 12, 0));
+                    when.Width = 92; DockPanel.SetDock(when, Dock.Left); line.Children.Add(when);
+                    var flat = string.Join("  ⏎  ", r.Text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries));
+                    var tx = Ui.Text(flat, 12.5, FontWeights.Normal, "Text", new Thickness(0, 1, 8, 0));
+                    tx.TextTrimming = TextTrimming.CharacterEllipsis; tx.ToolTip = r.Text.Length > 600 ? r.Text.Substring(0, 600) + "…" : r.Text;
+                    line.Children.Add(tx);
+                    sp.Children.Add(line);
+                }
+                if (list.Count > 4 && !textAll)
+                {
+                    var more = Ui.Button("Link", "Voir les " + list.Count + " textes", () => { textAll = true; BuildShots(); });
+                    more.HorizontalAlignment = HorizontalAlignment.Left; more.IsEnabled = on;
+                    sp.Children.Add(more);
+                }
+            }
+            return Section("Texte à l'écran", null, sp);
+        }
+
+        static List<TextRead> DemoTexts()
+        {
+            var d = DateTime.Now;
+            return new List<TextRead>
+            {
+                new TextRead { When = d.AddMinutes(-4), Text = "connect 51.38.112.47:28015" },
+                new TextRead { When = d.AddMinutes(-52), Text = "Unhandled exception: 0xC0000005\r\nAccess violation reading location 0x0000000000000018" },
+                new TextRead { When = d.AddHours(-26), Text = "Code promo : HIVER-2026-KX7P" },
+            };
         }
 
         void WindowShot()

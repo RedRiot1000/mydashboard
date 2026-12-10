@@ -227,7 +227,8 @@ namespace MyDashboard.CaptureApp
         public const int IdClip = 0xCA01, IdRecord = 0xCA02, IdPicker = 0xCA03;
         public static readonly Dictionary<string, string> HotkeyProblems = new Dictionary<string, string>();
         public const string DefClip = "Alt+F10", DefRecord = "Alt+F9", DefPicker = "Ctrl+Alt+P", DefShotWin = "Alt+Snapshot", DefShotScroll = "Ctrl+Alt+Snapshot";
-        public const int IdShotWin = 0xCA04, IdShotScroll = 0xCA05;
+        public const int IdShotWin = 0xCA04, IdShotScroll = 0xCA05, IdShotText = 0xCA06;
+        public const string DefShotText = "Ctrl+Alt+T";
 
         public static string HotName(string id, bool any)
         {
@@ -259,6 +260,7 @@ namespace MyDashboard.CaptureApp
             Note("picker", Hotkeys.Set(IdPicker, "Capture : pipette et règle", s.HotPicker, () => Picker.Open(false)));
             Note("shotwin", Hotkeys.Set(IdShotWin, "Capture : la fenêtre active", s.HotShotWin, () => Shots.ActiveWindow(true)));
             Note("shotscroll", Hotkeys.Set(IdShotScroll, "Capture : capture défilante", s.HotShotScroll, () => Shots.Scrolling(true)));
+            Note("shottext", Hotkeys.Set(IdShotText, "Capture : lire le texte d'une zone de l'écran", s.HotShotText, () => ScreenText.Read(true)));
         }
 
         static void Note(string what, string problem) { if (problem != null) HotkeyProblems[what] = problem; }

@@ -181,6 +181,7 @@ namespace MyDashboard
                     if (replacing && mutex != null)
                     {
                         try { mutex.WaitOne(15000); } catch (AbandonedMutexException) { }
+                        Updater.CleanupOld();   // l'ancienne instance vient de se fermer : son exe peut maintenant être effacé
                     }
                     else if (argList.Contains(Shell.BackgroundFlag)) return;   // lancé avec Windows alors qu'il tourne déjà : rien à faire
                     else if (SendToRunning(argList)) return;

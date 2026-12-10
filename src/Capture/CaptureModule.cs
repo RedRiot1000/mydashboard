@@ -98,6 +98,7 @@ namespace MyDashboard.CaptureApp
                 Capturer.Changed += () => { if (tab == 0) BuildRec(); if (tab == 1) BuildLib(); };
                 GameWatch.Changed += () => { if (tab == 0 && IsVisible) BuildRec(); };
                 Picker.Picked += h => { if (tab == 2) BuildPick(); };
+                ScreenText.Changed += () => { if (tab == 3) BuildShots(); };
                 ColisApp.Capture.Taken += p => Dispatcher.BeginInvoke(new Action(() => { if (tab == 3) BuildShots(); }));
                 timer.Tick += (s, e) => { if (IsVisible && tab == 0) Tick(); };
                 timer.Start();

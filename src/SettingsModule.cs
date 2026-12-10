@@ -209,6 +209,7 @@ namespace MyDashboard
                 KeyRow("Capture", "Lancer / arrêter une vidéo de l'écran", new HotkeyBox(s.HotRecord, CaptureApp.Capturer.DefRecord, CaptureApp.Capturer.IdRecord, v => { s.HotRecord = v.Length == 0 ? "off" : v; s.Save(); CaptureApp.Capturer.ApplyHotkeys(); }, live));
                 KeyRow("Capture", "Capture de la fenêtre active", new HotkeyBox(s.HotShotWin, CaptureApp.Capturer.DefShotWin, CaptureApp.Capturer.IdShotWin, v => { s.HotShotWin = v.Length == 0 ? "off" : v; s.Save(); CaptureApp.Capturer.ApplyHotkeys(); }, live));
                 KeyRow("Capture", "Capture défilante (page entière)", new HotkeyBox(s.HotShotScroll, CaptureApp.Capturer.DefShotScroll, CaptureApp.Capturer.IdShotScroll, v => { s.HotShotScroll = v.Length == 0 ? "off" : v; s.Save(); CaptureApp.Capturer.ApplyHotkeys(); }, live));
+                KeyRow("Capture", "Lire le texte d'une zone de l'écran", new HotkeyBox(s.HotShotText, CaptureApp.Capturer.DefShotText, CaptureApp.Capturer.IdShotText, v => { s.HotShotText = v.Length == 0 ? "off" : v; s.Save(); CaptureApp.Capturer.ApplyHotkeys(); }, live));
                 KeyRow("Capture", "Pipette, loupe et règle", new HotkeyBox(s.HotPicker, CaptureApp.Capturer.DefPicker, CaptureApp.Capturer.IdPicker, v => { s.HotPicker = v.Length == 0 ? "off" : v; s.Save(); CaptureApp.Capturer.ApplyHotkeys(); }, live));
             }
             if (shown("notes"))
