@@ -59,7 +59,7 @@ namespace MyDashboard.PcAJourApp
             if (stops.Count > 0)
             {
                 quiet = false;
-                res.Add(Freeze.ToItem(Freeze.Diagnose(stops, Freeze.ReadSigns(Days)), Days));
+                res.AddRange(FreezePlan.Build(Freeze.Diagnose(stops, Freeze.ReadSigns(Days)), Days, FreezePlan.ReadExpoOn()));
             }
 
             var whea = Events("Provider[@Name='Microsoft-Windows-WHEA-Logger'] and (Level=1 or Level=2 or Level=3)");

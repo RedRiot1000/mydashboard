@@ -202,6 +202,7 @@ namespace MyDashboard.PcAJourApp
             var r4 = Diagnose(stops, new List<Ev> { new Ev(t.AddMinutes(-7), "Microsoft-Windows-WHEA-Logger", 18) });
             check(r4.Cause == "hw" && r4.Hw == 1 && r4.Silent == 2, "une erreur matérielle avant un blocage est retenue");
 
+            FreezePlan.Test(check);
             lines.Add(ok + "/" + (ok + ko));
             File.WriteAllLines(report, lines);
         }

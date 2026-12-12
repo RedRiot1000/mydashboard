@@ -10,6 +10,7 @@ namespace MyDashboard.PcAJourApp
         public bool Selected;
         public string LinkText, LinkUrl;  // bouton qui ouvre une page ou un réglage
         public string Help;               // bouton « Comment faire »
+        public int Pin;                   // > 0 : en tête de sa section, dans cet ordre (étapes d'un plan)
 
         public bool Installable { get { return Kind != null; } }
         public string Key { get { return Section + "|" + Title; } }

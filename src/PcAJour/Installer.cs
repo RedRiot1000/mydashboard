@@ -33,6 +33,8 @@ namespace MyDashboard.PcAJourApp
             {
                 var current = f;
                 if (current.StartsWith("net:")) Guarded("réparation de la carte réseau", () => FixNet(current.Substring(4)));
+                if (current == FreezePlan.PowerFix) Guarded("mise en veille des disques", FixFreezePower);
+                if (current == FreezePlan.ScanFix) Guarded("contrôle du disque", FixFreezeScan);
             }
             if (wu.Count > 0) Guarded("Windows Update", () => WindowsUpdate(wu));
             // App Installer porte winget lui-même : il passe en dernier
@@ -265,7 +267,40 @@ namespace MyDashboard.PcAJourApp
             }
         }
 
-        int Quiet(string exe, string args)
+        // PC qui se fige : Windows ne met plus en veille la liaison des disques et des cartes, ni les disques au repos
+        void FixFreezePower()
+        {
+            log("");
+            log("Mise en veille des disques et des cartes…");
+            if (dryRun) { log("  (test : rien n'est changé)"); return; }
+            int a = Quiet("powercfg", "/setacvalueindex SCHEME_CURRENT SUB_PCIEXPRESS ASPM 0");
+            int b = Quiet("powercfg", "/setdcvalueindex SCHEME_CURRENT SUB_PCIEXPRESS ASPM 0");
+            log(a == 0 && b == 0 ? "  Économie d'énergie de la liaison (PCI Express) : désactivée." : "  Économie d'énergie de la liaison : réglage refusé par Windows.");
+            // gestion de l'alimentation des liaisons SATA (réglage caché de Windows) : 0 = toujours actif
+            int c = Quiet("powercfg", "/setacvalueindex SCHEME_CURRENT SUB_DISK 0b2d69d7-a2a1-449c-9680-f91c70521c60 0");
+            Quiet("powercfg", "/setdcvalueindex SCHEME_CURRENT SUB_DISK 0b2d69d7-a2a1-449c-9680-f91c70521c60 0");
+            log(c == 0 ? "  Économie d'énergie des disques SATA : désactivée." : "  Économie d'énergie des disques SATA : ce PC n'a pas ce réglage, rien à faire.");
+            int d = Quiet("powercfg", "/change disk-timeout-ac 0");
+            log(d == 0 ? "  Arrêt des disques au repos (sur secteur) : jamais." : "  Arrêt des disques au repos : réglage refusé par Windows.");
+            Quiet("powercfg", "/setactive SCHEME_CURRENT");
+            if (a != 0 && c != 0 && d != 0) throw new InvalidOperationException("Windows a refusé tous les réglages");
+            log("  Fait. Pour revenir en arrière : Options d'alimentation › Paramètres avancés.");
+        }
+
+        // PC qui se fige : contrôle du disque système sans rien effacer (chkdsk /scan, Windows reste utilisable)
+        void FixFreezeScan()
+        {
+            log("");
+            log("Contrôle du disque C: (quelques minutes, tu peux continuer à te servir du PC)…");
+            if (dryRun) { log("  (test : rien n'est lancé)"); return; }
+            int code = Quiet("chkdsk", "C: /scan", 45 * 60000);
+            if (code == 0) log("  Aucune erreur trouvée sur C:. Le disque peut quand même se figer par moments : continue les étapes.");
+            else if (code == 1) log("  Des erreurs ont été trouvées et corrigées sur C:. Sauvegarde ce qui compte : un disque qui fait des erreurs peut lâcher.");
+            else if (code == -1) log("  Le contrôle a pris plus de 45 minutes et a été arrêté : un disque aussi lent est suspect.");
+            else { log("  Des erreurs ont été trouvées sur C: et demandent un redémarrage pour être corrigées. Sauvegarde ce qui compte, puis redémarre."); RebootNeeded = true; }
+        }
+
+        int Quiet(string exe, string args, int timeoutMs = 120000)
         {
             try
             {
@@ -274,7 +309,7 @@ namespace MyDashboard.PcAJourApp
                 {
                     p.OutputDataReceived += (s, e) => { }; p.ErrorDataReceived += (s, e) => { };
                     p.BeginOutputReadLine(); p.BeginErrorReadLine();
-                    if (!p.WaitForExit(120000)) { try { p.Kill(); } catch { } return -1; }
+                    if (!p.WaitForExit(timeoutMs)) { try { p.Kill(); } catch { } return -1; }
                     return p.ExitCode;
                 }
             }

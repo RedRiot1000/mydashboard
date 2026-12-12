@@ -52,6 +52,7 @@ namespace MyDashboard.PcAJourApp
             if (i >= 20 && i <= 22) { page.SetMode(2); page.UninstallDemo(i - 20); }
             if (i >= 30 && i <= 31) { page.SetMode(3); page.NetworkDemo(i - 30); }
             if (i == 40) page.WifiDemo();
+            if (i == 41) page.FreezeDemo();
             if (i == 50) page.SetMode(4);
             if (i == 60) page.SetMode(5);
         }
@@ -283,6 +284,21 @@ namespace MyDashboard.PcAJourApp
             UpdateInstallButton();
         }
 
+        /// <summary>Rendu de vérification : un PC qui se fige, avec ses étapes.</summary>
+        public void FreezeDemo()
+        {
+            started = true;
+            items.Clear();
+            var r = new Freeze.Report { Count = 6, Button = 2, Silent = 6, Cause = "silent", Last = new DateTime(2026, 12, 12, 0, 26, 0) };
+            var head = Freeze.ToItem(r, 14);
+            head.Detail = head.Detail.Replace("Sinon, « Comment faire » donne les tests à faire pendant le prochain blocage.", "Sauvegarde d'abord ce qui compte, puis fais les étapes ci-dessous dans l'ordre, en laissant deux ou trois jours entre chacune pour voir laquelle règle le problème.");
+            head.Pin = 1;
+            items.Add(head);
+            items.AddRange(FreezePlan.Steps(r, false, null, true));
+            Render();
+            UpdateInstallButton();
+        }
+
         public void FirstShow()
         {
             if (started) return;
@@ -363,7 +379,7 @@ namespace MyDashboard.PcAJourApp
             foreach (var section in Sections.Order.Concat(new[] { "Ignorés" }))
             {
                 var rows = (section == "Ignorés" ? items.Where(IsIgnored) : Active.Where(i => i.Section == section && (!hideOk || (i.Status != St.Ok && i.Status != St.Info))))
-                    .OrderBy(i => Rank(i.Status)).ThenBy(i => i.Title, StringComparer.CurrentCultureIgnoreCase).ToList();
+                    .OrderBy(i => i.Pin == 0 ? int.MaxValue : i.Pin).ThenBy(i => Rank(i.Status)).ThenBy(i => i.Title, StringComparer.CurrentCultureIgnoreCase).ToList();
                 if (rows.Count == 0) continue;
                 list.Children.Add(Ui.Text((section == "Ignorés" ? "IGNORÉS (NON COMPTÉS)" : section.ToUpper()), 11.5, FontWeights.SemiBold, "FaintText", new Thickness(4, 16, 0, 8)));
                 var inner = new StackPanel();
@@ -560,7 +576,7 @@ namespace MyDashboard.PcAJourApp
             sb.AppendLine(summary.Text);
             foreach (var section in Sections.Order)
             {
-                var rows = Active.Where(i => i.Section == section).OrderBy(i => Rank(i.Status)).ToList();
+                var rows = Active.Where(i => i.Section == section).OrderBy(i => i.Pin == 0 ? int.MaxValue : i.Pin).ThenBy(i => Rank(i.Status)).ToList();
                 if (rows.Count == 0) continue;
                 sb.AppendLine().AppendLine("== " + section + " ==");
                 foreach (var i in rows)

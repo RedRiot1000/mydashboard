@@ -3,6 +3,15 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.6.2 — 12 décembre 2026
+- **PC à Jour : « PC qui se fige » dit maintenant quoi faire.**
+  - Sous le diagnostic, les étapes à suivre dans l'ordre, chacune avec son bouton.
+  - Étape « empêcher Windows de mettre les disques en veille » : cochée, « Réparer » fait le réglage (il se remet dans les options d'alimentation).
+  - Étape « vérifier le disque système » : « Réparer » lance le contrôle de C: par Windows, sans rien effacer.
+  - Étape « tester la mémoire » : lance le diagnostic de Windows ; le résultat s'affiche à l'analyse suivante.
+  - Puis l'essai sans EXPO / XMP, et quoi faire si ça continue.
+  - Une étape déjà faite passe au vert.
+
 ## 0.6.1 — 12 décembre 2026
 - **Mes serveurs : 16 jeux de plus (29 en tout).**
   - Left 4 Dead 2, Team Fortress 2, Counter-Strike: Source, Day of Defeat: Source : console à distance, joueurs, expulser et bannir, Metamod + SourceMod en un bouton.
