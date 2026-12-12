@@ -294,7 +294,7 @@ namespace MyDashboard.PcAJourApp
             head.Detail = head.Detail.Replace("Sinon, « Comment faire » donne les tests à faire pendant le prochain blocage.", "Sauvegarde d'abord ce qui compte, puis fais les étapes ci-dessous dans l'ordre, en laissant deux ou trois jours entre chacune pour voir laquelle règle le problème.");
             head.Pin = 1;
             items.Add(head);
-            items.AddRange(FreezePlan.Steps(r, false, null, true));
+            items.AddRange(FreezePlan.Steps(r, false, null, true, "on"));
             Render();
             UpdateInstallButton();
         }
@@ -564,6 +564,7 @@ namespace MyDashboard.PcAJourApp
 
         static void Open(string target)
         {
+            if (target != null && target.StartsWith("module:")) { Shell.Current.Navigate(target.Substring(7)); return; }
             try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); }
             catch (Exception e) { Shell.Current.Toast("Impossible d'ouvrir : " + e.Message, ""); }
         }

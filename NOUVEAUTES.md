@@ -3,6 +3,12 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.6.3 — 12 décembre 2026
+- **PC à Jour › PC qui se fige : une étape pour le tampon de clips.**
+  - Si le tampon de clips de Capture tourne (ou s'allume tout seul en jeu), la première étape du plan propose de l'éteindre trois jours : il filme et écrit sur le disque en continu, ce qui peut déclencher le gel sur un PC dont le disque ou le pilote graphique est fragile.
+  - Bouton « Ouvrir Capture » pour y aller directement.
+  - Pendant cet essai, le réglage « mise en veille des disques » n'est plus coché d'avance : une seule chose à la fois.
+
 ## 0.6.2 — 12 décembre 2026
 - **PC à Jour : « PC qui se fige » dit maintenant quoi faire.**
   - Sous le diagnostic, les étapes à suivre dans l'ordre, chacune avec son bouton.
