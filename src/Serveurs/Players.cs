@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -69,6 +69,40 @@ namespace MyDashboard.ServeursApp
                 Kick = new[] { "kickid {id} \"" + KickReason + "\"" },
                 Ban = new[] { "banid 0 {ban}", "writeid", "kickid {id} \"" + BanReason + "\"" },
                 Unban = new[] { "removeid {ban}", "writeid" } } },
+            { "conan", new PlayerDef {
+                List = "listplayers", Parse = MoreGames.ParseConan,
+                Kick = new[] { "kickplayer platformid {id} Expulse" },
+                Ban = new[] { "banplayer platformid {ban} Banni" },
+                Unban = new[] { "unbanplayer {ban}" } } },
+            { "astroneer", new PlayerDef {
+                List = "DSListPlayers", Parse = MoreGames.ParseAstro,
+                Kick = new[] { "DSKickPlayerGuid {id}" },
+                Ban = new[] { "DSSetPlayerCategoryForPlayerName \"{ban}\" Blacklisted", "DSKickPlayerGuid {id}" },
+                Unban = new[] { "DSSetPlayerCategoryForPlayerName \"{ban}\" Unlisted" },
+                Note = "Bannir met le joueur sur la liste noire du serveur, par son nom." } },
+            { "l4d2", new PlayerDef {
+                List = "status", Parse = ParseGmod,
+                Kick = new[] { "kickid {id} \"" + KickReason + "\"" },
+                Ban = new[] { "banid 0 {ban}", "writeid", "kickid {id} \"" + BanReason + "\"" },
+                Unban = new[] { "removeid {ban}", "writeid" } } },
+            { "tf2", new PlayerDef {
+                List = "status", Parse = ParseGmod,
+                Kick = new[] { "kickid {id} \"" + KickReason + "\"" },
+                Ban = new[] { "banid 0 {ban}", "writeid", "kickid {id} \"" + BanReason + "\"" },
+                Unban = new[] { "removeid {ban}", "writeid" } } },
+            { "css", new PlayerDef {
+                List = "status", Parse = ParseGmod,
+                Kick = new[] { "kickid {id} \"" + KickReason + "\"" },
+                Ban = new[] { "banid 0 {ban}", "writeid", "kickid {id} \"" + BanReason + "\"" },
+                Unban = new[] { "removeid {ban}", "writeid" } } },
+            { "dods", new PlayerDef {
+                List = "status", Parse = ParseGmod,
+                Kick = new[] { "kickid {id} \"" + KickReason + "\"" },
+                Ban = new[] { "banid 0 {ban}", "writeid", "kickid {id} \"" + BanReason + "\"" },
+                Unban = new[] { "removeid {ban}", "writeid" } } },
+            { "arkse", new PlayerDef {
+                List = "ListPlayers", Parse = ParseArk,
+                Kick = new[] { "KickPlayer {id}" }, Ban = new[] { "BanPlayer {id}" }, Unban = new[] { "UnbanPlayer {ban}" } } },
             { "minecraft", new PlayerDef {
                 List = "list", Parse = ParseMinecraft,
                 Kick = new[] { "kick {name} " + KickReason }, Ban = new[] { "ban {name} " + BanReason }, Unban = new[] { "pardon {name}" },
@@ -86,6 +120,15 @@ namespace MyDashboard.ServeursApp
         {
             { "valheim", "Valheim n'a pas de console à distance, donc pas de liste des joueurs ici. Pour bannir quelqu'un ou le nommer admin, ajoute son identifiant (SteamID ou PlayFab, visible dans la console) dans bannedlist.txt ou adminlist.txt (Réglages → Fichiers de config). Un admin peut aussi taper kick / ban dans la console du jeu (F5)." },
             { "enshrouded", "Enshrouded ne donne pas la liste des joueurs. Les droits (construire, inviter, gérer) se règlent par mots de passe de groupe dans enshrouded_server.json (Réglages → Fichiers de config)." },
+            { "sotf", "Sons of the Forest n'a pas de console à distance, donc pas de liste des joueurs ici. Les admins (ownerswhitelist.txt, Réglages → Fichiers de config) expulsent et bannissent depuis le jeu." },
+            { "terraria", "Le serveur Terraria ne renvoie pas la liste des joueurs ici : tape « playing » dans la console, la réponse s'affiche dans le journal. Pour expulser ou bannir : « kick Pseudo » ou « ban Pseudo » dans la console. Les bannis sont dans banlist.txt (Réglages → Fichiers de config)." },
+            { "tmodloader", "Le serveur ne renvoie pas la liste des joueurs ici : tape « playing » dans la console, la réponse s'affiche dans le journal. Pour expulser ou bannir : « kick Pseudo » ou « ban Pseudo » dans la console. Les bannis sont dans banlist.txt (Réglages → Fichiers de config)." },
+            { "abiotic", "Abiotic Factor n'a pas de console : on gère les joueurs en jeu (Échap → gestion des joueurs), une fois admin avec le mot de passe admin. Les modérateurs et les bannis sont aussi dans Admin.ini (Réglages → Fichiers de config), à modifier serveur arrêté." },
+            { "dst", "Le serveur ne renvoie pas la liste des joueurs ici : tape c_listallplayers() dans la console, la réponse s'affiche dans le journal avec l'identifiant KU_ de chacun. Expulser : TheNet:Kick(\"KU_…\"). Bannir : TheNet:Ban(\"KU_…\"). Les bannis sont dans blocklist.txt (Réglages → Fichiers de config)." },
+            { "theforest", "The Forest n'a pas de console : celui qui a rejoint avec le mot de passe admin peut expulser ou bannir depuis le chat du jeu : /kick, /ban et /unban suivis de l'identifiant Steam du joueur." },
+            { "unturned", "Le serveur ne renvoie pas la liste des joueurs ici : tape Players dans la console, la réponse s'affiche dans le journal avec le SteamID de chacun. Expulser : Kick SteamID/Raison. Bannir : Ban SteamID/Raison/Durée en secondes. Débannir : Unban SteamID." },
+            { "soulmask", "La liste des joueurs de Soulmask ne se lit pas encore ici : tape lp dans la console pour la voir. Expulser et bannir se font en jeu, une fois admin (gm key et le mot de passe admin dans la console du jeu)." },
+            { "corekeeper", "Core Keeper n'a pas de console : admin, expulsion et bannissement se font en jeu, dans le menu pause." },
             { "satisfactory", "Satisfactory se gère depuis le jeu : le premier qui se connecte réclame le serveur et en devient l'admin (Gestionnaire de serveur), avec la liste des joueurs." },
             { "vrising", "La console à distance de V Rising ne donne pas la liste des joueurs. Les admins (adminlist.txt, Réglages → Fichiers de config) expulsent et bannissent depuis la console du jeu (touche ²), après la commande adminauth." },
         };

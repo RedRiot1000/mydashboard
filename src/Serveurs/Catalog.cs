@@ -10,10 +10,10 @@ using System.Windows.Media;
 namespace MyDashboard.ServeursApp
 {
     /// <summary>Façon d'arrêter proprement un serveur (pour qu'il sauvegarde le monde).</summary>
-    public enum StopKind { CtrlC, SourceRcon, WebRcon, Telnet, Kill }
+    public enum StopKind { CtrlC, SourceRcon, WebRcon, Telnet, Kill, Typed, Close }
 
     /// <summary>Console à distance disponible pour envoyer des commandes.</summary>
-    public enum RconKind { None, Source, Web, Telnet }
+    public enum RconKind { None, Source, Web, Telnet, Typed, Plain }
 
     /// <summary>Un port réseau du serveur, décalé du port de base.</summary>
     public class PortDef
@@ -90,6 +90,7 @@ namespace MyDashboard.ServeursApp
         public DateTime? ModsChecked;
         public List<string> ModsPending = new List<string>();   // « nom|version installée|dernière version »
         public List<string> ModsBlocked = new List<string>();   // « nom|version » qui empêchait le serveur de démarrer
+        public List<WorkshopMod> Workshop = new List<WorkshopMod>();   // mods du Workshop Steam, dans l'ordre de chargement
     }
 
     /// <summary>Message répété aux joueurs.</summary>
@@ -173,10 +174,12 @@ namespace MyDashboard.ServeursApp
         public bool HasPassword, PasswordRequired;
         public int PasswordMin;
         public string WorldLabel, WorldDefault;
+        public string TokenLabel, TokenHint;   // libellé et aide du jeton (défaut : GSLT de CS2)
         public bool HasToken;
         public bool HasRam;              // mémoire maximale réglable (Zomboid : java)
         public int JoinOffset;           // port à donner aux potes = port + décalage
-        public string JoinHow;           // comment rejoindre ({a} = adresse, {n} = nom)
+        public string JoinHow;           // comment rejoindre ({a} = adresse, {n} = nom, {g} = code de partie)
+        public Func<ServerEntry, string> JoinCode;   // code à donner aux potes ({g})
         public bool PlayersInGame;       // nombre de joueurs réglé dans le jeu, pas ici
         public string[] WorldChoices;    // propositions sous le champ du monde / de la carte
         public OptionDef[] Options = new OptionDef[0];
@@ -207,6 +210,8 @@ namespace MyDashboard.ServeursApp
         public Func<ServerEntry, string> Args;
         public Func<ServerEntry, string> Log;           // fichier journal (chemin complet)
         public Func<ServerEntry, string> Launch;        // exécutable réel si différent de Exe (Zomboid : java)
+        public Func<ServerEntry, string[]> MoreArgs;    // autres processus du même exécutable à lancer avec (Don't Starve Together : les grottes)
+        public string WorkDir;                          // dossier de travail imposé (relatif au dossier du serveur)
         public Action<ServerEntry> Prepare;             // écrit les réglages avant chaque démarrage
 
         public string ExePath(ServerEntry e) { return Launch != null ? Launch(e) : Path.Combine(e.Dir, Exe); }
@@ -641,6 +646,22 @@ namespace MyDashboard.ServeursApp
 
             l.Add(NewGames.Minecraft());
             l.Add(NewGames.Factorio());
+            l.Add(MoreGames.L4d2());
+            l.Add(MoreGames.Sotf());
+            l.Add(MoreGames.Terraria());
+            l.Add(MoreGames.TModLoader());
+            l.Add(MoreGames.Abiotic());
+            l.Add(MoreGames.CoreKeeper());
+            l.Add(MoreGames.Dst());
+            l.Add(MoreGames.Conan());
+            l.Add(MoreGames.Tf2());
+            l.Add(MoreGames.Css());
+            l.Add(MoreGames.Dods());
+            l.Add(MoreGames.TheForest());
+            l.Add(MoreGames.ArkSe());
+            l.Add(MoreGames.Astroneer());
+            l.Add(MoreGames.Unturned());
+            l.Add(MoreGames.Soulmask());
 
             // ------------------------------------------------------------------ faux serveur (tests automatiques)
             l.Add(new GameDef
@@ -663,9 +684,20 @@ namespace MyDashboard.ServeursApp
                 { "enshrouded", new[] { "savegame" } },
                 { "7dtd", new[] { "UserData" } },
                 { "ark", new[] { "ShooterGame\\Saved\\SavedArks" } },
+                { "arkse", new[] { "ShooterGame\\Saved\\SavedArks" } },
+                { "astroneer", new[] { "Astro\\Saved\\SaveGames" } },
+                { "unturned", new[] { MoreGames.UntDir + "\\Level", MoreGames.UntDir + "\\Players" } },
+                { "soulmask", new[] { "WS\\Saved\\Worlds" } },
+                { "theforest", new[] { "donnees\\Multiplayer", "donnees\\saves" } },
                 { "vrising", new[] { "save-data\\Saves" } },
                 { "minecraft", new[] { "mondes" } },
                 { "factorio", new[] { "saves" } },
+                { "sotf", new[] { "donnees\\Saves" } },
+                { "terraria", new[] { "mondes" } },
+                { "tmodloader", new[] { "donnees\\Worlds" } },
+                { "dst", new[] { MoreGames.DstCluster + "\\Master\\save", MoreGames.DstCluster + "\\Caves\\save" } },
+                { "abiotic", new[] { "AbioticFactor\\Saved\\SaveGames\\Server\\Worlds" } },
+                { "corekeeper", new[] { "donnees\\worlds", "donnees\\worldgenparams" } },
                 { "test", new[] { "monde" } } };
             foreach (var g in l)
             {

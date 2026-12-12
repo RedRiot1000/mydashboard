@@ -3,6 +3,18 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.6.1 — 12 décembre 2026
+- **Mes serveurs : 16 jeux de plus (29 en tout).**
+  - Left 4 Dead 2, Team Fortress 2, Counter-Strike: Source, Day of Defeat: Source : console à distance, joueurs, expulser et bannir, Metamod + SourceMod en un bouton.
+  - Conan Exiles, Ark: Survival Evolved, Unturned, Soulmask, Terraria avec mods (tModLoader) : mods du Workshop, tu colles le lien et l'ordre se règle.
+  - Don't Starve Together (surface et grottes), Sons of the Forest, The Forest, Abiotic Factor, Core Keeper, Terraria, Astroneer.
+  - Chaque jeu a sa page Réglages, de 12 réglages (Core Keeper) à plus de 300 (Left 4 Dead 2).
+  - Ces serveurs ont été écrits d'après la documentation de chaque jeu et n'ont pas encore tous tourné en vrai : dis-moi ce qui coince au premier lancement.
+- **PC à Jour : PC qui se fige.**
+  - Chaque arrêt forcé des 14 derniers jours est relié à ce que Windows a noté juste avant : disque qui ne répond plus, plantage du pilote graphique, erreur du processeur ou de la mémoire.
+  - Nouvelle ligne « Disque qui ne répond plus par moments ».
+  - Bouton « Comment faire » : les tests à faire pendant un blocage et les pistes à essayer une par une.
+
 ## 0.6.0 — 10 décembre 2026
 - **Pourquoi ça lag ? › fiche de partie : ce qui chargeait la connexion pendant un lag.**
   - Chaque lag indique si la connexion était chargée à ce moment : « 2,9 Mo/s, contre 139 ko/s d'habitude ».

@@ -23,6 +23,8 @@ namespace MyDashboard.ServeursApp
                 case RconKind.Source: return Source(port, password, commands);
                 case RconKind.Web: return Web(port, password, commands);
                 case RconKind.Telnet: return Telnet(port, password, commands);
+                case RconKind.Typed: return ConsoleTyper.SendToServer(port, commands);
+                case RconKind.Plain: return Plain(port, password, commands);
             }
             throw new InvalidOperationException("Ce jeu n'a pas de console à distance.");
         }
@@ -189,6 +191,29 @@ namespace MyDashboard.ServeursApp
                 {
                     Line(s, cmd);
                     all.Append(ReadFor(s, cmd == "shutdown" ? 800 : 1500, null).Trim()).Append('\n');
+                }
+                return all.ToString().TrimEnd();
+            }
+        }
+
+        /// <summary>Console en texte brut (Astroneer) : le mot de passe d'abord, sans accusé de réception, puis une commande par ligne.</summary>
+        static string Plain(int port, string password, string[] commands)
+        {
+            using (var c = new TcpClient())
+            {
+                var ar = c.BeginConnect("127.0.0.1", port, null, null);
+                if (!ar.AsyncWaitHandle.WaitOne(3000) || !c.Connected) throw new IOException("Le serveur ne répond pas sur le port " + port + ".");
+                c.EndConnect(ar);
+                var s = c.GetStream();
+                var pw = Encoding.UTF8.GetBytes(System.Text.RegularExpressions.Regex.Replace(password ?? "", "[^A-Za-z0-9]", "") + "\n");
+                s.Write(pw, 0, pw.Length);
+                Thread.Sleep(150);
+                var all = new StringBuilder();
+                foreach (var cmd in commands)
+                {
+                    var b = Encoding.UTF8.GetBytes(cmd + "\n");
+                    s.Write(b, 0, b.Length);
+                    all.Append(ReadFor(s, 1500, "\n").Trim()).Append('\n');
                 }
                 return all.ToString().TrimEnd();
             }

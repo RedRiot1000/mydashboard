@@ -39,6 +39,7 @@ namespace MyDashboard
             if (args.Contains(TraficApp.Traffic.DeactivateFlag)) { Environment.Exit(TraficApp.Traffic.RunDeactivate()); return; }
             // Serveurs : Ctrl+C dans la console d'un serveur, pare-feu (administrateur), faux serveur et tests
             if (args.Contains(ServeursApp.Servers.CtrlCFlag)) { Environment.Exit(ServeursApp.Servers.RunCtrlC(args)); return; }
+            if (args.Contains(ServeursApp.ConsoleTyper.Flag)) { Environment.Exit(ServeursApp.ConsoleTyper.Run(args)); return; }
             if (args.Contains(FormatageApp.Admin.Flag)) { Environment.Exit(FormatageApp.Admin.Run(args)); return; }
             int fmt = Array.IndexOf(args, "--formatage-test");
             if (fmt >= 0 && fmt + 2 < args.Length) { FormatageApp.SelfTest.Run(args[fmt + 1], args[fmt + 2], args.Contains("--admin")); return; }
@@ -90,6 +91,8 @@ namespace MyDashboard
             if (qut >= 0 && qut + 1 < args.Length) { TraficApp.QualityTest.Run(args[qut + 1]); return; }
             int gnt = Array.IndexOf(args, "--gamenet-test");
             if (gnt >= 0 && gnt + 1 < args.Length) { TraficApp.GameNetTest.Run(args[gnt + 1]); return; }
+            int fig = Array.IndexOf(args, "--pc-fige-test");
+            if (fig >= 0 && fig + 1 < args.Length) { PcAJourApp.Freeze.Test(args[fig + 1]); return; }
             int sat = Array.IndexOf(args, "--sante-test");
             if (sat >= 0 && sat + 1 < args.Length) { SanteApp.SelfTest.Run(args[sat + 1]); return; }
             int vet = Array.IndexOf(args, "--veille-test");

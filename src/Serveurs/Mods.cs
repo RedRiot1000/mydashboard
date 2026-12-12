@@ -33,6 +33,7 @@ namespace MyDashboard.ServeursApp
         public Func<ServerEntry, Action<string>, string> Install;       // télécharge et installe ; null = ok
         public Func<ServerEntry, Action<string>, string> AfterUpdate;   // à refaire après chaque mise à jour du serveur (null = rien)
         public string AfterUpdateText;
+        public string MissingText;      // phrase quand il n'est pas installé (défaut : « les mods ne seront pas chargés »)
     }
 
     /// <summary>Ce qu'on sait faire avec les mods d'un jeu.</summary>
@@ -43,6 +44,13 @@ namespace MyDashboard.ServeursApp
         public string Source;              // "umod", "thunderstore" ou null
         public string Community;           // communauté Thunderstore
         public bool HotLoad;               // pris en compte sans redémarrer
+        public string FolderMarker;        // un mod est un dossier qui contient ce fichier (Core Keeper : ModManifest.json)
+        public bool ZipAtRoot;             // le zip d'un mod se dézippe dans le dossier du serveur quand il contient déjà le dossier des mods
+        public int WorkshopApp;            // numéro Steam du Workshop du jeu (0 = pas de Workshop)
+        public bool WorkshopDownload;      // MyDashboard télécharge les mods par SteamCMD (sinon le serveur le fait tout seul)
+        public bool WorkshopOrder;         // l'ordre de la liste compte
+        public Action<ServerEntry> WorkshopApply;   // écrit la liste dans les fichiers du jeu
+        public string WorkshopNote;
         public bool Thunderstore { get { return Source == "thunderstore"; } }
     }
 
@@ -71,6 +79,38 @@ namespace MyDashboard.ServeursApp
             { "7dtd", new ModsDef { Extensions = new string[0] } },
             { "gmod", new ModsDef { Extensions = new[] { ".gma" } } },
             { "palworld", new ModsDef { Extensions = new[] { ".pak" } } },
+            { "sotf", new ModsDef { Extensions = new[] { ".dll" }, ZipAtRoot = true, Loader = new LoaderDef {
+                Name = "RedLoader", Blurb = "Le chargeur de mods de Sons of the Forest, téléchargé sur GitHub. Il lui faut .NET 6 Desktop Runtime et Visual C++ 2015-2019 (x64) sur ce PC : s'il manque l'un des deux, le serveur ne démarre pas avec RedLoader.",
+                IsInstalled = MoreGames.RedLoaderInstalled, Install = MoreGames.RedLoaderInstall } } },
+            { "tmodloader", new ModsDef { Extensions = new[] { ".tmod" }, WorkshopApp = MoreGames.TmlApp, WorkshopDownload = true, WorkshopApply = MoreGames.TmlApplyMods,
+                WorkshopNote = "MyDashboard télécharge chaque mod par SteamCMD (sans compte), puis l'active. Pense aux mods dont un mod dépend : leur page du Workshop les liste dans « Éléments requis »." } },
+            { "corekeeper", new ModsDef { Extensions = new string[0], FolderMarker = "ModManifest.json" } },
+            { "l4d2", new ModsDef { Extensions = new[] { ".vpk" }, Loader = new LoaderDef {
+                Name = "Metamod + SourceMod", Blurb = "Le duo qui fait tourner les plugins de serveur (admin, votes, réglages cachés par sm_cvar…), téléchargé sur alliedmods.net. Rien à installer chez les joueurs.",
+                MissingText = "Metamod + SourceMod n'est pas installé : les addons (.vpk) marchent sans lui, il ne sert qu'aux plugins.",
+                IsInstalled = MoreGames.SourceModInstalled, Install = MoreGames.SourceModInstall } } },
+            { "tf2", new ModsDef { Extensions = new[] { ".vpk" }, Loader = new LoaderDef {
+                Name = "Metamod + SourceMod", Blurb = "Le duo qui fait tourner les plugins de serveur (admin, votes, réglages cachés par sm_cvar…), téléchargé sur alliedmods.net. Rien à installer chez les joueurs.",
+                MissingText = "Metamod + SourceMod n'est pas installé : les cartes et les paquets .vpk marchent sans lui, il ne sert qu'aux plugins.",
+                IsInstalled = MoreGames.SourceModInstalled, Install = MoreGames.SourceModInstall } } },
+            { "css", new ModsDef { Extensions = new[] { ".vpk" }, Loader = new LoaderDef {
+                Name = "Metamod + SourceMod", Blurb = "Le duo qui fait tourner les plugins de serveur (admin, votes, réglages cachés par sm_cvar…), téléchargé sur alliedmods.net. Rien à installer chez les joueurs.",
+                MissingText = "Metamod + SourceMod n'est pas installé : les cartes et les paquets .vpk marchent sans lui, il ne sert qu'aux plugins.",
+                IsInstalled = MoreGames.SourceModInstalled, Install = MoreGames.SourceModInstall } } },
+            { "dods", new ModsDef { Extensions = new[] { ".vpk" }, Loader = new LoaderDef {
+                Name = "Metamod + SourceMod", Blurb = "Le duo qui fait tourner les plugins de serveur (admin, votes, réglages cachés par sm_cvar…), téléchargé sur alliedmods.net. Rien à installer chez les joueurs.",
+                MissingText = "Metamod + SourceMod n'est pas installé : les cartes et les paquets .vpk marchent sans lui, il ne sert qu'aux plugins.",
+                IsInstalled = MoreGames.SourceModInstalled, Install = MoreGames.SourceModInstall } } },
+            { "unturned", new ModsDef { WorkshopApp = 304930, WorkshopDownload = false, WorkshopApply = MoreGames.UntApplyMods,
+                WorkshopNote = "Le serveur télécharge lui-même ces mods et ces cartes à son démarrage, avec ce dont ils dépendent, et les joueurs les reçoivent en se connectant. Pour jouer sur une carte du Workshop, ajoute-la ici puis écris son nom dans « Carte » (Réglages)." } },
+            { "soulmask", new ModsDef { WorkshopApp = 2646460, WorkshopDownload = false,
+                WorkshopNote = "Le serveur est censé télécharger ces mods à son démarrage. Si un mod ne se charge pas, copie son dossier depuis WS\\Mods de ton jeu vers WS\\Mods du serveur. Tes potes doivent être abonnés aux mêmes mods." } },
+            { "arkse", new ModsDef { WorkshopApp = 346110, WorkshopDownload = false, WorkshopOrder = true, WorkshopApply = MoreGames.ArkSeApplyMods,
+                WorkshopNote = "Le serveur télécharge lui-même ces mods à son démarrage (ça peut être long) et les charge dans l'ordre affiché. Une carte moddée se met en premier. Tes potes doivent être abonnés aux mêmes mods sur le Workshop : le jeu les installe en rejoignant." } },
+            { "dst", new ModsDef { WorkshopApp = 322330, WorkshopDownload = false, WorkshopApply = MoreGames.DstApplyMods,
+                WorkshopNote = "Le serveur télécharge lui-même ces mods à son démarrage, et les joueurs les reçoivent en rejoignant. Les options d'un mod se règlent dans modoverrides.lua (Réglages → Fichiers de config) : elles sont gardées." } },
+            { "conan", new ModsDef { WorkshopApp = 440900, WorkshopDownload = true, WorkshopOrder = true, WorkshopApply = MoreGames.ConanApplyMods,
+                WorkshopNote = "MyDashboard télécharge chaque mod par SteamCMD (sans compte) et écrit la liste dans l'ordre affiché : l'ordre compte. Prends les mods marqués « Enhanced » sur le Workshop, les anciens ne chargent plus. Tes potes doivent avoir les mêmes ; le jeu leur propose de les télécharger en rejoignant." } },
         };
 
         public static ModsDef Def(string game) { ModsDef d; return defs.TryGetValue(game, out d) ? d : null; }
@@ -97,13 +137,15 @@ namespace MyDashboard.ServeursApp
             return l.OrderBy(m => m.Display, StringComparer.CurrentCultureIgnoreCase).ToList();
         }
 
-        static readonly HashSet<string> skipFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "readme.md", "readme.txt", "desktop.ini" };
+        static readonly HashSet<string> skipFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "readme.md", "readme.txt", "desktop.ini", "enabled.json", "enabled.json.bak", "metamod.vdf", "metamod_x64.vdf" };
+        static readonly HashSet<string> skipDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "metamod", "sourcemod", "workshop" };
 
         static void Collect(List<ModItem> l, string dir, bool enabled, ServerEntry e)
         {
             if (!Directory.Exists(dir)) return;
             foreach (var d in Directory.GetDirectories(dir))
             {
+                if (MoreGames.SourceGameDir(e.Game) != null && skipDirs.Contains(Path.GetFileName(d))) continue;
                 var m = new ModItem { Name = Path.GetFileName(d), Path = d, IsDir = true, Enabled = enabled, When = Directory.GetLastWriteTime(d) };
                 try { m.Size = Directory.EnumerateFiles(d, "*", SearchOption.AllDirectories).Sum(f => new FileInfo(f).Length); } catch { }
                 ReadManifest(m);
@@ -189,6 +231,14 @@ namespace MyDashboard.ServeursApp
                     {
                         if (d.Thunderstore && z.GetEntry("manifest.json") != null)
                             return InstallThunderstoreZip(e, z, Path.GetFileNameWithoutExtension(file));
+                        if (d.ZipAtRoot)
+                        {
+                            // archive faite pour être dézippée à la racine du serveur : elle contient déjà « Mods\… »
+                            string top = Catalog.Get(e.Game).ModsFolder.Replace('\\', '/').TrimEnd('/') + "/";
+                            if (z.Entries.Any(x => x.Name.Length > 0 && x.FullName.Replace('\\', '/').StartsWith(top, StringComparison.OrdinalIgnoreCase)))
+                                return ExtractLoader(z, e.Dir, null);
+                        }
+                        if (d.FolderMarker != null) return MoreGames.ExtractFolderMod(z, dir, Path.GetFileNameWithoutExtension(file), d.FolderMarker);
                         return ExtractMod(z, dir, Path.GetFileNameWithoutExtension(file), d.Extensions);
                     }
                 }

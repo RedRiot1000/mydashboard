@@ -38,11 +38,16 @@ namespace MyDashboard.ServeursApp
                         if (g.Id == "factorio") Catalog.Put(e, "syncmods", "false");   // ni copie des mods de Scotty ni création de partie ici
                         else if (g.Prepare != null) g.Prepare(e);
                         string a = g.Args(e);
-                        check(a != null && (a.Length == 0 || g.Id == "zomboid" || g.Id == "minecraft" || a.Contains(e.Port.ToString()) || g.Id == "enshrouded" || g.Id == "7dtd" || g.Id == "vrising"), g.Name + " : ligne de commande → " + (a.Length > 160 ? a.Substring(0, 160) + "…" : a));
+                        check(a != null && (a.Length == 0 || g.Id == "zomboid" || g.Id == "minecraft" || a.Contains(e.Port.ToString()) || g.Id == "enshrouded" || g.Id == "7dtd" || g.Id == "vrising" || g.Id == "sotf" || g.Id == "terraria" || g.Id == "tmodloader" || g.Id == "corekeeper" || g.Id == "dst" || g.Id == "astroneer" || g.Id == "unturned"), g.Name + " : ligne de commande → " + (a.Length > 160 ? a.Substring(0, 160) + "…" : a));
                         check(!a.Contains("&"), g.Name + " : caractères dangereux retirés du nom");
                     }
                     catch (Exception ex) { check(false, g.Name + " : " + ex.Message); }
                 }
+                try { MoreGames.Tests(root, check);
+                MoreGames.Tests2(root, check);
+                MoreGames.Tests3(root, check);
+                MoreGames.Tests4(root, check);
+                MoreGames.Tests5(root, check); } catch (Exception ex) { check(false, "Nouveaux jeux : " + ex.Message); }
                 var pz = Servers.Data.Servers.First(s => s.Game == "zomboid");
                 var pzArgs = Catalog.ZomboidArgs(pz);
                 check(pzArgs.Contains("-Xmx8g") && pzArgs.Contains("-Xms2g") && !pzArgs.Contains("%1") && pzArgs.Contains("deployment.user.cachedir") && pzArgs.Contains("-adminpassword"), "Zomboid : mémoire, dossier et mot de passe admin dans la ligne java");

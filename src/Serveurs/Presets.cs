@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -56,14 +56,41 @@ namespace MyDashboard.ServeursApp
                         break;
                     }
                 case "lua": foreach (var kv in LuaGet(text, opts)) raw[kv.Key] = kv.Value; break;
+                case "jsonall":
+                    {
+                        Dictionary<string, object> all;
+                        try { all = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<Dictionary<string, object>>(text); } catch { break; }
+                        if (all == null) break;
+                        object blk;
+                        var block = (all.TryGetValue("1", out blk) ? blk : null) as Dictionary<string, object> ?? all.Values.OfType<Dictionary<string, object>>().FirstOrDefault();
+                        if (block == null) break;
+                        foreach (var o in opts)
+                        {
+                            object v;
+                            if (!block.TryGetValue(o.Name, out v) || v == null) continue;
+                            double dv = Convert.ToDouble(v, Inv);
+                            raw[o.Key] = o.Kind == OptKind.Bool ? (dv != 0 ? "true" : "false") : Settings.Fmt(dv);
+                        }
+                        break;
+                    }
+                case "dstworld":
+                    foreach (var o in opts)
+                    {
+                        var dm = System.Text.RegularExpressions.Regex.Match(text, "(?m)^\\s*" + System.Text.RegularExpressions.Regex.Escape(o.Name) + "\\s*=\\s*\"([^\"]*)\"");
+                        if (dm.Success) raw[o.Key] = dm.Groups[1].Value;
+                    }
+                    break;
                 case "json":
+                case "jsonkey":
                     {
                         Dictionary<string, object> root;
                         try { root = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<Dictionary<string, object>>(text); } catch { break; }
                         if (root == null) break;
                         foreach (var o in opts)
                         {
-                            var parts = ((o.Section != null ? o.Section + "." : "") + o.Name).Split('.');
+                            var parts = f.Format == "jsonkey"
+                                ? (o.Section != null ? o.Section.Split('.') : new string[0]).Concat(new[] { o.Name }).ToArray()
+                                : ((o.Section != null ? o.Section + "." : "") + o.Name).Split('.');
                             object cur = root;
                             foreach (var p in parts)
                             {

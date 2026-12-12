@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -255,6 +255,15 @@ namespace MyDashboard.ServeursApp
                         return r;
                     }
                 case "json": return JsonWrite(text, opts.Select(o => new KeyValuePair<string, object>((o.Section != null ? o.Section + "." : "") + o.Name, JsonValue(o, Catalog.O(e, o.Key)))));
+                case "jsonkey":
+                    // comme json, mais le nom est une clé littérale (elle peut contenir des points) ; la section reste un chemin a.b
+                    return JsonWritePaths(text, opts.Select(o => new KeyValuePair<string[], object>(
+                        (o.Section != null ? o.Section.Split('.') : new string[0]).Concat(new[] { o.Name }).ToArray(), JsonValue(o, Catalog.O(e, o.Key)))));
+                case "jsonall":
+                    // la même clé dans chaque objet de premier niveau (Soulmask) ; interrupteurs écrits 1 / 0
+                    return JsonAll(text, opts.Select(o => new KeyValuePair<string, object>(o.Name,
+                        o.Kind == OptKind.Bool ? (object)(Catalog.O(e, o.Key) == "true" ? 1 : 0) : JsonValue(o, Catalog.O(e, o.Key)))));
+                case "dstworld": return DstWorld(f, opts.Select(o => new[] { o.Name, Value(o, f, Catalog.O(e, o.Key)) }));
                 case "pal":
                     {
                         var vals = new Dictionary<string, string>();
@@ -443,6 +452,44 @@ namespace MyDashboard.ServeursApp
         /// <summary>JSON : change ou ajoute des valeurs par chemin a.b.c (le reste du fichier est gardé).</summary>
         public static string JsonWrite(string text, IEnumerable<KeyValuePair<string, object>> items)
         {
+            return JsonWritePaths(text, items.Select(kv => new KeyValuePair<string[], object>(kv.Key.Split('.'), kv.Value)));
+        }
+
+        /// <summary>Don't Starve Together : worldgenoverride.lua réécrit en entier avec les réglages choisis (les grottes gardent leur préréglage).</summary>
+        /// <summary>JSON dont la racine est faite de blocs identiques ("0", "1", "2") : chaque valeur est écrite dans tous les blocs.</summary>
+        public static string JsonAll(string text, IEnumerable<KeyValuePair<string, object>> items)
+        {
+            var tops = new List<string>();
+            if (!string.IsNullOrWhiteSpace(text))
+            {
+                var root = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<Dictionary<string, object>>(text);
+                if (root != null) tops.AddRange(root.Where(kv => kv.Value is Dictionary<string, object>).Select(kv => kv.Key));
+            }
+            if (tops.Count == 0) tops.AddRange(new[] { "0", "1", "2" });
+            var list = items.ToList();
+            return JsonWritePaths(text, tops.SelectMany(tk => list.Select(kv => new KeyValuePair<string[], object>(new[] { tk, kv.Key }, kv.Value))));
+        }
+
+        public static string DstWorld(SetFile f, IEnumerable<string[]> items)
+        {
+            bool caves = f.Path.IndexOf("\\Caves\\", StringComparison.OrdinalIgnoreCase) >= 0;
+            var b = new StringBuilder();
+            b.Append("-- Écrit par MyDashboard (page Réglages) : réécrit à chaque démarrage.\r\nreturn {\r\n  override_enabled = true,\r\n");
+            string preset = caves ? "DST_CAVE" : "SURVIVAL_TOGETHER";
+            b.Append("  worldgen_preset = \"" + preset + "\",\r\n  settings_preset = \"" + preset + "\",\r\n");
+            b.Append("  overrides = {\r\n");
+            foreach (var it in items)
+            {
+                if (!Regex.IsMatch(it[0], "^[A-Za-z_][A-Za-z0-9_]*$")) continue;
+                b.Append("    ").Append(it[0]).Append(" = \"").Append((it[1] ?? "").Replace("\\", "").Replace("\"", "")).Append("\",\r\n");
+            }
+            b.Append("  },\r\n}\r\n");
+            return b.ToString();
+        }
+
+        /// <summary>JSON : change ou ajoute des valeurs, chaque chemin donné clé par clé.</summary>
+        public static string JsonWritePaths(string text, IEnumerable<KeyValuePair<string[], object>> items)
+        {
             var js = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
             Dictionary<string, object> root = null;
             if (!string.IsNullOrWhiteSpace(text))
@@ -452,7 +499,7 @@ namespace MyDashboard.ServeursApp
             if (root == null) root = new Dictionary<string, object>();
             foreach (var kv in items)
             {
-                var parts = kv.Key.Split('.');
+                var parts = kv.Key;
                 var cur = root;
                 for (int i = 0; i < parts.Length - 1; i++)
                 {

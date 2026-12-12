@@ -91,6 +91,10 @@ namespace MyDashboard.ServeursApp
             else if (i == 3 && Servers.Data.Servers.Count > 0) ShowDetail(Servers.Data.Servers[0].Id);
             else if (i == 60) ShowForm(Catalog.Get("minecraft"));
             else if (i == 61) ShowForm(Catalog.Get("factorio"));
+            else if (i == 62) ShowForm(Catalog.Get("terraria"));
+            else if (i == 63) ShowForm(Catalog.Get("sotf"));
+            else if (i == 64) ShowForm(Catalog.Get("l4d2"));
+            else if (i == 65) ShowForm(Catalog.Get("dst"));
             else if (i == 40 && Servers.Data.Servers.Count > 0) ShowMove(Servers.Data.Servers[0].Id);
             else if (i == 41 && Servers.Data.Servers.Count > 0) ShowDuplicate(Servers.Data.Servers[0].Id);
             else if (i >= 42 && i < 60 && Servers.Data.Servers.Count > i - 42) ShowDetail(Servers.Data.Servers[i - 42].Id);
@@ -362,7 +366,7 @@ namespace MyDashboard.ServeursApp
             if (g.HasToken)
             {
                 token = Field("");
-                Row(form, "Jeton GSLT (facultatif)", token, "Sans jeton, seul ton réseau local peut se connecter.");
+                Row(form, g.TokenLabel ?? "Jeton GSLT (facultatif)", token, g.TokenHint ?? "Sans jeton, seul ton réseau local peut se connecter.");
             }
 
             var dirRow = new DockPanel();
@@ -822,7 +826,7 @@ namespace MyDashboard.ServeursApp
                 publicAdr = n != null && n.PublicIp != null ? n.PublicIp + ":" + (e.Port + g.JoinOffset) : null;
                 adrV.Text = publicAdr ?? "inconnue";
                 if (g.JoinHow != null)
-                    how.Text = "Pour tes potes — " + g.JoinHow.Replace("{a}", publicAdr ?? "(ton IP publique):" + (e.Port + g.JoinOffset)).Replace("{n}", e.Name)
+                    how.Text = "Pour tes potes — " + g.JoinHow.Replace("{a}", publicAdr ?? "(ton IP publique):" + (e.Port + g.JoinOffset)).Replace("{n}", e.Name).Replace("{g}", g.JoinCode != null ? g.JoinCode(e) : "")
                         + "\nToi, depuis ce PC, utilise plutôt " + local + " (certaines box bloquent l'adresse publique depuis la maison).";
                 btns.Children.Clear();
                 Action<Button> add = b => { b.Margin = new Thickness(0, 0, 8, 0); b.IsEnabled = b.IsEnabled && !still; btns.Children.Add(b); };
@@ -911,7 +915,7 @@ namespace MyDashboard.ServeursApp
             {
                 var np = new StackPanel { Width = 640, HorizontalAlignment = HorizontalAlignment.Left };
                 np.Children.Add(Ui.Text(g.ModsNote ?? "Pas de mods pour ce jeu.", 12.5, FontWeights.Normal, "SubText", new Thickness(0, 8, 0, 0)));
-                if (g.Options != null && g.Options.Length > 0 && g.ModsFolder == null && (e.Game == "zomboid" || e.Game == "ark" || e.Game == "gmod"))
+                if (g.Options != null && g.Options.Length > 0 && g.ModsFolder == null && (e.Game == "zomboid" || e.Game == "ark" || e.Game == "gmod" || e.Game == "abiotic"))
                 {
                     var go = Ui.Button("Ghost", Ui.IconLabel("\uE713", "Ouvrir les réglages"), () => ShowSettings(id));
                     go.HorizontalAlignment = HorizontalAlignment.Left; go.Margin = new Thickness(0, 12, 0, 0); go.IsEnabled = !still;
@@ -954,7 +958,7 @@ namespace MyDashboard.ServeursApp
                 var lp = new StackPanel { Width = 640, HorizontalAlignment = HorizontalAlignment.Left };
                 bool inst = d.Loader.IsInstalled(e);
                 if (inst && !e.ModLoader) { e.ModLoader = true; Servers.Save(); }
-                var st = Ui.Text(inst ? d.Loader.Name + " est installé sur ce serveur." : e.ModLoader ? d.Loader.Name + " n'est plus en place (effacé par une mise à jour ?) : réinstalle-le." : d.Loader.Name + " n'est pas installé : les mods ne seront pas chargés.",
+                var st = Ui.Text(inst ? d.Loader.Name + " est installé sur ce serveur." : e.ModLoader ? d.Loader.Name + " n'est plus en place (effacé par une mise à jour ?) : réinstalle-le." : (d.Loader.MissingText ?? d.Loader.Name + " n'est pas installé : les mods ne seront pas chargés."),
                     13, FontWeights.SemiBold, null, new Thickness(0, 8, 0, 0));
                 st.Foreground = new SolidColorBrush(inst ? Green : Amber);
                 lp.Children.Add(st);
@@ -974,6 +978,16 @@ namespace MyDashboard.ServeursApp
 
             // ---------- mises à jour des mods
             if (ModUpdates.Supported(e.Game)) content.Children.Add(Section("Mises à jour des mods", ModUpdatesPanel(e, running, () => { if (refreshList != null) refreshList(); }), null));
+
+            // ---------- Workshop Steam
+            if (d.WorkshopApp > 0) content.Children.Add(Section("Mods du Workshop Steam", WorkshopPanel(e, d, running), d.WorkshopNote));
+            if (g.ModsFolder == null || d.Extensions == null)
+            {
+                // pas de dossier de mods à gérer à la main pour ce jeu
+                refreshList = () => { };
+                if (d.Loader != null) content.Children.Add(status);
+                return;
+            }
 
             // ---------- ajouter
             var ap = new StackPanel { Width = 640, HorizontalAlignment = HorizontalAlignment.Left };
@@ -1471,7 +1485,7 @@ namespace MyDashboard.ServeursApp
             if (g.HasToken)
             {
                 token = Field(e.Token);
-                Row(gen, "Jeton GSLT", token, "Sans jeton, seul ton réseau local peut se connecter. À créer sur steamcommunity.com/dev/managegameservers (appli 730).");
+                Row(gen, g.TokenLabel ?? "Jeton GSLT", token, g.TokenHint ?? "Sans jeton, seul ton réseau local peut se connecter. À créer sur steamcommunity.com/dev/managegameservers (appli 730).");
             }
             var port = Field(e.Port.ToString()); port.Width = 120; port.HorizontalAlignment = HorizontalAlignment.Left;
             var portHint = Ui.Text("", 11.5, FontWeights.Normal, "FaintText", new Thickness(0, 4, 0, 0));

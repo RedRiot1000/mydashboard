@@ -259,7 +259,7 @@ namespace MyDashboard.ServeursApp
         [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
         static extern bool QueryFullProcessImageName(IntPtr h, int flags, StringBuilder name, ref int size);
 
-        static string ImagePath(int pid)
+        public static string ImagePath(int pid)
         {
             IntPtr h = OpenProcess(0x1000, false, pid);
             if (h == IntPtr.Zero) return null;
@@ -545,10 +545,20 @@ namespace MyDashboard.ServeursApp
             {
                 var si = new STARTUPINFO { cb = Marshal.SizeOf(typeof(STARTUPINFO)), dwFlags = 1, wShowWindow = (short)(g.ShowMinimized ? 7 : 0) };
                 PROCESS_INFORMATION pi;
-                string workDir = g.Launch != null || g.StdoutLog ? e.Dir : Path.GetDirectoryName(exe);
+                string workDir = g.WorkDir != null ? Path.Combine(e.Dir, g.WorkDir) : g.Launch != null || g.StdoutLog ? e.Dir : Path.GetDirectoryName(exe);
                 if (!CreateProcess(null, new StringBuilder(cmd), IntPtr.Zero, IntPtr.Zero, false, CREATE_NEW_CONSOLE | CREATE_UNICODE_ENVIRONMENT, envPtr, workDir, ref si, out pi))
                     return "Windows refuse de lancer le serveur : " + new Win32Exception(Marshal.GetLastWin32Error()).Message;
                 CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
+                // autres processus du même serveur (chacun sa console)
+                if (g.MoreArgs != null)
+                    foreach (var more in g.MoreArgs(e) ?? new string[0])
+                    {
+                        Thread.Sleep(1500);
+                        PROCESS_INFORMATION pi2;
+                        if (!CreateProcess(null, new StringBuilder("\"" + exe + "\" " + more), IntPtr.Zero, IntPtr.Zero, false, CREATE_NEW_CONSOLE | CREATE_UNICODE_ENVIRONMENT, envPtr, workDir, ref si, out pi2))
+                            return "Windows refuse de lancer la deuxième partie du serveur : " + new Win32Exception(Marshal.GetLastWin32Error()).Message;
+                        CloseHandle(pi2.hThread); CloseHandle(pi2.hProcess);
+                    }
             }
             finally { Marshal.FreeHGlobal(envPtr); }
 
@@ -589,6 +599,23 @@ namespace MyDashboard.ServeursApp
             {
                 try { RemoteConsole.Send(g.Rcon, e.RconPort, e.RconPassword, g.StopCommands); sent = true; how = "commande d'arrêt"; }
                 catch (Exception ex) { how = "console injoignable (" + ex.Message + "), Ctrl+C envoyé"; }
+            }
+            if (g.Stop == StopKind.Typed)
+            {
+                // pas de console à distance : la commande est tapée dans la console cachée du serveur
+                if (ConsoleTyper.SendAll(e, g, g.StopCommands)) { sent = true; how = "commande d'arrêt"; }
+                else how = "console injoignable, Ctrl+C envoyé";
+            }
+            if (g.Stop == StopKind.Close)
+            {
+                // demande de fermeture polie (comme le script officiel du jeu : taskkill sans /F)
+                try
+                {
+                    using (var tk = Process.Start(new ProcessStartInfo("taskkill.exe", "/PID " + MainPid(e, g, pids)) { UseShellExecute = false, CreateNoWindow = true }))
+                        tk.WaitForExit(8000);
+                    sent = true; how = "demande de fermeture";
+                }
+                catch { how = "fermeture refusée, Ctrl+C envoyé"; }
             }
             if (!sent && g.Stop != StopKind.Kill) { SendCtrlC(MainPid(e, g, pids)); if (how == null) how = "Ctrl+C"; }
             var until = DateTime.Now.AddSeconds(g.StopWaitSeconds);
@@ -784,7 +811,7 @@ namespace MyDashboard.ServeursApp
             }
         }
 
-        static int RunSteamCmd(string exe, string args, string dir, Runtime r, Action<string> log)
+        public static int RunSteamCmd(string exe, string args, string dir, Runtime r, Action<string> log)
         {
             using (var p = new Process
             {
