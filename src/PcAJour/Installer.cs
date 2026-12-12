@@ -35,6 +35,28 @@ namespace MyDashboard.PcAJourApp
                 if (current.StartsWith("net:")) Guarded("réparation de la carte réseau", () => FixNet(current.Substring(4)));
                 if (current == FreezePlan.PowerFix) Guarded("mise en veille des disques", FixFreezePower);
                 if (current == FreezePlan.ScanFix) Guarded("contrôle du disque", FixFreezeScan);
+                if (current == Devices.UsbFix) Guarded("ports USB", () =>
+                {
+                    log(""); log("Mise en veille des ports USB…");
+                    if (dryRun) { log("  (test : rien n'est changé)"); return; }
+                    int a = Quiet("powercfg", "/setacvalueindex SCHEME_CURRENT 2a737441-1930-4402-8d77-b2bebba308a3 48e6b7a6-50f5-4782-a5d4-53bb8f07e226 0");
+                    Quiet("powercfg", "/setdcvalueindex SCHEME_CURRENT 2a737441-1930-4402-8d77-b2bebba308a3 48e6b7a6-50f5-4782-a5d4-53bb8f07e226 0");
+                    Quiet("powercfg", "/setactive SCHEME_CURRENT");
+                    if (a != 0) throw new InvalidOperationException("Windows a refusé le réglage");
+                    log("  Fait : Windows ne coupe plus l'alimentation des ports USB.");
+                });
+                if (current == Mic.UnmuteFix) Guarded("micro", () =>
+                {
+                    log(""); log("Micro par défaut…");
+                    if (dryRun) { log("  (test : rien n'est changé)"); return; }
+                    log("  Fait : " + Sound.Unmute(1) + ".");
+                });
+                if (current == Sound.UnmuteFix) Guarded("son", () =>
+                {
+                    log(""); log("Son de la sortie par défaut…");
+                    if (dryRun) { log("  (test : rien n'est changé)"); return; }
+                    log("  Fait : " + Sound.Unmute() + ".");
+                });
             }
             if (wu.Count > 0) Guarded("Windows Update", () => WindowsUpdate(wu));
             // App Installer porte winget lui-même : il passe en dernier

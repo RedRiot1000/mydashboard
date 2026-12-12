@@ -287,11 +287,8 @@ namespace MyDashboard.PcAJourApp
             foreach (var c in nets)
                 res.Add(NetFix.Decorate(new Item(Sections.Drivers, (c.Wifi ? "Carte Wi-Fi en panne : " : "Carte réseau en panne : ") + c.Name, St.Tune,
                     NetFix.Why(c.ErrorCode) + ". Coche-la puis « Réparer » : MyDashboard la répare tout seul. « Comment faire » explique la suite si ça ne suffit pas."), c));
-            var bad = Wmi("SELECT Name,ConfigManagerErrorCode FROM Win32_PnPEntity WHERE ConfigManagerErrorCode <> 0 AND ConfigManagerErrorCode <> 22").Select(o => S(o, "Name")).Where(n => !nets.Any(c => c.Name == n)).ToList();
-            if (bad.Count > 0)
-                res.Add(new Item(Sections.Drivers, bad.Count + " périphérique(s) en erreur", St.Tune, string.Join(", ", bad.Take(4))).Link("Gestionnaire", "devmgmt.msc"));
-            else if (nets.Count == 0)
-                res.Add(new Item(Sections.Drivers, "Périphériques", St.Ok, "Aucun périphérique en erreur."));
+            // chaque périphérique en erreur a sa ligne, avec la raison et quoi faire (les cartes réseau ont déjà la leur)
+            res.AddRange(Devices.Check(new HashSet<string>(nets.Select(c => c.Name)), nets.Count > 0));
             return res;
         }
 

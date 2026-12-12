@@ -91,6 +91,8 @@ namespace MyDashboard
             if (qut >= 0 && qut + 1 < args.Length) { TraficApp.QualityTest.Run(args[qut + 1]); return; }
             int gnt = Array.IndexOf(args, "--gamenet-test");
             if (gnt >= 0 && gnt + 1 < args.Length) { TraficApp.GameNetTest.Run(args[gnt + 1]); return; }
+            int dgt = Array.IndexOf(args, "--pc-diag-test");
+            if (dgt >= 0 && dgt + 1 < args.Length) { PcAJourApp.DiagTest.Run(args[dgt + 1]); return; }
             int fig = Array.IndexOf(args, "--pc-fige-test");
             if (fig >= 0 && fig + 1 < args.Length) { PcAJourApp.Freeze.Test(args[fig + 1]); return; }
             int sat = Array.IndexOf(args, "--sante-test");
@@ -262,6 +264,7 @@ namespace MyDashboard
             if (regieFlag) shell.WindowState = WindowState.Minimized;
             // lancé avec Windows : rangé près de l'horloge, aucune fenêtre
             if (argList.Contains(Shell.BackgroundFlag)) shell.StartHidden();
+            PcAJourApp.Witness.Start();   // témoin de blocage, seulement s'il est allumé
 
             StartPipeServer(shell);
             shell.Loaded += (s, e) =>

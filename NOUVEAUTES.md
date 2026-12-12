@@ -3,6 +3,21 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.6.4 — 12 décembre 2026
+- **PC à Jour détecte beaucoup plus de pannes, et dit quoi faire pour chacune.**
+  - **Son** : casque branché mais son envoyé ailleurs (écran, autre sortie), sortie en sourdine ou à zéro (réparable d'un clic), application coupée dans le mélangeur ou réglée sur une autre sortie, service audio arrêté, carte son en erreur.
+  - **Micro** : coupé ou à zéro (réparable d'un clic), aucun micro choisi, accès bloqué par la confidentialité de Windows.
+  - **Périphériques** : chaque appareil en erreur a sa ligne, avec le genre d'appareil, la raison et quoi faire.
+  - **USB** : appareil qui démarre mal plusieurs fois, et ports que Windows met en veille (réparable d'un clic).
+  - **Bluetooth** : casque coincé en mode « mains libres » (son étouffé), adaptateur qui plante, service arrêté.
+  - **Écrans** : résolution en dessous de ce que l'écran sait faire, HDR disponible mais éteint, fréquence variable éteinte.
+  - **Chauffe et alimentation** : processeur bridé par la carte mère, températures trop hautes (si le suivi de Mon PC tourne), batterie de portable usée.
+  - **Disques** : le verdict détaillé de Santé des disques (usure, secteurs abîmés, température) apparaît dans l'analyse.
+- **PC qui se fige : le témoin de blocage.**
+  - Quand Windows n'écrit rien avant un gel, MyDashboard note lui-même l'état du PC toutes les 5 secondes (disque, mémoire, processeur, températures). Après le gel suivant, l'analyse dit ce qui se passait dans la dernière minute.
+  - Il s'allume tout seul à partir de deux arrêts forcés en 14 jours, et s'éteint par le bouton de sa ligne. MyDashboard doit rester ouvert, même rangé près de l'horloge.
+- À savoir : les réparations d'un clic et le témoin n'ont pas encore été essayés sur un vrai PC en panne.
+
 ## 0.6.3 — 12 décembre 2026
 - **PC à Jour › PC qui se fige : une étape pour le tampon de clips.**
   - Si le tampon de clips de Capture tourne (ou s'allume tout seul en jeu), la première étape du plan propose de l'éteindre trois jours : il filme et écrit sur le disque en continu, ce qui peut déclencher le gel sur un PC dont le disque ou le pilote graphique est fragile.

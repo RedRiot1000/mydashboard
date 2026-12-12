@@ -565,6 +565,12 @@ namespace MyDashboard.PcAJourApp
         static void Open(string target)
         {
             if (target != null && target.StartsWith("module:")) { Shell.Current.Navigate(target.Substring(7)); return; }
+            if (target == Witness.OnUrl || target == Witness.OffUrl)
+            {
+                Witness.Set(target == Witness.OnUrl, true);
+                Shell.Current.Toast(target == Witness.OnUrl ? "Témoin de blocage allumé" : "Témoin de blocage éteint", "Relance l'analyse pour mettre la page à jour.");
+                return;
+            }
             try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); }
             catch (Exception e) { Shell.Current.Toast("Impossible d'ouvrir : " + e.Message, ""); }
         }

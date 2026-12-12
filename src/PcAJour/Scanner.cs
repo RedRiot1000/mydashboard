@@ -23,6 +23,10 @@ namespace MyDashboard.PcAJourApp
                 new Check(Sections.Windows, "Version de Windows", Checks.WindowsVersion),
                 new Check(Sections.Health, "Journaux de Windows", Health.Logs),
                 new Check(Sections.Health, "Antivirus", Health.Antivirus),
+                new Check(Sections.Health, "Son", Sound.Check),
+                new Check(Sections.Health, "Micro", Mic.Check),
+                new Check(Sections.Health, "Bluetooth", Bluetooth.Check),
+                new Check(Sections.Health, "Chauffe et alimentation", () => Heat.Diagnose(Heat.Read(h.Laptop))),
                 new Check(Sections.Drivers, "Pilote NVIDIA", Checks.Nvidia),
                 new Check(Sections.Drivers, "Pilote chipset AMD", () => Checks.AmdChipset(h)),
                 new Check(Sections.Drivers, "AMD Software", () => Checks.AmdGraphics(h)),
@@ -31,9 +35,11 @@ namespace MyDashboard.PcAJourApp
                 new Check(Sections.Perf, "Réglages Windows", Checks.Settings),
                 new Check(Sections.Perf, "Resizable BAR", Checks.ResizableBar),
                 new Check(Sections.Perf, "Écrans", Checks.Displays),
+                new Check(Sections.Perf, "Écrans, détail", ScreenCheck.Check),
                 new Check(Sections.Perf, "Programmes au démarrage", Health.Startup),
                 new Check(Sections.Perf, "Arrière-plan", Health.Background),
                 new Check(Sections.Storage, "Disques", Checks.Disks),
+                new Check(Sections.Storage, "Disques, état détaillé", DiskCheck.Check),
                 new Check(Sections.Apps, "Applications", Checks.Apps),
             };
 
