@@ -208,6 +208,16 @@ namespace MyDashboard.CaptureApp
                 e.Foreground = new SolidColorBrush(Capturer.LastError != null ? Red : Amber); e.Margin = new Thickness(4, 0, 0, 10);
                 recView.Children.Add(e);
             }
+            if (!demo && (Capturer.BufferOn || s.BufferOn || s.AutoGame))
+            {
+                var rv = Rivals.Message(Rivals.Running());
+                if (rv != null)
+                {
+                    var w = Small("Attention : " + rv);
+                    w.Foreground = new SolidColorBrush(Amber); w.Margin = new Thickness(4, 0, 0, 10);
+                    recView.Children.Add(w);
+                }
+            }
 
             // ---- clips
             var cl = new StackPanel();
@@ -315,8 +325,8 @@ namespace MyDashboard.CaptureApp
                 double mbps = new[] { 12.0, 25.0, 45.0 }[Math.Max(0, Math.Min(2, s.Quality))] * px / (1920.0 * 1080) * Math.Pow(s.Fps / 60.0, 0.8);
                 long need = (long)(mbps / 8 * 1e6 * (s.ClipSeconds + 4));
                 long free = -1;
-                try { free = new DriveInfo(Path.GetPathRoot(CapSettings.Dir)).AvailableFreeSpace; } catch { }
-                lenEls.Add(Small("Le tampon garde tout ce temps sur le disque " + Path.GetPathRoot(CapSettings.Dir).TrimEnd('\\') + " : compte jusqu'à " + Library.Size(need) + " pendant qu'il tourne"
+                try { free = new DriveInfo(Path.GetPathRoot(s.BufferDir)).AvailableFreeSpace; } catch { }
+                lenEls.Add(Small("Le tampon garde tout ce temps sur le disque " + Path.GetPathRoot(s.BufferDir).TrimEnd('\\') + " : compte jusqu'à " + Library.Size(need) + " pendant qu'il tourne"
                     + (free >= 0 ? " (" + Library.Size(free) + " libres)" : "") + ", et chaque clip pèse autant.", free >= 0 && free < need * 2 ? "SubText" : "FaintText"));
             }
             st2.Children.Add(Row("Durée des clips", lenEls.ToArray()));
@@ -332,6 +342,29 @@ namespace MyDashboard.CaptureApp
             var op = Ui.Button("Ghost", "Ouvrir", () => { Directory.CreateDirectory(s.VideoFolder); Library.Open(s.VideoFolder); }); op.IsEnabled = !still;
             folder.Children.Add(ch); folder.Children.Add(op);
             st2.Children.Add(Row("Dossier", folder, Small("Les clips vont dans le sous-dossier « Clips ». Ils sont nommés d'après le jeu au premier plan.")));
+            // où le tampon écrit en continu
+            var bufRow = new WrapPanel();
+            string bufRoot = Path.GetPathRoot(s.BufferDir).TrimEnd('\\');
+            bool onSystem = string.Equals(bufRoot, Path.GetPathRoot(Environment.SystemDirectory).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+            var bl = Ui.Text(string.IsNullOrEmpty(s.BufferFolder) ? "Disque " + bufRoot + (onSystem ? " (celui de Windows)" : "") : s.BufferFolder + (onSystem ? " (disque de Windows)" : ""),
+                12.5, FontWeights.Normal, "Text", new Thickness(0, 7, 10, 0)); bl.TextTrimming = TextTrimming.CharacterEllipsis; bl.MaxWidth = 420;
+            bufRow.Children.Add(bl);
+            var bch = Ui.Button("Ghost", "Changer", () =>
+            {
+                var p = FolderPicker.Pick(Window.GetWindow(this), "Dossier du tampon de clips", string.IsNullOrEmpty(s.BufferFolder) ? s.VideoFolder : s.BufferFolder);
+                if (p == null) return;
+                s.BufferFolder = p; changed(); BuildRec();
+            }); bch.Margin = new Thickness(0, 0, 6, 0); bch.IsEnabled = !still;
+            bufRow.Children.Add(bch);
+            if (!string.IsNullOrEmpty(s.BufferFolder))
+            {
+                var bdf = Ui.Button("Ghost", "Par défaut", () => { s.BufferFolder = ""; changed(); BuildRec(); }); bdf.IsEnabled = !still;
+                bufRow.Children.Add(bdf);
+            }
+            st2.Children.Add(Row("Disque du tampon", bufRow, Small(s.BufferFolderLost
+                ? "Ce dossier est introuvable (disque débranché ?) : en attendant, le tampon écrit à son emplacement habituel."
+                : "Le tampon écrit sur ce disque tant qu'il est allumé, un fichier toutes les " + s.Block + " secondes. Si le PC se fige par moments, choisis un autre disque que celui de Windows. Rien n'est gardé : le dossier « MyDashboard tampon » est vidé à l'arrêt.",
+                s.BufferFolderLost ? "SubText" : "FaintText")));
             st2.Children.Add(Row("Raccourci clip", new HotkeyBox(s.HotClip, Capturer.DefClip, Capturer.IdClip, v => { s.HotClip = v.Length == 0 ? "off" : v; s.Save(); Capturer.ApplyHotkeys(); BuildRec(); }, !still || demo)));
             st2.Children.Add(Row("Raccourci vidéo", new HotkeyBox(s.HotRecord, Capturer.DefRecord, Capturer.IdRecord, v => { s.HotRecord = v.Length == 0 ? "off" : v; s.Save(); Capturer.ApplyHotkeys(); BuildRec(); }, !still || demo)));
             var enc = Session.Encoder(s);

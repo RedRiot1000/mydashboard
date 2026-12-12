@@ -39,7 +39,7 @@ namespace MyDashboard.CaptureApp
             return e;
         }
 
-        static string BufferDir { get { return Path.Combine(CapSettings.Dir, "tampon"); } }
+        static string BufferDir { get { return CapSettings.Get().BufferDir; } }
 
         public static Task StartBuffer()
         {
@@ -52,7 +52,7 @@ namespace MyDashboard.CaptureApp
                 {
                     var ses = Session.Start(s, Enc(s), true, BufferDir);
                     ses.Ended += x => { if (x.Error != null) LastError = "Tampon de clips arrêté : " + x.Error; if (Buffer == x) Buffer = null; Raise(); };
-                    Buffer = ses; LastWarning = ses.Warning;
+                    Buffer = ses; LastWarning = ses.Warning ?? (s.BufferFolderLost ? "le dossier choisi pour le tampon (" + s.BufferFolder + ") est introuvable, le tampon écrit à son emplacement habituel" : null);
                 }
                 catch (Exception ex) { LastError = "Le tampon de clips ne démarre pas : " + ex.Message; }
                 finally { Starting = false; Raise(); }
@@ -64,7 +64,8 @@ namespace MyDashboard.CaptureApp
             var b = Buffer; Buffer = null;
             if (b == null) return Task.FromResult(0);
             Raise();
-            return Task.Run(() => { b.Dispose(); try { Directory.Delete(BufferDir, true); } catch { } Raise(); });
+            var dir = b.Output;     // le dossier où CE tampon écrivait (le réglage a pu changer entre-temps)
+            return Task.Run(() => { b.Dispose(); try { Directory.Delete(dir, true); } catch { } Raise(); });
         }
 
         /// <summary>Redémarre le tampon (réglages changés).</summary>
@@ -139,9 +140,10 @@ namespace MyDashboard.CaptureApp
         public static void StopAll()
         {
             if (Record != null) try { Record.Dispose(); } catch { }
+            var dir = Buffer != null ? Buffer.Output : BufferDir;
             if (Buffer != null) try { Buffer.Dispose(); } catch { }
             Record = null; Buffer = null;
-            try { Directory.Delete(BufferDir, true); } catch { }
+            try { Directory.Delete(dir, true); } catch { }
         }
 
         static string Secs(int s) { return s >= 60 ? (s / 60) + " min" : s + " s"; }

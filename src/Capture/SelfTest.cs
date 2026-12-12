@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -55,11 +56,16 @@ namespace MyDashboard.CaptureApp
                 // ------------------------------------------------------------------ tampon de clips
                 var buf = Path.Combine(dir, "tampon");
                 var b = Session.Start(s, enc, true, buf);
-                Thread.Sleep(8000);
+                Thread.Sleep(2500);
+                var early = Path.Combine(dir, "test-clip-tot.mp4");
+                try { b.SaveClip(5, early); check(File.Exists(early), "Clip demandé avant la fin du premier morceau : écrit quand même"); }
+                catch (Exception ex) { check(false, "Clip demandé avant la fin du premier morceau — " + ex.Message); }
+                try { File.Delete(early); } catch { }
+                Thread.Sleep(14000);
                 double kept = b.Buffered;
-                check(kept >= 5, "Tampon : " + kept.ToString("0.0") + " s gardées après 8 s (5 s demandées + marge)");
+                check(kept >= 5, "Tampon : " + kept.ToString("0.0") + " s gardées après 16 s (morceaux de " + s.Block + " s)");
                 var files = Directory.GetFiles(buf, "*.ts").Length;
-                check(files <= s.ClipSeconds + 4, "Tampon tournant : " + files + " morceaux au plus (" + (s.ClipSeconds + 4) + " max)");
+                check(files <= Session.BufferWrap(s), "Tampon tournant : " + files + " morceaux au plus (" + Session.BufferWrap(s) + " max)");
                 clip = Path.Combine(dir, "test-clip.mp4");
                 var tc = DateTime.Now;
                 b.SaveClip(5, clip);
@@ -67,7 +73,28 @@ namespace MyDashboard.CaptureApp
                 b.Stop();
                 check(b.Error == null, "Tampon arrêté proprement" + (b.Error != null ? " — " + b.Error + " | " + b.Log : ""));
                 Probe(clip, sb, check, 5, true);
+                check(Directory.GetDirectories(buf).Length == 0, "Aucun dossier de préparation laissé dans le tampon");
                 try { Directory.Delete(buf, true); } catch { }
+
+
+                // ------------------------------------------------------------------ réglages du tampon (sans rien lancer)
+                var c1 = new CapSettings { ClipSeconds = 30 };
+                check(c1.Block == 5 && Session.BufferWrap(c1) == 8, "30 s en morceaux de 5 s : " + Session.BufferWrap(c1) + " morceaux");
+                c1.BufferBlock = 1; check(Session.BufferWrap(c1) == 32, "Morceaux d'une seconde : " + Session.BufferWrap(c1));
+                c1.BufferBlock = 60; check(c1.Block == 10, "Morceau borné à 10 s");
+                c1.BufferBlock = 0; check(c1.Block == 5, "Réglage absent : 5 s");
+                check(c1.BufferDir == Path.Combine(CapSettings.Dir, "tampon") && !c1.BufferFolderLost, "Dossier du tampon par défaut");
+                c1.BufferFolder = dir;
+                check(c1.BufferDir == Path.Combine(dir, "MyDashboard tampon"), "Dossier choisi : un sous-dossier à part, jamais le dossier lui-même");
+                c1.BufferFolder = Path.Combine(dir, "n-existe-pas");
+                check(c1.BufferFolderLost && c1.BufferDir == Path.Combine(CapSettings.Dir, "tampon"), "Dossier choisi introuvable : retour à l'emplacement habituel");
+
+                // ------------------------------------------------------------------ autres logiciels de clips
+                check(Rivals.Find(new[] { "chrome", "nvcontainer", "SteelSeriesGG", "AMDRSServ", "RadeonSoftware", "steam" }, false).Count == 0, "Pilotes et logiciels sans tampon : rien de signalé");
+                var rf = Rivals.Find(new[] { "nvsphelper64", "NVIDIA Share", "SteelSeriesCaptureSvc", "explorer" }, true);
+                check(rf.Count == 3 && rf[0] == "NVIDIA (Instant Replay)" && rf[1] == "SteelSeries Moments", "NVIDIA, Moments et Game Bar reconnus, chacun une fois : " + string.Join(" | ", rf));
+                check(Rivals.Message(new List<string>()) == null && Rivals.Message(rf).Contains("sont ouverts") && Rivals.Message(new List<string> { "OBS" }).StartsWith("OBS est ouvert"), "Phrase d'alerte");
+                sb.AppendLine("(info) autres logiciels de clips ouverts ici : " + (Rivals.Running().Count == 0 ? "aucun" : string.Join(", ", Rivals.Running())));
 
                 sb.AppendLine("(info) premier plan : " + (Session.ForegroundName() ?? "rien"));
                 check(Session.Clean("Rust™: Edition?") == "Rust  Edition", "Nom de fichier nettoyé");

@@ -20,6 +20,8 @@ namespace MyDashboard.CaptureApp
         public bool PcSound = true, Mic = false;
         public int ClipSeconds = 30;
         public bool BufferOn;                    // garder les dernières secondes en permanence (relancé au démarrage)
+        public int BufferBlock = 5;              // le tampon écrit un fichier toutes les N secondes (1 à 10)
+        public string BufferFolder = "";         // dossier du tampon choisi (vide : à côté des réglages)
         public string Folder = "";
         public string HotClip = "altf10", HotRecord = "altf9", HotPicker = "ctrlaltp";
         public string HotShotText = "Ctrl+Alt+T";   // images : lire le texte d'une zone de l'écran
@@ -74,6 +76,21 @@ namespace MyDashboard.CaptureApp
         }
         [ScriptIgnore]
         public string ClipFolder { get { return Path.Combine(VideoFolder, "Clips"); } }
+
+        /// <summary>Durée d'un morceau du tampon, en secondes.</summary>
+        [ScriptIgnore]
+        public int Block { get { return BufferBlock <= 0 ? 5 : Math.Min(10, BufferBlock); } }
+
+        /// <summary>Le dossier choisi pour le tampon n'est pas joignable (disque débranché, dossier supprimé).</summary>
+        [ScriptIgnore]
+        public bool BufferFolderLost { get { return !string.IsNullOrEmpty(BufferFolder) && !Directory.Exists(BufferFolder); } }
+
+        /// <summary>Où le tampon écrit. Toujours un sous-dossier à lui : il est vidé au démarrage et supprimé à l'arrêt.</summary>
+        [ScriptIgnore]
+        public string BufferDir
+        {
+            get { return string.IsNullOrEmpty(BufferFolder) || BufferFolderLost ? Path.Combine(Dir, "tampon") : Path.Combine(BufferFolder, "MyDashboard tampon"); }
+        }
     }
 
     /// <summary>Un « job » Windows qui tue ses processus quand MyDashboard disparaît, même brutalement.</summary>
@@ -143,7 +160,7 @@ namespace MyDashboard.CaptureApp
     }
 
     /// <summary>Un enregistrement en cours : ffmpeg (image) + son du PC / micro envoyés par des tuyaux nommés.
-    /// Soit un fichier (enregistrement), soit un tampon tournant de segments d'une seconde (clips).</summary>
+    /// Soit un fichier (enregistrement), soit un tampon tournant de morceaux de quelques secondes (clips).</summary>
     public class Session : IDisposable
     {
         public readonly bool IsBuffer;
@@ -321,8 +338,8 @@ namespace MyDashboard.CaptureApp
                 Directory.CreateDirectory(output);
                 KillOrphans(output);
                 foreach (var f in Directory.GetFiles(output)) try { File.Delete(f); } catch { }
-                wrap = s.ClipSeconds + 4;
-                a.Append("-f segment -segment_time 1 -segment_format mpegts -segment_wrap " + wrap + " -segment_list \"" + Path.Combine(output, "liste.csv") + "\" -segment_list_type csv -segment_list_size " + wrap
+                wrap = BufferWrap(s);
+                a.Append("-f segment -segment_time " + s.Block + " -segment_format mpegts -segment_wrap " + wrap + " -segment_list \"" + Path.Combine(output, "liste.csv") + "\" -segment_list_type csv -segment_list_size " + wrap
                     + " -reset_timestamps 0 \"" + Path.Combine(output, "t%03d.ts") + "\"");
             }
             else
@@ -444,6 +461,9 @@ namespace MyDashboard.CaptureApp
 
         class Seg { public string File; public double Start, End; }
 
+        /// <summary>Nombre de morceaux gardés : la durée d'un clip, plus deux morceaux de marge.</summary>
+        public static int BufferWrap(CapSettings s) { return (s.ClipSeconds + s.Block - 1) / s.Block + 2; }
+
         List<Seg> Segments()
         {
             var l = new List<Seg>();
@@ -472,17 +492,27 @@ namespace MyDashboard.CaptureApp
         {
             if (!IsBuffer || !Running) throw new Exception("le tampon de clips n'est pas lancé");
             var segs = Segments();
-            if (segs.Count == 0) throw new Exception("le tampon est encore vide, réessaie dans une seconde");
-            double end = segs.Last().End;
-            var pick = segs.Where(x => x.End > end - seconds).ToList();
-            // le segment en cours d'écriture (après le dernier de la liste)
+            var pick = new List<Seg>();
             int last; string next = null;
-            if (int.TryParse(Path.GetFileNameWithoutExtension(pick.Last().File).Substring(1), out last))
+            if (segs.Count == 0)
             {
-                next = Path.Combine(Output, "t" + ((last + 1) % wrap).ToString("000") + ".ts");
-                if (!File.Exists(next) || File.GetLastWriteTimeUtc(next) < File.GetLastWriteTimeUtc(pick.Last().File)) next = null;
+                // aucun morceau fini : tout est encore dans le premier, en cours d'écriture
+                next = Path.Combine(Output, "t000.ts");
+                if (!File.Exists(next) || new FileInfo(next).Length == 0) throw new Exception("le tampon est encore vide, réessaie dans quelques secondes");
             }
-            var tmp = Path.Combine(Path.GetTempPath(), "md-clip-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            else
+            {
+                double end = segs.Last().End;
+                pick = segs.Where(x => x.End > end - seconds).ToList();
+                // le morceau en cours d'écriture (après le dernier de la liste)
+                if (int.TryParse(Path.GetFileNameWithoutExtension(pick.Last().File).Substring(1), out last))
+                {
+                    next = Path.Combine(Output, "t" + ((last + 1) % wrap).ToString("000") + ".ts");
+                    if (!File.Exists(next) || File.GetLastWriteTimeUtc(next) < File.GetLastWriteTimeUtc(pick.Last().File)) next = null;
+                }
+            }
+            // le clip se prépare sur le même disque que le tampon (un sous-dossier : le tampon ne touche qu'à ses propres fichiers)
+            var tmp = Path.Combine(Output, "clip-" + Guid.NewGuid().ToString("N").Substring(0, 8));
             Directory.CreateDirectory(tmp);
             try
             {
@@ -503,7 +533,7 @@ namespace MyDashboard.CaptureApp
                 if (parts == 0) throw new Exception("le tampon n'a pas pu être lu");
                 Directory.CreateDirectory(Path.GetDirectoryName(output));
                 string err;
-                int code = Run(FfmpegPath, "-hide_banner -loglevel error -y -probesize 100M -analyzeduration 30M -i \"" + all + "\" -map 0 -c copy -avoid_negative_ts make_zero -movflags +faststart \"" + output + "\"", 900000, out err);
+                int code = Run(FfmpegPath, "-hide_banner -loglevel error -y -probesize 100M -analyzeduration 30M -sseof -" + seconds + " -i \"" + all + "\" -map 0 -c copy -avoid_negative_ts make_zero -movflags +faststart \"" + output + "\"", 900000, out err);
                 if (code != 0 || !File.Exists(output)) throw new Exception("le clip n'a pas pu être écrit : " + FirstLine(err));
                 return output;
             }

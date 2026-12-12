@@ -3,6 +3,14 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.6.5 — 12 décembre 2026
+- **Capture : un tampon de clips plus doux pour le disque.**
+  - **Morceaux de 5 secondes** au lieu d'une : le tampon ouvre cinq fois moins de fichiers pendant qu'il tourne. Un clip fait toujours la durée demandée.
+  - **Disque du tampon au choix** : nouvelle ligne dans les réglages de Capture, avec « Changer » et « Par défaut ». Elle dit quand le tampon est sur le disque de Windows. Le tampon travaille dans un sous-dossier à lui (« MyDashboard tampon »), vidé à l'arrêt ; si le disque choisi est débranché, il revient à son emplacement habituel et le dit.
+  - **Alerte si un autre logiciel de clips est ouvert** en même temps que le tampon : NVIDIA (Instant Replay), SteelSeries Moments, OBS, Streamlabs, Medal, Outplayed, Bandicam, Fraps, enregistrement en arrière-plan de la Xbox Game Bar. Deux tampons à la fois font filmer la carte graphique deux fois. L'alerte voit que le logiciel est ouvert, pas s'il filme vraiment.
+  - Un clip demandé dans les toutes premières secondes du tampon est maintenant écrit au lieu d'être refusé.
+  - Vérifié par un vrai enregistrement sans fenêtre. Pas essayé : le tampon sur un autre disque que celui de Windows, et l'alerte avec NVIDIA ou Moments réellement ouverts.
+
 ## 0.6.4 — 12 décembre 2026
 - **PC à Jour détecte beaucoup plus de pannes, et dit quoi faire pour chacune.**
   - **Son** : casque branché mais son envoyé ailleurs (écran, autre sortie), sortie en sourdine ou à zéro (réparable d'un clic), application coupée dans le mélangeur ou réglée sur une autre sortie, service audio arrêté, carte son en erreur.
