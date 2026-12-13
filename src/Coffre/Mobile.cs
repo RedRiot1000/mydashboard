@@ -46,6 +46,7 @@ namespace MyDashboard.CoffreApp
         public static string ApkDirOverride;
 
         static TcpListener tcp;
+        static int live;
         static UdpClient udp;
         static int pairBusy;
         static readonly Dictionary<string, DateTime> seen = new Dictionary<string, DateTime>();
@@ -150,7 +151,9 @@ namespace MyDashboard.CoffreApp
                 TcpClient c;
                 try { c = t.AcceptTcpClient(); }
                 catch { if (tcp != t) return; Thread.Sleep(200); continue; }
-                new Thread(() => Serve(c, pcId)) { IsBackground = true }.Start();
+                if (Interlocked.Increment(ref live) > 32) { Interlocked.Decrement(ref live); try { c.Close(); } catch { } continue; }
+                var cl = c;
+                new Thread(() => { try { Serve(cl, pcId); } finally { Interlocked.Decrement(ref live); } }) { IsBackground = true }.Start();
             }
         }
 

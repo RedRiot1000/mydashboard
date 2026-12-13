@@ -126,8 +126,15 @@ namespace MyDashboard.ServeursApp
         public static bool Allowed(ServerEntry e, string key, string name)
         {
             var l = e.Allowed ?? new List<AllowEntry>();
-            return l.Any(a => a.Key == key || (!string.IsNullOrEmpty(name) && string.Equals(a.Key, name, StringComparison.OrdinalIgnoreCase)));
+            // le pseudo ne compte que pour une entrée tapée comme un nom : sinon il suffirait de s'appeler
+            // comme le numéro de compte (public) d'un joueur autorisé
+            return l.Any(a => a.Key == key || (!string.IsNullOrEmpty(name) && !LooksLikeId(a.Key) && string.Equals(a.Key, name, StringComparison.OrdinalIgnoreCase)));
         }
+
+        static readonly System.Text.RegularExpressions.Regex idLike = new System.Text.RegularExpressions.Regex(
+            @"^(\d{7,}|[0-9A-Fa-f]{16,}|[A-Za-z]{2,10}_[0-9A-Za-z]{8,}|STEAM_\d:\d:\d+|\[U:\d:\d+\])$", System.Text.RegularExpressions.RegexOptions.Compiled);
+        /// <summary>La clé ressemble à un numéro de compte (SteamID, identifiant Epic, « Steam_7656… ») et pas à un pseudo.</summary>
+        public static bool LooksLikeId(string k) { return !string.IsNullOrEmpty(k) && idLike.IsMatch(k.Trim()); }
 
         public static void Allow(ServerEntry e, string key, string name)
         {

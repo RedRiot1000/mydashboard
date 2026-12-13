@@ -23,11 +23,13 @@ jobs:
           $body = if ($m.Success) { $m.Groups[1].Value.Trim() } else { "Version $v" }
           $body += "`n`n[Historique complet](https://github.com/${{ github.repository }}/blob/main/NOUVEAUTES.md)"
           [IO.File]::WriteAllText('notes.md', $body, (New-Object Text.UTF8Encoding $false))
+      # Avec l'outil gh fourni par GitHub, et plus une action d'un tiers : elle recevait le droit d'écrire les
+      # releases au moment où l'exe est publié, et tout le monde installe cet exe sans autre vérification.
       - name: Publier la release
-        uses: softprops/action-gh-release@v2
-        with:
-          name: MyDashboard ${{ github.ref_name }}
-          body_path: notes.md
-          files: |
-            dist/MyDashboard.exe
-            MyDashboard.zip
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create $env:TAG dist/MyDashboard.exe MyDashboard.zip --title "MyDashboard $env:TAG" --notes-file notes.md --verify-tag
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

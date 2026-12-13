@@ -183,7 +183,7 @@ namespace MyDashboard.ServeursApp
         /// <summary>Lit la description XML de la box : service de connexion WAN et son adresse de contrôle.</summary>
         public static Igd ParseDescription(string xml, string location)
         {
-            var doc = XDocument.Parse(xml);
+            var doc = SafeXml.Parse(xml);
             Func<XElement, string, string> child = (el, name) => { var c = el.Elements().FirstOrDefault(x => x.Name.LocalName == name); return c == null ? null : c.Value.Trim(); };
             var services = doc.Descendants().Where(x => x.Name.LocalName == "service").ToList();
             string[] prefer = { "urn:schemas-upnp-org:service:WANIPConnection:2", "urn:schemas-upnp-org:service:WANIPConnection:1", "urn:schemas-upnp-org:service:WANPPPConnection:1" };
@@ -244,7 +244,7 @@ namespace MyDashboard.ServeursApp
             code = 0; desc = null;
             try
             {
-                var doc = XDocument.Parse(xml);
+                var doc = SafeXml.Parse(xml);
                 var c = doc.Descendants().FirstOrDefault(x => x.Name.LocalName == "errorCode");
                 var d = doc.Descendants().FirstOrDefault(x => x.Name.LocalName == "errorDescription");
                 if (c == null) return false;
@@ -258,7 +258,7 @@ namespace MyDashboard.ServeursApp
         public static Dictionary<string, string> ParseValues(string xml)
         {
             var d = new Dictionary<string, string>();
-            var doc = XDocument.Parse(xml);
+            var doc = SafeXml.Parse(xml);
             var body = doc.Descendants().FirstOrDefault(x => x.Name.LocalName == "Body");
             var resp = body == null ? null : body.Elements().FirstOrDefault();
             if (resp != null) foreach (var e in resp.Elements()) d[e.Name.LocalName] = e.Value.Trim();

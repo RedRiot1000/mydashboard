@@ -1548,7 +1548,7 @@ namespace MyDashboard.ServeursApp
             string line;
             try { line = "\"" + g.ExePath(e) + "\" " + g.Args(e) + Settings.Args(e); } catch (Exception ex) { line = "(pas encore calculable : " + ex.Message + ")"; }
             line = line.Replace(e.RconPassword ?? "\u0001", "••••••");
-            if (!string.IsNullOrEmpty(e.Password)) line = line.Replace(e.Password, "••••••");
+            if (!string.IsNullOrEmpty(e.Password)) line = line.Replace(e.Password, "••••••"); foreach (var secret in new[] { e.AdminPassword, e.Token, Catalog.O(e, "modiotoken"), Catalog.O(e, "authkey") }) if (!string.IsNullOrEmpty(secret) && secret.Length >= 4) line = line.Replace(secret, "••••••");
             var lt = new TextBox { Text = line, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, FontFamily = new FontFamily("Consolas"), FontSize = 11.5,
                 Background = new SolidColorBrush(Modules.C("#0B1220")), Foreground = new SolidColorBrush(Modules.C("#94A3B8")), BorderThickness = new Thickness(0), Padding = new Thickness(10, 8, 10, 8) };
             Row(adv, "Ligne de lancement actuelle", lt, "Mots de passe masqués.");

@@ -156,6 +156,21 @@ namespace MyDashboard.CoffreApp
             { "bigefpfhnfcobdlfbedofhhaibnlghod", new[] { new[] { "MEGA" }, new[] { "mega.nz", "mega.io", "mega.co.nz" }, new[] { "mega" } } },
         };
 
+        /// <summary>Page en http sur un vrai site d'internet (pas la box, pas localhost, pas une adresse du réseau local).</summary>
+        public static bool InsecurePage(string url, string host)
+        {
+            if (url == null || !url.TrimStart().StartsWith("http://", StringComparison.OrdinalIgnoreCase)) return false;
+            host = (host ?? "").ToLowerInvariant();
+            if (host == "localhost" || !host.Contains(".") || host.EndsWith(".local") || host.EndsWith(".lan") || host.EndsWith(".home") || host.EndsWith(".localhost")) return false;
+            System.Net.IPAddress ip;
+            if (System.Net.IPAddress.TryParse(host, out ip))
+            {
+                var b = ip.GetAddressBytes();
+                if (b.Length == 4 && (b[0] == 10 || b[0] == 127 || (b[0] == 192 && b[1] == 168) || (b[0] == 172 && b[1] >= 16 && b[1] <= 31) || (b[0] == 169 && b[1] == 254))) return false;
+            }
+            return true;
+        }
+
         static string PageHost(object url)
         {
             var u = url as string;
@@ -238,6 +253,9 @@ namespace MyDashboard.CoffreApp
             {
                 var e = matches.FirstOrDefault(x => x.Id == id);
                 if (e == null) return Err("no_match");
+                // page non chiffrée d'un site enregistré en https : sur un Wi-Fi public, n'importe qui peut servir
+                // une fausse page sous le vrai nom du site. Le mot de passe se copie encore à la main.
+                if (InsecurePage(url as string, host) && !(e.Url ?? "").Trim().StartsWith("http://", StringComparison.OrdinalIgnoreCase)) return Err("insecure_page");
                 Toast("Identifiants « " + e.Site + " » envoyés au navigateur (" + host + ")");
                 var r = Ok();
                 r["host"] = host; r["username"] = e.Username; r["email"] = e.Email; r["password"] = e.Password;

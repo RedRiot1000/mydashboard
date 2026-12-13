@@ -167,8 +167,17 @@ namespace MyDashboard.ServeursApp
 
         static string[] Fill(string[] tpl, PlayerInfo p)
         {
-            string name = (p.Name ?? "").Replace("\"", "");
-            return tpl.Select(t => t.Replace("{id}", p.Id ?? "").Replace("{ban}", p.BanId ?? p.Id ?? "").Replace("{name}", name)).ToArray();
+            string name = Tidy(p.Name);
+            return tpl.Select(t => t.Replace("{id}", Tidy(p.Id)).Replace("{ban}", Tidy(p.BanId ?? p.Id)).Replace("{name}", name)).ToArray();
+        }
+
+        /// <summary>Texte venu du jeu (pseudo, identifiant) avant de le mettre dans une commande : sans guillemet,
+        /// point-virgule, retour à la ligne ni caractère de contrôle.</summary>
+        public static string Tidy(string s)
+        {
+            var sb = new System.Text.StringBuilder();
+            foreach (char c in s ?? "") if (c != '"' && c != ';' && !char.IsControl(c)) sb.Append(c);
+            return sb.ToString();
         }
 
         /// <summary>Demande la liste au serveur (bloquant). Lève une exception si la console ne répond pas.</summary>
@@ -311,7 +320,7 @@ namespace MyDashboard.ServeursApp
             {
                 var m = r7d.Match(line); if (!m.Success) continue;
                 var p = new PlayerInfo { Id = m.Groups[1].Value, Name = m.Groups[2].Value.Trim() };
-                var pf = Regex.Match(line, @"pltfmid=([^,\s]+)"); p.BanId = pf.Success ? pf.Groups[1].Value : p.Id;
+                var pf = Regex.Match(line, @"pltfmid=([^,\s]+)", RegexOptions.RightToLeft); p.BanId = pf.Success ? pf.Groups[1].Value : p.Id;
                 var pg = Regex.Match(line, @"ping=(\d+)"); if (pg.Success) p.Ping = int.Parse(pg.Groups[1].Value);
                 l.Add(p);
             }

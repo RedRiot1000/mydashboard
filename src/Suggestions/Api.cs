@@ -208,7 +208,7 @@ namespace MyDashboard.SuggestionsApp
             {
                 Id = Long(d, "id"), Created = Date(d, "created_at"), Updated = Date(d, "updated_at"), LastComment = Date(d, "last_comment"),
                 Author = Str(d, "author"), Kind = Str(d, "kind"), Module = Str(d, "module"), Title = Str(d, "title"), Body = Str(d, "body"),
-                Image = d.ContainsKey("image") && d["image"] != null ? d["image"].ToString() : null,
+                Image = d.ContainsKey("image") && d["image"] != null ? CleanImage(d["image"].ToString()) : null,
                 Status = Str(d, "status"), Version = Str(d, "version"), AdminNote = Str(d, "admin_note"),
                 Votes = (int)Long(d, "votes"), Comments = (int)Long(d, "comments"), Voted = Bool(d, "voted"), Mine = Bool(d, "mine")
             };
@@ -269,7 +269,16 @@ namespace MyDashboard.SuggestionsApp
             return name;
         }
 
-        public static string ImageUrl(string name) { return string.IsNullOrEmpty(name) ? null : Url + "/storage/v1/object/public/captures/" + name; }
+        public static string ImageUrl(string name) { name = CleanImage(name); return name == null ? null : Url + "/storage/v1/object/public/captures/" + name; }
+
+        /// <summary>Le nom d'image d'une suggestion est écrit par celui qui la poste : seul le format fabriqué par l'appli
+        /// (32 chiffres hexadécimaux + .jpg ou .png) est accepté. Sinon un nom comme « ../../rest/v1/suggestions?id=gt.0 »
+        /// détournerait la suppression faite avec la clé d'administration vers une autre adresse du projet.</summary>
+        public static string CleanImage(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return null;
+            return System.Text.RegularExpressions.Regex.IsMatch(name, @"\A[0-9a-f]{32}\.(jpg|png)\z") ? name : null;
+        }
 
         // ------------------------------------------------------------------ admin
 
@@ -290,7 +299,7 @@ namespace MyDashboard.SuggestionsApp
         public static void Delete(Sugg s)
         {
             Send("DELETE", "/rest/v1/suggestions?id=eq." + s.Id, null, AdminKey, prefer: "return=minimal");
-            if (!string.IsNullOrEmpty(s.Image)) try { Send("DELETE", "/storage/v1/object/captures/" + s.Image, null, AdminKey); } catch { }
+            if (CleanImage(s.Image) != null) try { Send("DELETE", "/storage/v1/object/captures/" + s.Image, null, AdminKey); } catch { }
         }
 
         public static void DeleteComment(long cid)

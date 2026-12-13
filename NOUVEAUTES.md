@@ -3,6 +3,20 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.6.7 — 13 décembre 2026
+- **Sécurité : corrections après une relecture complète du code.** Aucune faille ne permettait de prendre un PC à distance ; ce sont des garde-fous contre des fichiers piégés et contre un programme déjà présent sur le PC.
+  - **À refaire une fois après la mise à jour : recliquer sur « Activer » dans Mon PC (capteurs) et dans Trafic réseau.** Leur tâche planifiée lance maintenant une copie de MyDashboard rangée dans `C:\Program Files\MyDashboard`, où seul un administrateur peut écrire. L'ancienne tâche ne compte plus.
+  - **Mes serveurs** : un zip de mod ou une sauvegarde venus de quelqu'un d'autre ne peuvent plus effacer ni écrire hors du dossier du serveur. Liste blanche : un pseudo égal au numéro de compte d'un joueur autorisé ne passe plus. Pseudos nettoyés avant une expulsion ou un bannissement. La console à distance des jeux Source (CS2, Garry's Mod, Left 4 Dead 2, TF2, Counter-Strike: Source, Day of Defeat: Source) n'est plus ouverte sur internet. Mot de passe admin et jetons masqués dans la ligne de lancement.
+  - **Suggestions** : un nom d'image piégé est ignoré, les images sont réduites à l'affichage.
+  - **Garage, box, pilote NVIDIA** : un fichier XML venu d'ailleurs ne peut plus faire contacter un serveur ni lire un fichier du PC. Un `.oiv` ne peut plus désigner un fichier hors de son paquet.
+  - **Notes sur téléphone** : elles ne restent plus lisibles après l'arrêt du partage ; il faut les réactiver à chaque fois.
+  - **Coffre-fort** : plus de remplissage automatique sur une page non chiffrée (http) quand la fiche est en https. Le mot de passe se copie encore à la main.
+  - **Veille et Colis** : seules de vraies adresses web s'ouvrent. Veille ne peut plus être bloquée par une page piégée.
+  - **Parties en administrateur** : commandes de Windows lancées par leur chemin complet ; l'installateur NVIDIA et le travail de Formatage sont vérifiés jusqu'au lancement.
+  - **Petits serveurs locaux** (partage téléphone, coffre sur téléphone, carte Rust) : nombre de connexions limité.
+  - Pas essayé en vrai : la copie dans Program Files et la nouvelle tâche planifiée (il faut l'accord de Windows).
+  - Reste à faire : mise à jour sans signature, association du téléphone au coffre, vérification de ffmpeg au téléchargement.
+
 ## 0.6.6 — 13 décembre 2026
 - **PC à Jour › Témoin de blocage : il note aussi ce qui tournait.**
   - Chaque relevé ajoute le programme au premier plan, si le tampon de clips était allumé, et les autres logiciels de clips ouverts.

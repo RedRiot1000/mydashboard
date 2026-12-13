@@ -272,7 +272,7 @@ namespace MyDashboard.PcAJourApp
         {
             try
             {
-                using (var p = Process.Start(new ProcessStartInfo(file, args) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true }))
+                using (var p = Process.Start(new ProcessStartInfo(SysExe.Of(file), args) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true }))
                 {
                     p.OutputDataReceived += (s, e) => { }; p.ErrorDataReceived += (s, e) => { };
                     p.BeginOutputReadLine(); p.BeginErrorReadLine();

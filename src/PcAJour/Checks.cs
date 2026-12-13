@@ -177,7 +177,7 @@ namespace MyDashboard.PcAJourApp
                 string shortName = Regex.Replace(name.Replace("NVIDIA ", ""), @"\s+\d+GB$", "");
                 string title = "Pilote graphique " + shortName;
 
-                var xml = new XmlDocument();
+                var xml = new XmlDocument { XmlResolver = null };
                 xml.LoadXml(Util.HttpGet(NvLookup));
                 string psid = null, pfid = null;
                 foreach (XmlElement e in xml.GetElementsByTagName("LookupValue"))

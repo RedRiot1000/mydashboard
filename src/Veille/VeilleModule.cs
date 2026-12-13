@@ -162,7 +162,7 @@ namespace MyDashboard.VeilleApp
             if (w.Mode == "flux")
             {
                 var last = w.History.FirstOrDefault();
-                if (w.Unseen && last != null && !string.IsNullOrEmpty(last.After) && last.After.StartsWith("http", StringComparison.OrdinalIgnoreCase)) return last.After;
+                if (w.Unseen && last != null && !string.IsNullOrEmpty(last.After) && Links.IsWeb(last.After)) return last.After;
             }
             return string.IsNullOrEmpty(w.Link) ? w.Url : w.Link;
         }
@@ -380,7 +380,7 @@ namespace MyDashboard.VeilleApp
             var top = new DockPanel();
             var acts = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
             var check = Ui.Button("Ghost", Ui.IconLabel("", "Vérifier"), () => CheckNow(w)); check.Margin = new Thickness(0, 0, 6, 0);
-            var openB = Ui.Button("Ghost", Ui.IconLabel("", "Ouvrir"), () => { try { Process.Start(OpenTarget(w)); } catch { } w.Unseen = false; Watcher.Save(); Refresh(); }); openB.Margin = new Thickness(0, 0, 6, 0);
+            var openB = Ui.Button("Ghost", Ui.IconLabel("", "Ouvrir"), () => { Links.Open(OpenTarget(w)); w.Unseen = false; Watcher.Save(); Refresh(); }); openB.Margin = new Thickness(0, 0, 6, 0);
             var pause = Ui.Button("Ghost", Ui.IconLabel(w.Paused ? "" : "", w.Paused ? "Reprendre" : "Pause"), () => { w.Paused = !w.Paused; Watcher.Save(); Refresh(); }); pause.Margin = new Thickness(0, 0, 6, 0);
             var del = Ui.Button("Ghost", Ui.IconLabel("", ""), () => Remove(w)); del.ToolTip = "Arrêter de surveiller cette page";
             foreach (var b in new[] { check, openB, pause, del }) { b.IsEnabled = !still; acts.Children.Add(b); }

@@ -475,7 +475,7 @@ namespace MyDashboard.FormatageApp
 
         public static string Run(string exe, string args, int timeoutMs)
         {
-            var psi = new ProcessStartInfo(exe, args) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8 };
+            var psi = new ProcessStartInfo(SysExe.Of(exe), args) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8 };
             using (var p = Process.Start(psi))
             {
                 // Les deux sorties sont lues en parallèle : lire l'une jusqu'au bout avant d'attendre rendait le délai inopérant

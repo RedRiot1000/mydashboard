@@ -154,7 +154,7 @@ namespace MyDashboard.ServeursApp
                 JoinOffset = 0, JoinHow = "Console du jeu (touche ², à activer dans les options) : connect {a}",
                 AppId = 222860, SizeGo = 9, Ram = "1 à 2 Go",
                 DefaultPort = 27015, DefaultRcon = 0, DefaultPlayers = 8, MaxPlayersLimit = 8,
-                Ports = new[] { new PortDef("Jeu", 0, true, true) },
+                Ports = new[] { new PortDef("Jeu", 0, true, false) },
                 Rcon = RconKind.Source, Stop = StopKind.SourceRcon, StopCommands = new[] { "quit" }, StopWaitSeconds = 20,
                 HasPassword = true,
                 WorldLabel = "Campagne de départ", WorldDefault = "c1m1_hotel",

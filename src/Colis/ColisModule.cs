@@ -1049,8 +1049,7 @@ namespace MyDashboard.ColisApp
 
         static void OpenUrl(string url)
         {
-            if (url == null) return;
-            try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { }
+            Links.Open(url);
         }
 
         static void ShowInExplorer(string path)

@@ -863,6 +863,7 @@ namespace MyDashboard.ServeursApp
             var e = Find(args[i + 1]); if (e == null) return 3;
             var g = Catalog.Get(e.Game); if (g == null) return 3;
             int bad = 0;
+            if ((e.Dir ?? "").IndexOf('"') >= 0) return 3;   // serveurs.json est modifiable sans droits : pas de paramètre glissé dans la règle
             foreach (var rel in g.NetExes)
             {
                 string prog = Path.Combine(e.Dir, rel);
@@ -885,7 +886,7 @@ namespace MyDashboard.ServeursApp
         {
             try
             {
-                using (var p = Process.Start(new ProcessStartInfo("netsh.exe", args) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true }))
+                using (var p = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "netsh.exe"), args) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true }))
                 { p.StandardOutput.ReadToEnd(); p.WaitForExit(15000); return p.ExitCode; }
             }
             catch { return -1; }

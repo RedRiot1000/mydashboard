@@ -69,8 +69,9 @@ namespace MyDashboard.GarageApp
             Directory.CreateDirectory(workDir);
             System.IO.Compression.ZipFile.ExtractToDirectory(oivFile, workDir);
             var asm = Path.Combine(workDir, "assembly.xml");
+            // (Inside : voir plus bas) le paquet ne peut désigner que ses propres fichiers
             if (!File.Exists(asm)) throw new GarageException("Ce .oiv ne contient pas d'assembly.xml.");
-            var doc = XDocument.Load(asm);
+            var doc = SafeXml.Load(asm);
             var root = doc.Root;
             var pkg = new OivPackage();
             var meta = Child(root, "metadata");
@@ -105,6 +106,17 @@ namespace MyDashboard.GarageApp
         }
         static string Clean(string p) { return (p ?? "").Replace('/', '\\').Trim().Trim('\\'); }
 
+        /// <summary>Le chemin reste-t-il dans le dossier donné (pas de « ..\ » ni de chemin absolu qui en sort) ?</summary>
+        public static bool Inside(string path, string dir)
+        {
+            try
+            {
+                string root = Path.GetFullPath(dir).TrimEnd('\\') + "\\";
+                return Path.GetFullPath(path).StartsWith(root, StringComparison.OrdinalIgnoreCase);
+            }
+            catch { return false; }
+        }
+
         static void Walk(XElement parent, string archive, List<string> nested, string contentDir, OivPackage pkg)
         {
             foreach (var el in parent.Elements())
@@ -115,6 +127,7 @@ namespace MyDashboard.GarageApp
                     case "add":
                         {
                             var src = Path.Combine(contentDir, Clean(Attr(el, "source")));
+                            if (!Inside(src, contentDir)) { pkg.Warnings.Add("Fichier refusé (hors du paquet) : " + Attr(el, "source")); break; }
                             var target = Clean(el.Value);
                             if (!File.Exists(src)) { pkg.Warnings.Add("Fichier manquant dans le paquet : " + Attr(el, "source")); break; }
                             if (archive == null) pkg.DiskFiles.Add(new KeyValuePair<string, string>(src, MapDisk(target)));
@@ -179,9 +192,9 @@ namespace MyDashboard.GarageApp
         static byte[] ApplyXml(Patch p, byte[] current)
         {
             if (current == null && !p.Create) throw new GarageException("Fichier introuvable pour la modif. XML : " + (p.Inner ?? p.Archive));
-            var ops = XElement.Parse(p.Ops);
+            var ops = SafeXml.Element(p.Ops);
             var text = Decode(current);
-            XDocument doc = text.Trim().Length == 0 ? new XDocument() : XDocument.Parse(text, LoadOptions.PreserveWhitespace);
+            XDocument doc = text.Trim().Length == 0 ? new XDocument() : SafeXml.Parse(text, LoadOptions.PreserveWhitespace);
             foreach (var op in ops.Elements())
             {
                 var kind = op.Name.LocalName.ToLowerInvariant();
@@ -256,7 +269,7 @@ namespace MyDashboard.GarageApp
             if (current == null && !p.Create) throw new GarageException("Fichier introuvable pour la modif. texte : " + (p.Inner ?? p.Archive));
             string nl; bool trailing;
             var lines = Lines(Decode(current), out nl, out trailing);
-            var ops = XElement.Parse(p.Ops);
+            var ops = SafeXml.Element(p.Ops);
             foreach (var op in ops.Elements())
             {
                 var kind = op.Name.LocalName.ToLowerInvariant();
@@ -299,7 +312,7 @@ namespace MyDashboard.GarageApp
                             if (content == null) return null;
                             string nl; bool trailing;
                             var lines = Lines(Decode(content), out nl, out trailing);
-                            foreach (var op in XElement.Parse(p.Ops).Elements())
+                            foreach (var op in SafeXml.Element(p.Ops).Elements())
                             {
                                 var kind = op.Name.LocalName.ToLowerInvariant();
                                 if (kind != "insert" && kind != "add") continue;
@@ -313,8 +326,8 @@ namespace MyDashboard.GarageApp
                         {
                             if (content == null) return null;
                             var text = Decode(content);
-                            var doc = XDocument.Parse(text, LoadOptions.PreserveWhitespace);
-                            foreach (var op in XElement.Parse(p.Ops).Elements().Where(o => o.Name.LocalName.Equals("add", StringComparison.OrdinalIgnoreCase)))
+                            var doc = SafeXml.Parse(text, LoadOptions.PreserveWhitespace);
+                            foreach (var op in SafeXml.Element(p.Ops).Elements().Where(o => o.Name.LocalName.Equals("add", StringComparison.OrdinalIgnoreCase)))
                             {
                                 var xpath = Attr(op, "xpath");
                                 if (xpath == null) continue;
@@ -365,7 +378,7 @@ namespace MyDashboard.GarageApp
         /// Les packs déclarés dans dlclist.xml (texte exact entre dlcpacks:/ et /).
         public static List<string> DlcListPacks(byte[] dlclist)
         {
-            var doc = XDocument.Parse(Decode(dlclist));
+            var doc = SafeXml.Parse(Decode(dlclist));
             return doc.Descendants().Where(e => e.Name.LocalName == "Item").Select(e => e.Value.Trim())
                 .Where(v => v.StartsWith("dlcpacks:/", StringComparison.OrdinalIgnoreCase)).Select(v => v.Substring(10).Trim('/')).ToList();
         }
@@ -373,7 +386,7 @@ namespace MyDashboard.GarageApp
         /// Retire la ligne d'un pack de dlclist.xml en gardant la mise en forme.
         public static byte[] RemoveDlcPack(byte[] dlclist, string pack)
         {
-            var doc = XDocument.Parse(Decode(dlclist), LoadOptions.PreserveWhitespace);
+            var doc = SafeXml.Parse(Decode(dlclist), LoadOptions.PreserveWhitespace);
             foreach (var e in doc.Descendants().Where(x => x.Name.LocalName == "Item" && x.Value.Trim().Trim('/').Equals("dlcpacks:/" + pack, StringComparison.OrdinalIgnoreCase)).ToList())
             {
                 var ws = e.PreviousNode as XText;

@@ -252,6 +252,14 @@ namespace MyDashboard.ServeursApp
             catch (Exception ex) { return ex.Message; }
         }
 
+        /// <summary>Nom de dossier sûr pour un mod : lettres, chiffres, « _ . - » et espaces ; null si rien d'utilisable.</summary>
+        public static string SafeModName(string n)
+        {
+            n = Regex.Replace(n ?? "", @"[^A-Za-z0-9_.\- ]", "_").Trim(' ', '.');
+            if (n.Length == 0 || n.Length > 120 || n.Contains("..")) return null;
+            return n;
+        }
+
         static string Safe(string root, string rel)
         {
             var full = Path.GetFullPath(Path.Combine(root, rel.Replace('/', '\\')));
@@ -367,8 +375,12 @@ namespace MyDashboard.ServeursApp
                     if (d != null && d.TryGetValue("name", out n) && !fullName.Contains("-")) fullName = fullName + "-" + n;
                 }
                 catch { }
+            // le nom vient du zip (fichier et manifeste) : jamais de « ..\ » ni de chemin dedans
+            fullName = SafeModName(fullName);
+            if (fullName == null) return "nom de mod refusé (caractères interdits)";
             string bep = Path.Combine(e.Dir, "BepInEx");
-            string mine = Path.Combine(bep, "plugins", fullName);
+            string mine = Safe(Path.Combine(bep, "plugins"), fullName);
+            if (mine == null) return "nom de mod refusé (il sortirait du dossier des plugins)";
             if (Directory.Exists(mine)) Directory.Delete(mine, true);   // mise à jour : on repart propre
             Directory.CreateDirectory(mine);
             foreach (var f in z.Entries.Where(x => x.Name.Length > 0))

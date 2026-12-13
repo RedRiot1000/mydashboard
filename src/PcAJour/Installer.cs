@@ -157,15 +157,20 @@ namespace MyDashboard.PcAJourApp
             else Download(url, file);
 
             log("Vérification de la signature NVIDIA…");
+            // tenu ouvert sans partage d'écriture jusqu'au lancement : le fichier vérifié est bien celui qui est lancé
+            var hold = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read);
             if (!Trust.IsSignedBy(file, "NVIDIA Corporation"))
             {
+                hold.Dispose();
                 try { File.Delete(file); } catch { }
                 throw new InvalidOperationException("signature invalide, fichier supprimé sans être lancé");
             }
             log("  Signature valide.");
-            if (dryRun) { log("  (test : installateur non lancé) " + file); return; }
+            if (dryRun) { hold.Dispose(); log("  (test : installateur non lancé) " + file); return; }
             log("Ouverture de l'installateur NVIDIA : suis ses étapes.");
-            using (var p = Process.Start(file))
+            Process started;
+            try { started = Process.Start(file); } finally { hold.Dispose(); }
+            using (var p = started)
             {
                 p.WaitForExit();
                 log("  Installateur fermé (code " + p.ExitCode + ").");
@@ -326,7 +331,7 @@ namespace MyDashboard.PcAJourApp
         {
             try
             {
-                var psi = new ProcessStartInfo(exe, args) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+                var psi = new ProcessStartInfo(SysExe.Of(exe), args) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
                 using (var p = Process.Start(psi))
                 {
                     p.OutputDataReceived += (s, e) => { }; p.ErrorDataReceived += (s, e) => { };
@@ -340,7 +345,7 @@ namespace MyDashboard.PcAJourApp
 
         int Stream(string exe, string args)
         {
-            var psi = new ProcessStartInfo(exe, args)
+            var psi = new ProcessStartInfo(SysExe.Of(exe), args)
             {
                 UseShellExecute = false, CreateNoWindow = true,
                 RedirectStandardOutput = true, RedirectStandardError = true,

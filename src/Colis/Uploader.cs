@@ -73,7 +73,8 @@ namespace MyDashboard.ColisApp
                     var data = json["data"] as Dictionary<string, object>;
                     var page = data != null && data.ContainsKey("downloadPage") ? data["downloadPage"] as string : null;
                     if (string.IsNullOrEmpty(page)) throw new Exception("Gofile n'a pas renvoyé de lien.");
-                    return page;
+                    if (!page.Trim().StartsWith("https://") || !Links.IsWeb(page)) throw new Exception("Gofile a répondu : " + Short(page));
+                    return page.Trim();
 
                 case "litterbox":
                     resp = Post("https://litterbox.catbox.moe/resources/internals/api.php",

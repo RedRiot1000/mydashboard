@@ -528,7 +528,7 @@ namespace MyDashboard.SuggestionsApp
             if (url != null)
             {
                 var im = new Image { MaxWidth = 520, MaxHeight = 320, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Left, Cursor = Cursors.Hand, ToolTip = "Ouvrir en grand" };
-                try { if (!demo) { var bi = new BitmapImage(); bi.BeginInit(); bi.UriSource = new Uri(url); bi.CacheOption = BitmapCacheOption.OnLoad; bi.EndInit(); im.Source = bi; } } catch { }
+                try { if (!demo) { var bi = new BitmapImage(); bi.BeginInit(); bi.UriSource = new Uri(url); bi.DecodePixelWidth = 1040; bi.CacheOption = BitmapCacheOption.OnLoad; bi.EndInit(); im.Source = bi; } } catch { }
                 im.MouseLeftButtonUp += (a, e) => { try { Process.Start(url); } catch { } };
                 var frame = new Border { Child = im, Margin = new Thickness(0, 10, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, CornerRadius = new CornerRadius(6), MinHeight = demo ? 120 : 0, MinWidth = demo ? 220 : 0 };
                 frame.SetResourceReference(Border.BackgroundProperty, "Line");

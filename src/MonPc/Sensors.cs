@@ -62,10 +62,47 @@ namespace MyDashboard.MonPcApp
 
         public static bool TaskExists() { return TaskExists(TaskName); }
 
+        /// <summary>La tâche existe ET lance la copie protégée. Une tâche d'avant, qui lançait l'exe du dossier de
+        /// l'utilisateur (remplaçable par n'importe quel programme), ne compte plus : il faut réactiver.</summary>
         public static bool TaskExists(string name)
         {
-            int code; Run("schtasks.exe", "/query /tn \"" + name + "\"", 8000, out code);
-            return code == 0;
+            int code; string xml = Run("schtasks.exe", "/query /tn \"" + name + "\" /xml", 8000, out code);
+            if (code != 0) return false;
+            return TaskTargetsHelper(xml, HelperExe) && File.Exists(HelperExe);
+        }
+
+        public static bool TaskTargetsHelper(string xml, string helper)
+        {
+            if (string.IsNullOrEmpty(xml) || string.IsNullOrEmpty(helper)) return false;
+            return xml.IndexOf("<Command>" + System.Security.SecurityElement.Escape(helper) + "</Command>", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        /// <summary>Dossier où seuls les administrateurs peuvent écrire (Program Files) : la copie de MyDashboard.exe
+        /// que les tâches planifiées lancent en administrateur. L'exe d'origine vit dans un dossier de l'utilisateur
+        /// (pour se mettre à jour tout seul) : un programme ordinaire pourrait le remplacer et hériter des droits.</summary>
+        public static string HelperDir { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "MyDashboard"); } }
+        public static string HelperExe { get { return Path.Combine(HelperDir, "MyDashboard.exe"); } }
+
+        /// <summary>(administrateur) Copie l'exe courant dans le dossier protégé. Vrai si la copie est en place.</summary>
+        public static bool InstallHelper()
+        {
+            try
+            {
+                Directory.CreateDirectory(HelperDir);
+                string src = Updater.ExePath;
+                if (string.Equals(Path.GetFullPath(src), Path.GetFullPath(HelperExe), StringComparison.OrdinalIgnoreCase)) return true;
+                try { File.Copy(src, HelperExe, true); }
+                catch (IOException)
+                {
+                    // la copie tourne (lecteur de capteurs ou de trafic) : on la met de côté, Windows le permet
+                    string old = HelperExe + ".old";
+                    try { File.Delete(old); } catch { }
+                    File.Move(HelperExe, old);
+                    File.Copy(src, HelperExe, false);
+                }
+                return File.Exists(HelperExe);
+            }
+            catch (Exception ex) { Program.LogError("Copie protégée de MyDashboard", ex); return false; }
         }
 
         public static void RunTask(string name)
@@ -81,6 +118,7 @@ namespace MyDashboard.MonPcApp
         /// <summary>(administrateur) Tâche planifiée sans déclencheur qui lance MyDashboard.exe avec flag, en administrateur, à la demande de l'utilisateur sans redemander l'accord.</summary>
         public static bool CreateTask(string name, string flag, string description)
         {
+            if (!InstallHelper()) return false;
             string sid = WindowsIdentity.GetCurrent().User.Value;
             string xml = "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\r\n" +
                 "<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\r\n" +
@@ -88,7 +126,7 @@ namespace MyDashboard.MonPcApp
                 "  <Principals><Principal id=\"Author\"><UserId>" + sid + "</UserId><LogonType>InteractiveToken</LogonType><RunLevel>HighestAvailable</RunLevel></Principal></Principals>\r\n" +
                 "  <Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>" +
                 "<ExecutionTimeLimit>PT0S</ExecutionTimeLimit><AllowStartOnDemand>true</AllowStartOnDemand><Enabled>true</Enabled><Priority>7</Priority></Settings>\r\n" +
-                "  <Actions Context=\"Author\"><Exec><Command>" + System.Security.SecurityElement.Escape(Updater.ExePath) + "</Command><Arguments>" + flag + "</Arguments></Exec></Actions>\r\n" +
+                "  <Actions Context=\"Author\"><Exec><Command>" + System.Security.SecurityElement.Escape(HelperExe) + "</Command><Arguments>" + flag + "</Arguments></Exec></Actions>\r\n" +
                 "</Task>\r\n";
             string xf = Path.Combine(Path.GetTempPath(), "MyDashboard-tache-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".xml");
             File.WriteAllText(xf, xml, Encoding.Unicode);
@@ -142,7 +180,8 @@ namespace MyDashboard.MonPcApp
             {
                 if (!PawnIoInstalled())
                 {
-                    string tmp = Path.Combine(Path.GetTempPath(), "MyDashboard-PawnIO-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+                    // dans le dossier protégé, pas dans Temp : personne ne peut remplacer l'installateur avant qu'il soit lancé
+                    string tmp = Path.Combine(HelperDir, "pawnio-" + Guid.NewGuid().ToString("N").Substring(0, 8));
                     Directory.CreateDirectory(tmp);
                     string setup = Path.Combine(tmp, "PawnIO_setup.exe");
                     using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("MyDashboard.lib.PawnIO_setup.exe"))
@@ -254,7 +293,7 @@ namespace MyDashboard.MonPcApp
             code = -1;
             try
             {
-                var psi = new ProcessStartInfo(exe, args) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+                var psi = new ProcessStartInfo(SysExe.Of(exe), args) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
                 using (var p = Process.Start(psi))
                 {
                     var o = p.StandardOutput.ReadToEndAsync();

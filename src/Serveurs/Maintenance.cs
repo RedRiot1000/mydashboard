@@ -34,6 +34,27 @@ namespace MyDashboard.ServeursApp
             return string.IsNullOrEmpty(Servers.Data.Root) ? Servers.DefaultRoot() : Servers.Data.Root;
         }
 
+        /// <summary>Une cible lue dans un zip de sauvegarde est-elle légitime ? Oui si c'est un emplacement du jeu
+        /// (SaveDirs / WorldDirs), ou un chemin relatif qui reste dans le dossier du serveur.</summary>
+        public static bool TargetAllowed(ServerEntry e, string spec)
+        {
+            if (string.IsNullOrEmpty(spec)) return false;
+            var g = Catalog.Get(e.Game);
+            if (g != null)
+            {
+                foreach (var list in new[] { g.SaveDirs, g.WorldDirs })
+                    if (list != null && list.Any(x => string.Equals(x, spec, StringComparison.OrdinalIgnoreCase))) return true;
+            }
+            if (spec.Contains("%") || System.IO.Path.IsPathRooted(spec)) return false;
+            try
+            {
+                string root = System.IO.Path.GetFullPath(e.Dir).TrimEnd('\\') + "\\";
+                string full = System.IO.Path.GetFullPath(System.IO.Path.Combine(e.Dir, spec)).TrimEnd('\\') + "\\";
+                return full.Length > root.Length && full.StartsWith(root, StringComparison.OrdinalIgnoreCase);
+            }
+            catch { return false; }
+        }
+
         static string Expand(ServerEntry e, string spec)
         {
             var s = Environment.ExpandEnvironmentVariables(spec);
@@ -215,6 +236,14 @@ namespace MyDashboard.ServeursApp
                     var manEntry = zip.GetEntry(Manifest);
                     if (manEntry == null) return "ce zip n'est pas une sauvegarde de MyDashboard";
                     var lines = new StreamReader(manEntry.Open()).ReadToEnd().Split('\n').Skip(1).Select(x => x.Trim()).Where(x => x.Length > 0).ToList();
+                    // tout vérifier avant de toucher à quoi que ce soit : le zip peut venir de quelqu'un d'autre
+                    foreach (var line in lines)
+                    {
+                        var parts = line.Split('|');
+                        if (parts.Length < 3) continue;
+                        if (parts[1] != "fichier" && parts[1] != "dossier" && parts[1] != "absent") return "sauvegarde illisible (ligne inconnue) : rien n'a été restauré";
+                        if (!TargetAllowed(e, parts[2])) return "cette sauvegarde veut écrire ailleurs que dans ce serveur (« " + parts[2] + " ») : rien n'a été restauré";
+                    }
                     foreach (var line in lines)
                     {
                         var parts = line.Split('|');

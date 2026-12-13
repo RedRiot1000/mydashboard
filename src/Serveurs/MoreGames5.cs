@@ -38,7 +38,7 @@ namespace MyDashboard.ServeursApp
                 JoinOffset = 0, JoinHow = "Console du jeu (touche ², à activer dans les options) : connect {a}",
                 AppId = app, SizeGo = sizeGo, Ram = "1 à 2 Go",
                 DefaultPort = 27015, DefaultRcon = 0, DefaultPlayers = players, MaxPlayersLimit = maxPlayers,
-                Ports = new[] { new PortDef("Jeu", 0, true, true) },
+                Ports = new[] { new PortDef("Jeu", 0, true, false) },
                 Rcon = RconKind.Source, Stop = StopKind.SourceRcon, StopCommands = new[] { "quit" }, StopWaitSeconds = 20,
                 HasPassword = true, HasToken = true,
                 TokenLabel = "Jeton GSLT (facultatif)",

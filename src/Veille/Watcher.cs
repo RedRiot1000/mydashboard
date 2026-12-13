@@ -188,11 +188,45 @@ namespace MyDashboard.VeilleApp
 
         static string Squash(string s) { return Regex.Replace(s ?? "", @"[\s  ]+", " ").Trim(); }
 
+        /// <summary>Remplace par un espace chaque bloc « open … close ». tag = vrai : « open » doit être un nom de balise entier
+        /// (« &lt;head » ne prend pas « &lt;header ») et « close » va jusqu'au « &gt; » suivant. Un bloc jamais refermé est gardé tel quel.</summary>
+        public static string CutBlocks(string s, string open, string close, bool tag)
+        {
+            if (s.IndexOf(open, StringComparison.OrdinalIgnoreCase) < 0) return s;
+            var sb = new StringBuilder(s.Length);
+            int pos = 0;
+            while (pos < s.Length)
+            {
+                int a = s.IndexOf(open, pos, StringComparison.OrdinalIgnoreCase);
+                if (a < 0) break;
+                int afterOpen = a + open.Length;
+                if (tag && afterOpen < s.Length && (char.IsLetterOrDigit(s[afterOpen]) || s[afterOpen] == '-' || s[afterOpen] == '_'))
+                { sb.Append(s, pos, afterOpen - pos); pos = afterOpen; continue; }   // une autre balise qui commence pareil
+                int b = s.IndexOf(close, afterOpen, StringComparison.OrdinalIgnoreCase);
+                while (tag && b >= 0)
+                {
+                    // « </script   > » : la fermeture va jusqu'au « > », sans autre chose que des espaces entre
+                    int e = b + close.Length;
+                    while (e < s.Length && char.IsWhiteSpace(s[e])) e++;
+                    if (e < s.Length && s[e] == '>') break;
+                    b = s.IndexOf(close, b + close.Length, StringComparison.OrdinalIgnoreCase);
+                }
+                if (b < 0) break;   // jamais refermé : plus aucune fermeture après, on garde le reste
+                sb.Append(s, pos, a - pos).Append(' ');
+                pos = b + close.Length;
+                if (tag) { while (pos < s.Length && s[pos] != '>') pos++; pos++; }
+            }
+            if (pos < s.Length) sb.Append(s, pos, s.Length - pos);
+            return sb.ToString();
+        }
+
         /// <summary>Le texte visible de la page, ligne par ligne (sans scripts, styles, balises).</summary>
         public static List<string> TextLines(string html)
         {
-            var s = Regex.Replace(html, @"<!--.*?-->", " ", RegexOptions.Singleline);
-            s = Regex.Replace(s, @"<(script|style|noscript|svg|template|head)\b.*?</\1\s*>", " ", RegexOptions.Singleline | RegexOptions.IgnoreCase);
+            // sans regex : sur une page piégée (des milliers de « <!-- » jamais refermés), la regex repartait du début
+            // à chaque fois et bloquait la veille pendant des heures
+            var s = CutBlocks(html ?? "", "<!--", "-->", false);
+            foreach (var tag in new[] { "script", "style", "noscript", "svg", "template", "head" }) s = CutBlocks(s, "<" + tag, "</" + tag, true);
             s = Regex.Replace(s, @"(\d)\s*<sup[^>]*>\s*(\d{2})\s*</sup>", "$1,$2", RegexOptions.IgnoreCase);   // 139<sup>99</sup> €
             s = Regex.Replace(s, @"<(br|/p|/div|/li|/h[1-6]|/tr|/td|/th|/section|/article|/header|/footer|/button|/a|/span|/option|/label|/dt|/dd)\b[^>]*>", "\n", RegexOptions.IgnoreCase);
             s = Regex.Replace(s, @"<[^>]+>", " ");

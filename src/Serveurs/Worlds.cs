@@ -254,7 +254,7 @@ namespace MyDashboard.ServeursApp
     public class MapHost
     {
         public readonly string File; public readonly int Port;
-        TcpListener l; volatile bool stop;
+        TcpListener l; volatile bool stop; int live;
         public volatile int Served;
         public bool Running { get { return l != null && !stop; } }
 
@@ -278,7 +278,9 @@ namespace MyDashboard.ServeursApp
             {
                 TcpClient c;
                 try { c = l.AcceptTcpClient(); } catch { if (stop) return; Thread.Sleep(200); continue; }
-                ThreadPool.QueueUserWorkItem(_ => Serve(c));
+                if (Interlocked.Increment(ref live) > 16) { Interlocked.Decrement(ref live); try { c.Close(); } catch { } continue; }
+                var cl = c;
+                new Thread(() => { try { Serve(cl); } finally { Interlocked.Decrement(ref live); } }) { IsBackground = true, Name = "carte-rust-client" }.Start();
             }
         }
 
@@ -291,7 +293,9 @@ namespace MyDashboard.ServeursApp
                     c.ReceiveTimeout = 8000; c.SendTimeout = 60000;
                     var s = c.GetStream();
                     var req = new StringBuilder(); var b = new byte[1];
-                    while (req.Length < 8192 && !req.ToString().EndsWith("\r\n\r\n")) { int n = s.Read(b, 0, 1); if (n <= 0) break; req.Append((char)b[0]); }
+                    var asked = System.Diagnostics.Stopwatch.StartNew();
+                    while (req.Length < 8192 && asked.ElapsedMilliseconds < 10000 && !req.ToString().EndsWith("\r\n\r\n")) { int n = s.Read(b, 0, 1); if (n <= 0) break; req.Append((char)b[0]); }
+                    if (!req.ToString().EndsWith("\r\n\r\n")) return;
                     var first = req.ToString().Split('\n')[0].Trim().Split(' ');
                     bool head = first.Length > 0 && first[0] == "HEAD";
                     string path = first.Length > 1 ? Uri.UnescapeDataString(first[1].Split('?')[0]).TrimStart('/') : "";

@@ -16,6 +16,7 @@ function message(title, text, buttonLabel, onClick) {
 
 const FILL_RESULT = {
   host_changed: "La page a changé de site, remplissage annulé.",
+  insecure_page: "Page non chiffrée (http) alors que la fiche est en https : remplissage refusé. Passe en https, ou copie le mot de passe à la main.",
   username_only: "Identifiant rempli. Passe à l'étape suivante puis rouvre l'extension pour le mot de passe.",
   no_fields: "Aucun champ de connexion trouvé sur cette page.",
 };

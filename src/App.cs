@@ -77,6 +77,8 @@ namespace MyDashboard
             if (tlt >= 0 && tlt + 2 < args.Length) { ColisApp.PhoneTest.Run(args[tlt + 1], args[tlt + 2]); return; }
             int bat = Array.IndexOf(args, "--batteries-test");
             if (bat >= 0 && bat + 1 < args.Length) { BatteriesApp.SelfTest.Run(args[bat + 1]); return; }
+            int sct = Array.IndexOf(args, "--securite-test");
+            if (sct >= 0 && sct + 2 < args.Length) { SecurityTest.Run(args[sct + 1], args[sct + 2]); return; }
             int sft = Array.IndexOf(args, "--fichiers-surs-test");
             if (sft >= 0 && sft + 2 < args.Length) { SafeFileTest.Run(args[sft + 1], args[sft + 2]); return; }
             int rct = Array.IndexOf(args, "--raccourcis-test");
@@ -379,7 +381,8 @@ namespace MyDashboard
                         {
                             s.WaitForConnection();
                             var ms = new MemoryStream();
-                            s.CopyTo(ms);
+                            var chunk = new byte[8192]; int got;   // borné : un autre compte du PC ne peut pas remplir la mémoire par ce tube
+                            while (ms.Length < 512 * 1024 && (got = s.Read(chunk, 0, chunk.Length)) > 0) ms.Write(chunk, 0, got);
                             var lines = Encoding.UTF8.GetString(ms.ToArray()).Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries).ToList();
                             // Régie lancée avec Windows en même temps : elle s'ouvre sur son écran sans sortir MyDashboard
                             bool quiet = lines.All(l => l == Shell.BackgroundFlag || l == RegieApp.RegieModule.ScreenFlag);
@@ -421,6 +424,9 @@ namespace MyDashboard
                     PipeAccessRights.ReadWrite, System.Security.AccessControl.AccessControlType.Allow));
                 sec.AddAccessRule(new PipeAccessRule(System.Security.Principal.WindowsIdentity.GetCurrent().User,
                     PipeAccessRights.FullControl, System.Security.AccessControl.AccessControlType.Allow));
+                // jamais depuis une autre machine du réseau
+                sec.AddAccessRule(new PipeAccessRule(new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.NetworkSid, null),
+                    PipeAccessRights.FullControl, System.Security.AccessControl.AccessControlType.Deny));
                 return new NamedPipeServerStream(PipeName, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.None, 0, 0, sec);
             }
             catch { return new NamedPipeServerStream(PipeName, PipeDirection.In, 1); }

@@ -47,13 +47,17 @@ namespace MyDashboard.FormatageApp
             Directory.CreateDirectory(Dir);
             string id = Guid.NewGuid().ToString("N").Substring(0, 8);
             string taskFile = Path.Combine(Dir, "travail-" + id + ".json"), stateFile = Path.Combine(Dir, "etat-" + id + ".json");
-            File.WriteAllText(taskFile, Json.Serialize(t));
+            // l'empreinte du travail part sur la ligne de commande : le fichier est dans un dossier modifiable,
+            // il pourrait être réécrit pendant que la fenêtre d'accord de Windows est à l'écran
+            var job = new UTF8Encoding(false).GetBytes(Json.Serialize(t));
+            File.WriteAllBytes(taskFile, job);
+            string print = Print(job);
             return Task.Run(() =>
             {
                 Process p;
                 try
                 {
-                    var psi = new ProcessStartInfo(Updater.ExePath, Flag + " \"" + taskFile + "\" \"" + stateFile + "\"") { UseShellExecute = elevate, WindowStyle = ProcessWindowStyle.Hidden, CreateNoWindow = true };
+                    var psi = new ProcessStartInfo(Updater.ExePath, Flag + " \"" + taskFile + "\" \"" + stateFile + "\" " + print) { UseShellExecute = elevate, WindowStyle = ProcessWindowStyle.Hidden, CreateNoWindow = true };
                     if (elevate) psi.Verb = "runas";
                     p = Process.Start(psi);
                 }
@@ -87,17 +91,25 @@ namespace MyDashboard.FormatageApp
 
         // ================================================================ côté administrateur
 
+        public static string Print(byte[] data)
+        {
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+                return BitConverter.ToString(sha.ComputeHash(data)).Replace("-", "");
+        }
+
         public static int Run(string[] args)
         {
             int i = Array.IndexOf(args, Flag);
-            if (i < 0 || i + 2 >= args.Length) return 2;
+            if (i < 0 || i + 3 >= args.Length) return 2;
             string stateFile = args[i + 2];
             var st = new AdminState();
             Action save = () => { try { File.WriteAllText(stateFile + ".tmp", Json.Serialize(st)); File.Copy(stateFile + ".tmp", stateFile, true); File.Delete(stateFile + ".tmp"); } catch { } };
             Action<string, double> step = (s, p) => { st.Step = s; st.Pct = p; save(); };
             try
             {
-                var t = Json.Deserialize<AdminTask>(File.ReadAllText(args[i + 1]));
+                var job = File.ReadAllBytes(args[i + 1]);
+                if (!string.Equals(Print(job), args[i + 3], StringComparison.OrdinalIgnoreCase)) throw new Exception("le travail demandé a été modifié en route : rien n'a été fait");
+                var t = Json.Deserialize<AdminTask>(Encoding.UTF8.GetString(job));
                 switch (t.Kind)
                 {
                     case "sauvegarde-admin":

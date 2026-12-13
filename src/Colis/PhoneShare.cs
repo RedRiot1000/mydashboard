@@ -34,6 +34,7 @@ namespace MyDashboard.ColisApp
         public static event Action Changed;
         public static string ReceiveDirOverride;
         static TcpListener listener;
+        static int live;
         static Thread acceptor;
         static readonly object gate = new object();
         public static TimeSpan IdleStop = TimeSpan.FromMinutes(30);
@@ -94,6 +95,7 @@ namespace MyDashboard.ColisApp
         {
             var l = listener; listener = null;
             if (l != null) try { l.Stop(); } catch { }
+            Extra = null;   // les notes (ou autre page en plus) se réactivent à la main : pas de reste d'un partage d'avant
             Progress = null;
             Fire();
         }
@@ -111,7 +113,8 @@ namespace MyDashboard.ColisApp
                         Thread.Sleep(100); continue;
                     }
                     var c = l.AcceptTcpClient();
-                    new Thread(() => Handle(c)) { IsBackground = true }.Start();
+                    if (Interlocked.Increment(ref live) > 32) { Interlocked.Decrement(ref live); try { c.Close(); } catch { } continue; }
+                    new Thread(() => { try { Handle(c); } finally { Interlocked.Decrement(ref live); } }) { IsBackground = true }.Start();
                 }
                 catch { if (listener != l) break; Thread.Sleep(200); }
             }
