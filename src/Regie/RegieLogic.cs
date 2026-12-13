@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Web.Script.Serialization;
 
 namespace MyDashboard.RegieApp
 {
@@ -10,8 +11,9 @@ namespace MyDashboard.RegieApp
     public class BlockPlace
     {
         public string Id = "";
-        public int Col;
+        public int Col;                // ancienne disposition en colonnes (0 gauche, 1 droite) : sert à reprendre les réglages d'avant
         public bool Hidden, Big;
+        public int X, Y, W, H;         // place sur la grille, en cases (W = 0 : pas encore placé)
     }
 
     /// <summary>Préréglage de volume : général, volume par appli (clé = nom du programme), applis coupées, et volume des autres.</summary>
@@ -28,10 +30,11 @@ namespace MyDashboard.RegieApp
     public static class Blocks
     {
         public const string Vocal = "vocal", Partie = "partie", Serveurs = "serveurs", Streams = "streams",
-                            Actions = "actions", Volume = "volume", Minuteur = "minuteur", Alertes = "alertes";
+                            Actions = "actions", Volume = "volume", Minuteur = "minuteur", Alertes = "alertes",
+                            Musique = "musique", Messages = "messages", Dispos = "dispos";
 
         /// <summary>Ordre d'origine. Streams est toujours au centre et Alertes toujours en bas : ils se cachent mais ne se déplacent pas.</summary>
-        public static readonly string[] All = { Vocal, Partie, Serveurs, Streams, Actions, Volume, Minuteur, Alertes };
+        public static readonly string[] All = { Vocal, Partie, Serveurs, Messages, Streams, Actions, Volume, Minuteur, Musique, Dispos, Alertes };
 
         public static string Title(string id)
         {
@@ -45,68 +48,314 @@ namespace MyDashboard.RegieApp
                 case Volume: return "Volume";
                 case Minuteur: return "Horloge et minuteur";
                 case Alertes: return "Alertes";
+                case Musique: return "Musique";
+                case Messages: return "Messages Discord";
+                case Dispos: return "Dispositions";
             }
             return id;
         }
 
-        public static bool Movable(string id) { return id != Streams && id != Alertes; }
-        /// <summary>Blocs qui prennent la place libre de leur colonne (les autres ont la hauteur de leur contenu).</summary>
-        public static bool Grows(string id) { return id == Vocal || id == Volume; }
-        static int DefaultCol(string id) { return id == Actions || id == Volume || id == Minuteur ? 1 : 0; }
+        public const int Cols = 12, Rows = 12, MinW = 2, MinH = 2;
 
-        /// <summary>Remet la liste d'aplomb : chaque bloc connu une seule fois, les inconnus retirés, les nouveaux ajoutés à leur place d'origine.</summary>
-        public static List<BlockPlace> Normalize(List<BlockPlace> saved)
+        /// <summary>Les alertes restent une bande en bas ; tous les autres blocs se placent sur la grille.</summary>
+        public static bool OnGrid(string id) { return id != Alertes; }
+        static int DefaultCol(string id) { return id == Actions || id == Volume || id == Minuteur || id == Musique ? 1 : 0; }
+
+        /// <summary>Place et taille d'origine : x, y, largeur, hauteur.</summary>
+        static int[] DefaultRect(string id, bool game)
+        {
+            if (game)
+                switch (id)
+                {
+                    case Vocal: return new[] { 0, 0, 3, 6 };
+                    case Partie: return new[] { 0, 6, 3, 6 };
+                    case Volume: return new[] { 8, 3, 4, 6 };
+                    case Musique: return new[] { 8, 9, 4, 3 };
+                }
+            switch (id)
+            {
+                case Vocal: return new[] { 0, 0, 3, 4 };
+                case Partie: return new[] { 0, 4, 3, 4 };
+                case Serveurs: return new[] { 0, 8, 3, 4 };
+                case Streams: return new[] { 3, 0, 5, 12 };
+                case Actions: return new[] { 8, 0, 4, 3 };
+                case Volume: return new[] { 8, 3, 4, 4 };
+                case Minuteur: return new[] { 8, 7, 4, 3 };
+                case Musique: return new[] { 8, 10, 4, 2 };
+                case Messages: return new[] { 3, 8, 5, 4 };
+                case Dispos: return new[] { 0, 0, 3, 2 };
+            }
+            return new[] { 0, 0, 3, 3 };
+        }
+
+        static void SetRect(BlockPlace b, int[] r) { b.X = r[0]; b.Y = r[1]; b.W = r[2]; b.H = r[3]; }
+        static bool Valid(BlockPlace b) { return b.W >= MinW && b.H >= MinH && b.X >= 0 && b.Y >= 0 && b.X + b.W <= Cols && b.Y + b.H <= Rows; }
+        static bool Hit(BlockPlace a, int x, int y, int w, int h) { return a.X < x + w && x < a.X + a.W && a.Y < y + h && y < a.Y + a.H; }
+
+        /// <summary>Les blocs affichés sur la grille.</summary>
+        public static List<BlockPlace> Placed(List<BlockPlace> list) { return list.Where(b => OnGrid(b.Id) && !b.Hidden && b.W > 0).ToList(); }
+
+        public static string Text(List<BlockPlace> list)
+        {
+            return string.Join(" ", Placed(list).OrderBy(b => b.X).ThenBy(b => b.Y).Select(b => b.Id + ":" + b.X + "," + b.Y + "," + b.W + "," + b.H));
+        }
+
+        /// <summary>Vrai si deux blocs affichés se chevauchent ou si l'un sort de la grille (ne doit jamais arriver).</summary>
+        public static bool Broken(List<BlockPlace> list)
+        {
+            var p = Placed(list);
+            return p.Any(b => !Valid(b)) || p.Any(a => p.Any(b => a != b && Hit(a, b.X, b.Y, b.W, b.H)));
+        }
+
+        /// <summary>La place est-elle dans la grille et libre (sans compter le bloc « except ») ?</summary>
+        public static bool Free(List<BlockPlace> list, int x, int y, int w, int h, string except)
+        {
+            if (w < MinW || h < MinH || x < 0 || y < 0 || x + w > Cols || y + h > Rows) return false;
+            return !Placed(list).Any(o => o.Id != except && Hit(o, x, y, w, h));
+        }
+
+        /// <summary>Cherche une place libre pour le bloc, à sa taille puis de plus en plus petit. Faux s'il n'y a plus de place.</summary>
+        static bool FindSpot(List<BlockPlace> taken, BlockPlace b)
+        {
+            var def = DefaultRect(b.Id, false);
+            int w = Math.Min(Cols, b.W >= MinW ? b.W : def[2]), h = Math.Min(Rows, b.H >= MinH ? b.H : def[3]);
+            var sizes = new List<int[]>();
+            for (int hh = h; hh >= MinH; hh--) for (int ww = w; ww >= MinW; ww--) sizes.Add(new[] { ww, hh });
+            foreach (var s in sizes.OrderByDescending(z => z[0] * z[1]))
+                for (int y = 0; y + s[1] <= Rows; y++)
+                    for (int x = 0; x + s[0] <= Cols; x++)
+                    {
+                        if (taken.Any(o => Hit(o, x, y, s[0], s[1]))) continue;
+                        b.X = x; b.Y = y; b.W = s[0]; b.H = s[1];
+                        return true;
+                    }
+            return false;
+        }
+
+        /// <summary>Disposition « en jeu » d'origine : l'essentiel pour jouer, le reste caché.</summary>
+        public static List<BlockPlace> GameDefault() { return Normalize(null, true); }
+
+        /// <summary>La disposition à afficher : celle « en jeu » pendant une partie si le changement automatique est allumé, sinon celle « au repos ».</summary>
+        public static List<BlockPlace> Pick(List<BlockPlace> rest, List<BlockPlace> game, bool auto, bool inGame)
+        {
+            if (auto && inGame) return game == null || game.Count == 0 ? GameDefault() : Normalize(game);
+            return Normalize(rest);
+        }
+
+        public static List<BlockPlace> Copy(List<BlockPlace> l)
+        {
+            return (l ?? new List<BlockPlace>()).Where(b => b != null).Select(b => new BlockPlace { Id = b.Id, Col = b.Col, Hidden = b.Hidden, Big = b.Big, X = b.X, Y = b.Y, W = b.W, H = b.H }).ToList();
+        }
+
+        public static List<BlockPlace> Normalize(List<BlockPlace> saved) { return Normalize(saved, false); }
+
+        /// <summary>
+        /// Remet la liste d'aplomb : chaque bloc connu une seule fois, les inconnus retirés, les nouveaux ajoutés,
+        /// et aucun bloc affiché hors de la grille ou par-dessus un autre. Une disposition en colonnes (version d'avant) est convertie.
+        /// </summary>
+        static List<BlockPlace> Normalize(List<BlockPlace> saved, bool game)
         {
             var res = new List<BlockPlace>();
             var seen = new HashSet<string>();
             foreach (var b in saved ?? new List<BlockPlace>())
             {
                 if (b == null || b.Id == null || !All.Contains(b.Id) || !seen.Add(b.Id)) continue;
-                res.Add(new BlockPlace { Id = b.Id, Col = b.Col == 1 ? 1 : 0, Hidden = b.Hidden, Big = b.Big && Grows(b.Id) });
+                res.Add(new BlockPlace { Id = b.Id, Col = b.Col == 1 ? 1 : 0, Hidden = b.Hidden, X = b.X, Y = b.Y, W = b.W, H = b.H });
             }
+            bool columns = res.Count > 0 && !res.Any(b => OnGrid(b.Id) && b.W > 0);
             foreach (var id in All)
             {
                 if (seen.Contains(id)) continue;
-                // un bloc ajouté par une nouvelle version : après le dernier bloc de sa colonne d'origine
-                var nb = new BlockPlace { Id = id, Col = DefaultCol(id) };
-                int at = res.FindLastIndex(x => Movable(x.Id) && x.Col == nb.Col);
+                var nb = new BlockPlace { Id = id, Col = DefaultCol(id), Hidden = id == Messages || id == Dispos || (game && (id == Serveurs || id == Minuteur)) };
+                int at = res.FindLastIndex(x => x.Col == nb.Col && x.Id != Streams && x.Id != Alertes);
                 res.Insert(at < 0 ? res.Count : at + 1, nb);
+            }
+            if (columns) FromColumns(res);
+            foreach (var b in res.Where(x => OnGrid(x.Id) && x.W <= 0)) SetRect(b, DefaultRect(b.Id, game));
+            var ok = new List<BlockPlace>();
+            foreach (var b in res)
+            {
+                if (!OnGrid(b.Id) || b.Hidden) continue;
+                if ((!Valid(b) || ok.Any(o => Hit(o, b.X, b.Y, b.W, b.H))) && !FindSpot(ok, b)) { b.Hidden = true; continue; }
+                ok.Add(b);
             }
             return res;
         }
 
+        /// <summary>Version d'avant (deux colonnes et les streams au centre) : chaque colonne devient une pile de blocs, dans le même ordre.</summary>
+        static void FromColumns(List<BlockPlace> list)
+        {
+            bool left = false, right = false;
+            for (int col = 0; col < 2; col++)
+            {
+                var blocks = list.Where(b => OnGrid(b.Id) && b.Id != Streams && !b.Hidden && b.Col == col).ToList();
+                if (blocks.Count == 0) continue;
+                if (col == 0) left = true; else right = true;
+                int each = Math.Max(MinH, Rows / blocks.Count), extra = Rows / blocks.Count >= MinH ? Rows % blocks.Count : 0, y = 0;
+                foreach (var b in blocks)
+                {
+                    int h = each + (extra-- > 0 ? 1 : 0);
+                    b.X = col == 0 ? 0 : 8; b.W = col == 0 ? 3 : 4; b.Y = y; b.H = h;   // ce qui dépasse en bas est replacé ensuite
+                    y += h;
+                }
+            }
+            var s = Find(list, Streams);
+            if (s != null && !s.Hidden) { s.X = left ? 3 : 0; s.Y = 0; s.W = Cols - (left ? 3 : 0) - (right ? 4 : 0); s.H = Rows; }
+        }
+
         public static BlockPlace Find(List<BlockPlace> list, string id) { return list.FirstOrDefault(b => b.Id == id); }
-        public static bool Shown(List<BlockPlace> list, string id) { var b = Find(list, id); return b != null && !b.Hidden; }
+        public static bool Shown(List<BlockPlace> list, string id) { var b = Find(list, id); return b != null && !b.Hidden && (!OnGrid(id) || b.W > 0); }
 
-        /// <summary>Blocs visibles d'une colonne, dans l'ordre.</summary>
-        public static List<BlockPlace> Column(List<BlockPlace> list, int col)
-        {
-            return list.Where(b => Movable(b.Id) && !b.Hidden && b.Col == col).ToList();
-        }
-
-        /// <summary>Monte (-1) ou descend (+1) un bloc parmi ceux de sa colonne. Faux s'il est déjà au bout.</summary>
-        public static bool Move(List<BlockPlace> list, string id, int delta)
+        /// <summary>Affiche un bloc caché : à sa dernière place si elle est libre, sinon à la première place libre. Faux s'il n'y a plus de place.</summary>
+        public static bool Show(List<BlockPlace> list, string id)
         {
             var b = Find(list, id);
-            if (b == null || !Movable(id) || delta == 0) return false;
-            var same = list.Where(x => Movable(x.Id) && x.Col == b.Col).ToList();
-            int i = same.IndexOf(b), j = i + (delta < 0 ? -1 : 1);
-            if (j < 0 || j >= same.Count) return false;
-            int a = list.IndexOf(b), c = list.IndexOf(same[j]);
-            list[a] = same[j]; list[c] = b;
+            if (b == null) return false;
+            if (!OnGrid(id)) { b.Hidden = false; return true; }
+            var taken = Placed(list).Where(o => o.Id != id).ToList();
+            if (b.W <= 0) SetRect(b, DefaultRect(id, false));
+            if ((!Valid(b) || taken.Any(o => Hit(o, b.X, b.Y, b.W, b.H))) && !FindSpot(taken, b)) return false;
+            b.Hidden = false;
             return true;
         }
 
-        /// <summary>Change de colonne : le bloc arrive en bas de l'autre colonne.</summary>
-        public static bool SetCol(List<BlockPlace> list, string id, int col)
+        /// <summary>
+        /// Où poser un bloc glissé depuis la palette sur la case (cx, cy) : centré dessus à sa taille si c'est libre,
+        /// sinon le coin sur la case, de plus en plus petit. Null s'il n'y a pas la place.
+        /// </summary>
+        public static int[] FitAt(List<BlockPlace> list, string id, int cx, int cy)
         {
             var b = Find(list, id);
-            col = col == 1 ? 1 : 0;
-            if (b == null || !Movable(id) || b.Col == col) return false;
-            list.Remove(b);
-            b.Col = col;
-            list.Add(b);
+            if (b == null || !OnGrid(id)) return null;
+            var def = DefaultRect(id, false);
+            int w = Math.Min(Cols, b.W >= MinW ? b.W : def[2]), h = Math.Min(Rows, b.H >= MinH ? b.H : def[3]);
+            int x = Math.Max(0, Math.Min(Cols - w, cx - w / 2)), y = Math.Max(0, Math.Min(Rows - h, cy - h / 2));
+            if (Free(list, x, y, w, h, id)) return new[] { x, y, w, h };
+            cx = Math.Max(0, Math.Min(Cols - MinW, cx)); cy = Math.Max(0, Math.Min(Rows - MinH, cy));
+            var sizes = new List<int[]>();
+            for (int hh = Math.Min(h, Rows - cy); hh >= MinH; hh--) for (int ww = Math.Min(w, Cols - cx); ww >= MinW; ww--) sizes.Add(new[] { ww, hh });
+            foreach (var s in sizes.OrderByDescending(z => z[0] * z[1]))
+                if (Free(list, cx, cy, s[0], s[1], id)) return new[] { cx, cy, s[0], s[1] };
+            return null;
+        }
+
+        /// <summary>Pose un bloc (caché ou non) à une place précise. Refusé si elle n'est pas libre.</summary>
+        public static bool PlaceAt(List<BlockPlace> list, string id, int x, int y, int w, int h)
+        {
+            var b = Find(list, id);
+            if (b == null || !OnGrid(id) || !Free(list, x, y, w, h, id)) return false;
+            b.X = x; b.Y = y; b.W = w; b.H = h; b.Hidden = false;
             return true;
+        }
+
+        /// <summary>Ce que donnerait le bloc lâché en (x, y) : 0 rien, 1 il s'y pose (place libre), 2 il échange sa place avec « other ».</summary>
+        public static int DropKind(List<BlockPlace> list, string id, int x, int y, out string other)
+        {
+            other = null;
+            var b = Find(list, id);
+            if (b == null || !OnGrid(id) || b.Hidden) return 0;
+            x = Math.Max(0, Math.Min(Cols - b.W, x)); y = Math.Max(0, Math.Min(Rows - b.H, y));
+            if (x == b.X && y == b.Y) return 0;
+            var hits = Placed(list).Where(o => o.Id != id && Hit(o, x, y, b.W, b.H)).ToList();
+            if (hits.Count == 0) return 1;
+            if (hits.Count > 1) return 0;
+            other = hits[0].Id;
+            return 2;
+        }
+
+        /// <summary>Déplace un bloc (les coordonnées hors grille sont ramenées au bord). Sur un autre bloc, les deux échangent place et taille.</summary>
+        public static bool MoveTo(List<BlockPlace> list, string id, int x, int y)
+        {
+            string other;
+            int kind = DropKind(list, id, x, y, out other);
+            if (kind == 0) return false;
+            var b = Find(list, id);
+            if (kind == 1) { b.X = Math.Max(0, Math.Min(Cols - b.W, x)); b.Y = Math.Max(0, Math.Min(Rows - b.H, y)); return true; }
+            var o = Find(list, other);
+            var mine = new[] { b.X, b.Y, b.W, b.H };
+            SetRect(b, new[] { o.X, o.Y, o.W, o.H });
+            SetRect(o, mine);
+            return true;
+        }
+
+        /// <summary>Change la taille d'un bloc (deux cases au moins, sans sortir de la grille). Refusé si un autre bloc est sur le chemin.</summary>
+        public static bool Resize(List<BlockPlace> list, string id, int w, int h)
+        {
+            var b = Find(list, id);
+            if (b == null || !OnGrid(id) || b.Hidden) return false;
+            w = Math.Max(MinW, Math.Min(Cols - b.X, w)); h = Math.Max(MinH, Math.Min(Rows - b.Y, h));
+            if (!Free(list, b.X, b.Y, w, h, id)) return false;
+            b.W = w; b.H = h;
+            return true;
+        }
+    }
+
+    /// <summary>Une disposition du tableau gardée sous un nom.</summary>
+    public class LayoutPreset
+    {
+        public string Name = "";
+        public List<BlockPlace> Blocks = new List<BlockPlace>();
+    }
+
+    /// <summary>Dispositions enregistrées.</summary>
+    public static class Layouts
+    {
+        public const int Max = 12;
+
+        public static string Clean(string name)
+        {
+            var s = Regex.Replace(name ?? "", @"\s+", " ").Trim();
+            return s.Length > 24 ? s.Substring(0, 24) : s;
+        }
+
+        /// <summary>Enregistre sous ce nom (un nom déjà pris est remplacé). Null si le nom est vide ou s'il y en a déjà douze.</summary>
+        public static LayoutPreset Save(List<LayoutPreset> list, string name, List<BlockPlace> blocks)
+        {
+            name = Clean(name);
+            if (name.Length == 0 || list == null) return null;
+            var p = list.FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase));
+            if (p == null)
+            {
+                if (list.Count >= Max) return null;
+                p = new LayoutPreset { Name = name };
+                list.Add(p);
+            }
+            p.Blocks = blocks ?? new List<BlockPlace>();
+            return p;
+        }
+
+        /// <summary>Celles que le widget « Dispositions » propose (toutes, sauf celles qu'on lui a retirées).</summary>
+        public static List<LayoutPreset> Visible(List<LayoutPreset> list, List<string> hidden)
+        {
+            return (list ?? new List<LayoutPreset>()).Where(p => p != null && (hidden == null || !hidden.Contains(p.Name))).ToList();
+        }
+    }
+
+    /// <summary>Ce que chaque bloc peut afficher ou non (« Personnaliser »).</summary>
+    public static class Parts
+    {
+        public class Def { public string Key, Label; }
+        static Def D(string key, string label) { return new Def { Key = key, Label = label }; }
+
+        public static List<Def> For(string block)
+        {
+            switch (block)
+            {
+                case Blocks.Vocal: return new List<Def> { D("vocal.boutons", "Boutons micro, casque et « Tous à 100 % »"), D("vocal.bandeau", "Bandeau rouge « micro coupé »") };
+                case Blocks.Partie: return new List<Def>
+                {
+                    D("partie.detail", "Durée de la partie et lags signalés"), D("partie.ping", "Ping Internet"), D("partie.box", "Ping de la box"),
+                    D("partie.gpu", "Charge de la carte graphique"), D("partie.gpuc", "Température de la carte graphique"), D("partie.cpuc", "Température du processeur"),
+                    D("partie.ram", "Mémoire libre"), D("partie.courbeping", "Courbe du ping"), D("partie.courbetemp", "Courbe de température")
+                };
+                case Blocks.Actions: return new List<Def> { D("actions.clip", "Clip"), D("actions.capture", "Capture"), D("actions.lag", "Ça lag"), D("actions.texte", "Texte"), D("actions.video", "Vidéo") };
+                case Blocks.Volume: return new List<Def> { D("volume.general", "Volume général"), D("volume.presets", "Préréglages et « Couper tout sauf le jeu »"), D("volume.applis", "Volume de chaque appli") };
+                case Blocks.Minuteur: return new List<Def> { D("minuteur.horloge", "Heure et date"), D("minuteur.rapides", "Boutons 5, 10, 15 et 30 min"), D("minuteur.nouveau", "Minuteur sur mesure (nom, durée, répéter)") };
+                case Blocks.Musique: return new List<Def> { D("musique.titre", "Titre en cours"), D("musique.boutons", "Boutons précédent, lecture, suivant") };
+                case Blocks.Serveurs: return new List<Def> { D("serveurs.eteints", "Serveurs éteints"), D("serveurs.joueurs", "Liste des joueurs connectés") };
+                case Blocks.Streams: return new List<Def> { D("streams.aide", "Texte d'aide quand aucun live n'est ouvert") };
+            }
+            return new List<Def>();
         }
     }
 
@@ -212,6 +461,226 @@ namespace MyDashboard.RegieApp
             int h = (int)t.TotalHours, m = t.Minutes;
             return h > 0 ? h + " h " + m.ToString("00") : m + " min";
         }
+    }
+
+    /// <summary>Un minuteur : nom, durée, répétition, heure de fin (texte, pour survivre à un redémarrage).</summary>
+    public class RTimer
+    {
+        public string Name = "";
+        public int Seconds;
+        public bool Repeat;
+        public string End = "";       // heure de fin, « yyyy-MM-dd HH:mm:ss » ; vide = à l'arrêt
+        public bool Ringing;          // terminé, pas encore vu
+        [ScriptIgnore] public DateTime LastRing;   // dernière sonnerie (rappel tant que ce n'est pas « vu »)
+        [ScriptIgnore] public int Rings;
+
+        const string F = "yyyy-MM-dd HH:mm:ss";
+        [ScriptIgnore]
+        public DateTime? EndTime
+        {
+            get { DateTime d; return DateTime.TryParseExact(End ?? "", F, CultureInfo.InvariantCulture, DateTimeStyles.None, out d) ? d : (DateTime?)null; }
+            set { End = value == null ? "" : value.Value.ToString(F, CultureInfo.InvariantCulture); }
+        }
+    }
+
+    /// <summary>Plusieurs minuteurs en même temps : lancement, fin, répétition. Testé sans horloge réelle.</summary>
+    public static class Timers
+    {
+        public const int MaxCount = 6;
+
+        /// <summary>Lance un minuteur. Null si la durée n'est pas valable ou s'il y en a déjà trop.</summary>
+        public static RTimer Start(List<RTimer> list, string name, int seconds, bool repeat, DateTime now)
+        {
+            if (seconds <= 0 || seconds > Countdown.Max || list.Count >= MaxCount) return null;
+            name = (name ?? "").Trim();
+            if (name.Length > 24) name = name.Substring(0, 24);
+            var t = new RTimer { Name = name, Seconds = seconds, Repeat = repeat };
+            t.EndTime = now.AddSeconds(seconds);
+            list.Add(t);
+            return t;
+        }
+
+        /// <summary>Secondes restantes (0 si terminé ou à l'arrêt).</summary>
+        public static int Left(RTimer t, DateTime now)
+        {
+            var e = t.EndTime;
+            return e == null ? 0 : Math.Max(0, (int)Math.Ceiling((e.Value - now).TotalSeconds));
+        }
+
+        /// <summary>Fait avancer les minuteurs : rend ceux qui viennent de finir. Un minuteur répété repart tout seul
+        /// (une seule sonnerie même si plusieurs tours ont été manqués, PC éteint par exemple).</summary>
+        public static List<RTimer> Tick(List<RTimer> list, DateTime now)
+        {
+            var done = new List<RTimer>();
+            foreach (var t in list)
+            {
+                var e = t.EndTime;
+                if (e == null || e.Value > now) continue;
+                done.Add(t);
+                t.Ringing = true;
+                t.LastRing = now; t.Rings = 1;
+                if (t.Repeat && t.Seconds > 0)
+                {
+                    long missed = (long)((now - e.Value).TotalSeconds / t.Seconds) + 1;
+                    t.EndTime = e.Value.AddSeconds(missed * t.Seconds);
+                }
+                else t.EndTime = null;
+            }
+            return done;
+        }
+
+        /// <summary>« Vu » : la sonnerie s'arrête ; un minuteur non répété disparaît.</summary>
+        public static void Seen(List<RTimer> list, RTimer t)
+        {
+            t.Ringing = false; t.Rings = 0;
+            if (t.EndTime == null) list.Remove(t);
+        }
+
+        public static string Label(RTimer t) { return string.IsNullOrEmpty(t.Name) ? "Minuteur" : t.Name; }
+
+        public const int InsistEvery = 30, InsistMax = 10;
+
+        /// <summary>Rappel : les minuteurs qui sonnent encore et qu'il faut refaire sonner (toutes les 30 s, dix fois au plus).</summary>
+        public static List<RTimer> Insist(List<RTimer> list, DateTime now, bool on)
+        {
+            var res = new List<RTimer>();
+            if (!on) return res;
+            foreach (var t in list)
+            {
+                if (!t.Ringing || t.Rings <= 0 || t.Rings >= InsistMax || (now - t.LastRing).TotalSeconds < InsistEvery) continue;
+                t.LastRing = now; t.Rings++;
+                res.Add(t);
+            }
+            return res;
+        }
+
+        /// <summary>Relus après un redémarrage : les minuteurs abîmés sont retirés.</summary>
+        public static List<RTimer> Clean(List<RTimer> saved)
+        {
+            return (saved ?? new List<RTimer>()).Where(t => t != null && t.Seconds > 0 && t.Seconds <= Countdown.Max && (t.EndTime != null || t.Ringing)).Take(MaxCount).ToList();
+        }
+    }
+
+    /// <summary>Largeur des colonnes tirées à la souris.</summary>
+    public static class Sizes
+    {
+        public const double Min = 200, Max = 640;
+        /// <summary>Largeur enregistrée si elle est valable, sinon celle d'origine.</summary>
+        public static double Width(double saved, double def)
+        {
+            if (double.IsNaN(saved) || saved <= 0) return def;
+            return Math.Max(Min, Math.Min(Max, Math.Round(saved)));
+        }
+    }
+
+    /// <summary>Musique : le titre en cours, lu dans le titre de la fenêtre de Spotify.</summary>
+    public static class Music
+    {
+        /// <summary>« Artiste - Titre » quand Spotify joue ; null quand il est en pause (sa fenêtre s'appelle alors « Spotify… ») ou fermé.</summary>
+        public static string Title(string windowTitle)
+        {
+            var s = (windowTitle ?? "").Trim();
+            if (s.Length == 0 || s.StartsWith("Spotify", StringComparison.OrdinalIgnoreCase)) return null;
+            return s.Length > 90 ? s.Substring(0, 90) + "…" : s;
+        }
+
+        static readonly string[] Browsers = { "chrome", "msedge", "firefox", "opera", "brave", "vivaldi" };
+        static readonly string[] Sites = { "YouTube Music", "YouTube", "SoundCloud", "Deezer" };
+
+        /// <summary>Titre lu dans le titre d'une fenêtre : Spotify, VLC, ou l'onglet affiché d'un navigateur sur un site de musique. Null sinon.</summary>
+        public static string FromWindow(string process, string windowTitle)
+        {
+            var p = (process ?? "").ToLowerInvariant();
+            var s = (windowTitle ?? "").Trim();
+            if (s.Length == 0) return null;
+            if (p == "spotify") return Title(s);
+            if (p == "vlc")
+            {
+                int i = s.LastIndexOf(" - ", StringComparison.Ordinal);
+                return i > 0 && s.IndexOf("VLC", i, StringComparison.OrdinalIgnoreCase) >= 0 ? Title(s.Substring(0, i)) : null;
+            }
+            if (!Browsers.Contains(p)) return null;
+            foreach (var site in Sites)
+            {
+                int i = s.IndexOf(" - " + site, StringComparison.OrdinalIgnoreCase);
+                if (i <= 0) continue;
+                var t = Regex.Replace(s.Substring(0, i), @"^\(\d+\+?\)\s*", "").Trim();   // « (3) Titre » : le compteur de notifications
+                return t.Length == 0 ? null : Title(t) + "  ·  " + site;
+            }
+            return null;
+        }
+    }
+
+    /// <summary>Volume réglé pour chaque personne du vocal, retenu d'une fois sur l'autre.</summary>
+    public static class Voices
+    {
+        static int Clamp(int v) { return Math.Max(0, Math.Min(200, v)); }
+
+        /// <summary>Le volume à remettre à quelqu'un qui arrive ; null si rien n'est retenu ou s'il l'a déjà.</summary>
+        public static int? ToApply(Dictionary<string, int> saved, string id, int current)
+        {
+            int v;
+            if (saved == null || id == null || !saved.TryGetValue(id, out v)) return null;
+            v = Clamp(v);
+            return v == current ? (int?)null : v;
+        }
+
+        /// <summary>100 % est le réglage d'origine : inutile de le retenir.</summary>
+        public static void Remember(Dictionary<string, int> saved, string id, int volume)
+        {
+            if (saved == null || string.IsNullOrEmpty(id)) return;
+            if (Clamp(volume) == 100) { saved.Remove(id); return; }
+            if (!saved.ContainsKey(id) && saved.Count >= 300) saved.Remove(saved.Keys.First());
+            saved[id] = Clamp(volume);
+        }
+    }
+
+    /// <summary>Derniers messages reçus de Discord, gardés tant que MyDashboard est ouvert.</summary>
+    public class KeptMessage { public string Title = "", Body = "", IconUrl; public DateTime When; }
+
+    public static class Recent
+    {
+        public const int Max = 10;
+        /// <summary>Ajoute en tête ; au-delà de dix, les plus anciens partent. Un message identique au précédent n'est pas répété.</summary>
+        public static bool Add(List<KeptMessage> list, KeptMessage m)
+        {
+            if (m == null || (string.IsNullOrWhiteSpace(m.Title) && string.IsNullOrWhiteSpace(m.Body))) return false;
+            if (list.Count > 0 && list[0].Title == m.Title && list[0].Body == m.Body && (m.When - list[0].When).TotalSeconds < 5) return false;
+            list.Insert(0, m);
+            while (list.Count > Max) list.RemoveAt(list.Count - 1);
+            return true;
+        }
+
+        public static string Ago(DateTime when, DateTime now)
+        {
+            var d = now - when;
+            if (d.TotalSeconds < 60) return "à l'instant";
+            if (d.TotalMinutes < 60) return "il y a " + (int)d.TotalMinutes + " min";
+            return when.ToString("HH:mm");
+        }
+    }
+
+    /// <summary>Petite courbe du ping (deux dernières minutes).</summary>
+    public static class Spark
+    {
+        /// <summary>Points de la courbe dans un cadre w × h. Une mesure perdue (valeur négative) monte tout en haut.
+        /// L'échelle va au moins jusqu'à 100 ms, pour qu'un ping stable ne paraisse pas en dents de scie.</summary>
+        public static List<KeyValuePair<double, double>> Points(IList<double> ms, double w, double h)
+        {
+            var res = new List<KeyValuePair<double, double>>();
+            if (ms == null || ms.Count < 2 || w <= 0 || h <= 0) return res;
+            double top = Math.Max(100, ms.Max());
+            for (int i = 0; i < ms.Count; i++)
+            {
+                double v = ms[i] < 0 ? top : Math.Min(top, ms[i]);
+                res.Add(new KeyValuePair<double, double>(w * i / (ms.Count - 1), h - h * v / top));
+            }
+            return res;
+        }
+
+        /// <summary>Le pire ping de la série (pertes à part), pour la légende.</summary>
+        public static double Worst(IList<double> ms) { return ms == null || !ms.Any(v => v >= 0) ? 0 : ms.Where(v => v >= 0).Max(); }
+        public static int Lost(IList<double> ms) { return ms == null ? 0 : ms.Count(v => v < 0); }
     }
 
     /// <summary>Rythme des échanges avec Discord : ne rien demander quand ça ne sert à rien.</summary>

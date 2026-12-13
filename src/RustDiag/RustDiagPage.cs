@@ -28,13 +28,19 @@ namespace MyDashboard.RustDiagApp
         public static RustDiagPage Live;
 
         /// <summary>La partie suivie en ce moment, pour la Régie : null hors partie.</summary>
-        public class LiveGame { public string Game, Exe; public DateTime Started; public Sample Last; public int Lags; }
+        public class LiveGame { public string Game, Exe; public DateTime Started; public Sample Last; public int Lags;
+            /// <summary>Ping Internet des deux dernières minutes, du plus ancien au plus récent ; -1 = mesure perdue.</summary>
+            public List<double> Pings = new List<double>();
+            /// <summary>Température de la carte graphique sur les mêmes mesures.</summary>
+            public List<double> Temps = new List<double>(); }
 
         public static LiveGame Snapshot()
         {
             var p = Live;
             if (p == null || !p.recording) return null;
-            return new LiveGame { Game = p.GameName, Exe = p.sampler.GameExe, Started = p.started, Last = p.samples.LastOrDefault(), Lags = p.drops.Count };
+            var g = new LiveGame { Game = p.GameName, Exe = p.sampler.GameExe, Started = p.started, Last = p.samples.LastOrDefault(), Lags = p.drops.Count };
+            for (int i = Math.Max(0, p.samples.Count - 60); i < p.samples.Count; i++) { var s = p.samples[i]; if (s.HasNet) g.Pings.Add(s.NetLost > 0 ? -1 : s.NetMs); if (s.HasGpu && s.GpuC > 0) g.Temps.Add(s.GpuC); }
+            return g;
         }
 
         /// <summary>« Ça lag là » demandé d'ailleurs (bouton de la Régie). Faux s'il n'y a pas de partie suivie.</summary>

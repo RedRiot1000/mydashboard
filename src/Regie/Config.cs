@@ -24,6 +24,20 @@ namespace MyDashboard.RegieApp
         public bool DebugVoice;                // journal brut des événements vocaux (discord-vocal.log) : éteint sauf recherche de panne
         public List<BlockPlace> Layout = new List<BlockPlace>();   // ordre, colonne, caché, grand
         public List<VolPreset> Presets = new List<VolPreset>();
+        public List<BlockPlace> LayoutGame = new List<BlockPlace>();   // disposition « en jeu » (vide = celle d'origine)
+        public Dictionary<string, int> UserVolumes = new Dictionary<string, int>();   // volume réglé par personne du vocal (identifiant Discord)
+        public List<string> PartsOff = new List<string>();          // morceaux de blocs cachés (« Personnaliser »)
+        public List<LayoutPreset> LayoutPresets = new List<LayoutPreset>();   // dispositions enregistrées
+        public List<string> DispoHidden = new List<string>();       // dispositions que le widget « Dispositions » ne propose pas
+        public int ToastPlace = 4, ToastFrom;  // notifications : où elles apparaissent (4 = en bas au milieu), de quel côté elles arrivent
+        public int TimerSound;                 // 0 = trois bips, 1 = son de Windows, 2 = aucun son
+        public bool TimerInsist = true;        // refaire sonner tant que le minuteur n'est pas « vu »
+        public bool NoFocus = true;            // sur l'écran 2, un clic ne prend pas la main au jeu
+        public bool AutoLayout;                // passer à la disposition « en jeu » quand une partie commence
+        public double LeftW, RightW;           // largeur des colonnes sur l'écran 2 (0 = d'origine)
+        public double LeftWPage, RightWPage;   // … et dans la page de MyDashboard
+        public List<RTimer> Timers = new List<RTimer>();
+        public int LastTimer = 300;            // dernière durée lancée (raccourci « minuteur »)
 
         public static string Dir
         {

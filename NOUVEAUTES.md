@@ -3,6 +3,25 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.6.9 — 13 décembre 2026
+- **Régie : les blocs se placent comme des widgets.** Plus de colonnes : une grille libre, et un éditeur (bouton « Organiser », la grille en haut du tableau).
+  - **Déplacer, redimensionner, échanger** : glisse un bloc, tire son coin, lâche-le sur un autre pour échanger leur place. Pendant ce temps, les blocs se remplissent d'exemples pour voir à quoi ils ressemblent.
+  - **Palette de widgets** : les blocs absents du tableau se glissent dessus, ou se posent d'un clic. « Tout enlever » vide le tableau pour le refaire.
+  - **Personnaliser un bloc** : sa roue dentée choisit ce qu'il affiche (chaque mesure de la partie, chaque bouton d'action, etc.).
+  - **Dispositions enregistrées** : garde un rangement sous un nom et reprends-le d'un clic. Nouveau widget « Dispositions » pour en changer depuis le tableau.
+  - **Autre disposition pendant une partie** (réglages de la Régie) : le tableau change tout seul quand une partie commence.
+  - **Notifications** : six places possibles et cinq sens d'arrivée, dans les réglages de la Régie.
+- **Régie : nouveaux blocs et réglages.**
+  - **Cliquer sans quitter le jeu** : sur l'écran 2, un clic sur la Régie ne prend plus la main au jeu (case à décocher dans les réglages si un bouton ne réagit plus).
+  - **Raccourcis clavier** (Réglages › Raccourcis) : micro, casque, préréglage de volume, minuteur, « couper tout sauf le jeu ».
+  - **Musique** : précédent, lecture/pause, suivant ; le titre s'affiche pour Spotify et le navigateur.
+  - **Messages Discord** : les dix derniers messages reçus.
+  - **Partie en cours** : courbes du ping et de la température.
+  - **Minuteurs** : plusieurs à la fois, avec un nom, une répétition, une sonnerie au choix et un rappel tant que tu n'as pas cliqué sur « Vu ».
+  - **Mes serveurs** : démarrer, envoyer un message, sauvegarder, voir et expulser les joueurs.
+  - **Vocal** : bandeau rouge quand ton micro est coupé, « Tous à 100 % », et le volume de chaque personne est retenu.
+  - Rien de tout ça n'a encore été essayé avec le vrai Discord, un vrai jeu ou un vrai serveur allumé.
+
 ## 0.6.8 — 13 décembre 2026
 - **Régie : un vrai tableau de bord de jeu.** Rien de tout ça n'a encore été essayé avec le vrai Discord, un vrai jeu ou un vrai serveur allumé.
   - **Partie en cours** : le jeu suivi par « Pourquoi ça lag ? », sa durée, les lags signalés, ping Internet et box, charge et température de la carte graphique, température du processeur, RAM libre. Orange ou rouge quand ça se dégrade.

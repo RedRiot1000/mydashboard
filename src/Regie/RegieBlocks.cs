@@ -20,83 +20,6 @@ namespace MyDashboard.RegieApp
     {
         static readonly Brush Orange = new SolidColorBrush(Ui.Rgb(0xFB, 0xBF, 0x24));
 
-        // ===================== Mise en place des blocs =====================
-
-        List<BlockPlace> layout;
-        Grid leftCol, rightCol;
-        FrameworkElement streamsCard;
-        readonly Dictionary<string, FrameworkElement> blockViews = new Dictionary<string, FrameworkElement>();
-
-        /// <summary>Blocs visibles, par colonne (pour les tests) : « vocal,partie | actions,volume ».</summary>
-        public string LayoutText
-        {
-            get { return string.Join(",", Blocks.Column(layout, 0).Select(b => b.Id)) + " | " + string.Join(",", Blocks.Column(layout, 1).Select(b => b.Id)); }
-        }
-        public int BlockCount { get { return blockViews.Count; } }
-
-        void BuildBody()
-        {
-            layout = Blocks.Normalize(config.Layout);
-            body = new Grid();
-            Grid.SetRow(body, 1);
-            for (int i = 0; i < 5; i++) body.ColumnDefinitions.Add(new ColumnDefinition());
-            leftCol = new Grid(); Grid.SetColumn(leftCol, 0); body.Children.Add(leftCol);
-            streamsCard = (FrameworkElement)BuildStreamsPanel(); Grid.SetColumn(streamsCard, 2); body.Children.Add(streamsCard);
-            rightCol = new Grid(); Grid.SetColumn(rightCol, 4); body.Children.Add(rightCol);
-
-            blockViews[Blocks.Vocal] = (FrameworkElement)BuildVoicePanel();
-            blockViews[Blocks.Partie] = (FrameworkElement)BuildGamePanel();
-            blockViews[Blocks.Serveurs] = (FrameworkElement)BuildServersPanel();
-            blockViews[Blocks.Actions] = (FrameworkElement)BuildActionsPanel();
-            blockViews[Blocks.Volume] = (FrameworkElement)BuildVolumePanel();
-            blockViews[Blocks.Minuteur] = (FrameworkElement)BuildTimerPanel();
-            Children.Add(body);
-
-            var strip = BuildAlertsStrip();
-            Grid.SetRow(strip, 2);
-            Children.Add(strip);
-            ApplyLayout();
-        }
-
-        /// <summary>Range les blocs dans leurs colonnes, dans l'ordre choisi.</summary>
-        void ApplyLayout()
-        {
-            leftCol.Children.Clear(); leftCol.RowDefinitions.Clear();
-            rightCol.Children.Clear(); rightCol.RowDefinitions.Clear();
-            for (int c = 0; c < 2; c++)
-            {
-                var grid = c == 0 ? leftCol : rightCol;
-                var list = Blocks.Column(layout, c);
-                int r = 0;
-                foreach (var b in list)
-                {
-                    var v = blockViews[b.Id];
-                    grid.RowDefinitions.Add(new RowDefinition { Height = Blocks.Grows(b.Id) ? new GridLength(b.Big ? 2 : 1, GridUnitType.Star) : GridLength.Auto });
-                    v.Margin = new Thickness(0, 0, 0, r == list.Count - 1 ? 0 : 14);
-                    Grid.SetRow(v, r++);
-                    grid.Children.Add(v);
-                }
-                // aucun bloc qui s'étire : une ligne vide prend le reste, les blocs gardent la hauteur de leur contenu
-                if (!list.Any(b => Blocks.Grows(b.Id))) grid.RowDefinitions.Add(new RowDefinition());
-            }
-            ApplyWidths();
-            if (alertsStrip != null && !Blocks.Shown(layout, Blocks.Alertes)) alertsStrip.Visibility = Visibility.Collapsed;
-        }
-
-        void ApplyWidths()
-        {
-            if (body == null || layout == null) return;
-            bool left = Blocks.Column(layout, 0).Count > 0, right = Blocks.Column(layout, 1).Count > 0, mid = Blocks.Shown(layout, Blocks.Streams);
-            var star = new GridLength(1, GridUnitType.Star);
-            var none = new GridLength(0);
-            body.ColumnDefinitions[0].Width = !left ? none : mid ? new GridLength(onScreen ? 280 : 250) : star;
-            body.ColumnDefinitions[1].Width = left && mid ? new GridLength(14) : none;
-            body.ColumnDefinitions[2].Width = mid ? star : none;
-            body.ColumnDefinitions[3].Width = right && (mid || left) ? new GridLength(14) : none;
-            body.ColumnDefinitions[4].Width = !right ? none : mid ? new GridLength(onScreen ? 380 : 330) : star;
-            streamsCard.Visibility = mid ? Visibility.Visible : Visibility.Collapsed;
-        }
-
         // ===================== Petites briques =====================
 
         class Stat { public TextBlock Value; public Border Box; }
@@ -144,6 +67,7 @@ namespace MyDashboard.RegieApp
 
         TextBlock gameTitle, gameSub;
         UniformGrid gameStats;
+        SparkView pingSpark, tempSpark;
         Stat stPing, stBox, stGpu, stGpuC, stCpuC, stRam;
 
         UIElement BuildGamePanel()
@@ -153,22 +77,28 @@ namespace MyDashboard.RegieApp
             gameTitle = Ui.Label("Aucune partie suivie", 15, Ui.Text, FontWeights.SemiBold);
             sp.Children.Add(gameTitle);
             gameSub = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Ui.Dim, FontSize = 12, Margin = new Thickness(0, 3, 0, 0) };
-            sp.Children.Add(gameSub);
+            sp.Children.Add(Part("partie.detail", gameSub));
             gameStats = new UniformGrid { Columns = 3, Margin = new Thickness(0, 10, -6, -6) };
             stPing = MakeStat("Internet"); stBox = MakeStat("Box"); stGpu = MakeStat("Graphique");
             stGpuC = MakeStat("T° graph."); stCpuC = MakeStat("T° proc."); stRam = MakeStat("RAM libre");
-            foreach (var s in new[] { stPing, stBox, stGpu, stGpuC, stCpuC, stRam }) gameStats.Children.Add(s.Box);
+            var statKeys = new[] { "partie.ping", "partie.box", "partie.gpu", "partie.gpuc", "partie.cpuc", "partie.ram" };
+            var statList = new[] { stPing, stBox, stGpu, stGpuC, stCpuC, stRam };
+            for (int i = 0; i < statList.Length; i++) gameStats.Children.Add(Part(statKeys[i], statList[i].Box));
             sp.Children.Add(gameStats);
+            // petites courbes : les dernières mesures, pour voir un pic et pas seulement une valeur
+            pingSpark = MakeSpark(); sp.Children.Add(Part("partie.courbeping", pingSpark.Box));
+            tempSpark = MakeSpark(); sp.Children.Add(Part("partie.courbetemp", tempSpark.Box));
             ShowGame(null, -1, false);
             return Ui.Card(sp);
         }
 
         void RefreshGame()
         {
-            if (!Blocks.Shown(layout, Blocks.Partie)) return;
             RustDiagApp.RustDiagPage.LiveGame g = null;
             double cpu = -1;
             try { g = RustDiagApp.RustDiagPage.Snapshot(); } catch { }
+            PickLayout(g != null);   // disposition « en jeu » ou « au repos »
+            if (!Blocks.Shown(layout, Blocks.Partie)) return;
             if (g != null) { try { var sn = MonPcApp.Sensors.Latest(); if (sn != null) cpu = sn.CpuTemp; } catch { } }
             ShowGame(g, cpu, RustDiagApp.RustDiagPage.Live != null);
         }
@@ -183,8 +113,17 @@ namespace MyDashboard.RegieApp
                     ? "Lance un jeu : il est repéré tout seul, et ses mesures s'affichent ici."
                     : "Ouvre « Pourquoi ça lag ? » une fois : le suivi des parties démarre ensuite tout seul.";
                 gameStats.Visibility = Visibility.Collapsed;
+                pingSpark.Box.Visibility = Visibility.Collapsed; tempSpark.Box.Visibility = Visibility.Collapsed;
                 return;
             }
+            int lost = Spark.Lost(g.Pings);
+            double worst = Spark.Worst(g.Pings);
+            ShowSpark(pingSpark, g.Pings, lost > 0 ? Ui.Red : worst >= 150 ? Orange : Ui.Accent,
+                "Ping : " + g.Pings.Count + " dernières mesures  ·  pire " + Math.Round(worst) + " ms" + (lost == 0 ? "" : lost == 1 ? "  ·  1 perdue" : "  ·  " + lost + " perdues"));
+            double hot = Spark.Worst(g.Temps);
+            int heat = GameText.TempLevel(hot, false);
+            ShowSpark(tempSpark, g.Temps, heat >= 2 ? Ui.Red : heat == 1 ? Orange : Ui.Green,
+                "Carte graphique : " + g.Temps.Count + " dernières mesures  ·  max " + Math.Round(hot) + " °C");
             gameTitle.Text = g.Game ?? "Jeu";
             gameSub.Text = "Depuis " + Countdown.Span(DateTime.Now - g.Started) + "  ·  "
                          + (g.Lags == 0 ? "aucun lag signalé" : g.Lags == 1 ? "1 lag signalé" : g.Lags + " lags signalés");
@@ -218,11 +157,11 @@ namespace MyDashboard.RegieApp
             var sp = new StackPanel();
             sp.Children.Add(Ui.SectionTitle("ACTIONS"));
             var wrap = new WrapPanel { Margin = new Thickness(0, 0, -6, -6) };
-            wrap.Children.Add(ActionButton("", "Clip", "Garder les dernières secondes (tampon de clips de Capture)", DoClip));
-            wrap.Children.Add(ActionButton("", "Capture", "Capture de l'écran principal", DoShot));
-            wrap.Children.Add(ActionButton("", "Ça lag", "Signaler un lag dans la partie suivie", DoLag));
-            wrap.Children.Add(ActionButton("", "Texte", "Lire le texte d'une zone de l'écran", DoText));
-            wrap.Children.Add(ActionButton("", "Vidéo", "Lancer ou arrêter l'enregistrement vidéo", DoRecord));
+            wrap.Children.Add(Part("actions.clip", ActionButton("", "Clip", "Garder les dernières secondes (tampon de clips de Capture)", DoClip)));
+            wrap.Children.Add(Part("actions.capture", ActionButton("", "Capture", "Capture de l'écran principal", DoShot)));
+            wrap.Children.Add(Part("actions.lag", ActionButton("", "Ça lag", "Signaler un lag dans la partie suivie", DoLag)));
+            wrap.Children.Add(Part("actions.texte", ActionButton("", "Texte", "Lire le texte d'une zone de l'écran", DoText)));
+            wrap.Children.Add(Part("actions.video", ActionButton("", "Vidéo", "Lancer ou arrêter l'enregistrement vidéo", DoRecord)));
             sp.Children.Add(wrap);
             actionNote = Note();
             actionNote.Margin = new Thickness(0, 8, 0, 0);
@@ -277,212 +216,6 @@ namespace MyDashboard.RegieApp
             bool was = CaptureApp.Capturer.Recording;
             var t = CaptureApp.Capturer.ToggleRecord();
             Say(actionNote, was ? "Arrêt de la vidéo demandé." : "Lancement de la vidéo demandé.", false);
-        }
-
-        // ===================== Mes serveurs =====================
-
-        StackPanel serverList;
-        string armedStop;
-        DateTime armedAt;
-
-        public class SrvRow { public string Id, Name, Info; public bool Busy; }
-
-        UIElement BuildServersPanel()
-        {
-            var sp = new StackPanel();
-            sp.Children.Add(Ui.SectionTitle("MES SERVEURS"));
-            serverList = new StackPanel();
-            sp.Children.Add(new ScrollViewer { Content = serverList, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = 190 });
-            ShowServers(new List<SrvRow>());
-            return Ui.Card(sp);
-        }
-
-        /// <summary>Serveurs allumés (ou en train de démarrer / s'arrêter), avec joueurs et mémoire.</summary>
-        static List<SrvRow> ReadServers()
-        {
-            var res = new List<SrvRow>();
-            List<ServeursApp.ServerEntry> all;
-            lock (ServeursApp.Servers.Gate) all = ServeursApp.Servers.Data.Servers.ToList();
-            foreach (var e in all)
-            {
-                var rt = ServeursApp.Servers.Rt(e.Id);
-                var st = rt.State;
-                if (st != ServeursApp.ServerState.Online && st != ServeursApp.ServerState.Starting && st != ServeursApp.ServerState.Stopping) continue;
-                var players = rt.Players ?? rt.LogPlayers;
-                string info = st == ServeursApp.ServerState.Starting ? "Démarrage…" : st == ServeursApp.ServerState.Stopping ? "Arrêt en cours…"
-                            : players != null ? ServerPlayers(players.Count, e.MaxPlayers) : "En ligne";
-                if (rt.Ram > 0) info += "  ·  " + ServeursApp.Servers.Gb(rt.Ram);
-                res.Add(new SrvRow { Id = e.Id, Name = e.Name, Info = info, Busy = st != ServeursApp.ServerState.Online });
-            }
-            return res;
-        }
-
-        public static string ServerPlayers(int n, int max)
-        {
-            return n + (max > 0 ? "/" + max : "") + (n > 1 ? " joueurs" : " joueur");
-        }
-
-        void RefreshServers()
-        {
-            if (!Blocks.Shown(layout, Blocks.Serveurs)) return;
-            Task.Run(() => { try { return ReadServers(); } catch { return new List<SrvRow>(); } })
-                .ContinueWith(t => Ui_(() => ShowServers(t.Result)));
-        }
-
-        void ShowServers(List<SrvRow> rows)
-        {
-            serverList.Children.Clear();
-            if (rows.Count == 0)
-            {
-                serverList.Children.Add(new TextBlock { Text = "Aucun serveur allumé.", Foreground = Ui.Dim, FontSize = 12.5 });
-                return;
-            }
-            foreach (var row in rows)
-            {
-                var r = row;
-                var g = new Grid { Margin = new Thickness(0, 0, 0, 8) };
-                g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                g.ColumnDefinitions.Add(new ColumnDefinition());
-                g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                g.Children.Add(new Ellipse { Width = 8, Height = 8, Fill = r.Busy ? Orange : Ui.Green, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 9, 0) });
-                var mid = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-                mid.Children.Add(Ui.Label(r.Name, 13.5, Ui.Text, FontWeights.SemiBold));
-                mid.Children.Add(Ui.Label(r.Info, 11.5, Ui.Dim, FontWeights.Normal));
-                Grid.SetColumn(mid, 1); g.Children.Add(mid);
-                if (!r.Busy)
-                {
-                    bool armed = armedStop == r.Id && (DateTime.Now - armedAt).TotalSeconds < 5;
-                    var stop = Chip(armed ? "Confirmer l'arrêt" : "Arrêter", () => StopServer(r), armed, "Arrêt propre : le monde est sauvegardé avant");
-                    stop.Margin = new Thickness(8, 0, 0, 0); stop.VerticalAlignment = VerticalAlignment.Center;
-                    Grid.SetColumn(stop, 2); g.Children.Add(stop);
-                }
-                serverList.Children.Add(g);
-            }
-        }
-
-        /// <summary>Deux clics : le premier arme (5 s), le second arrête proprement.</summary>
-        void StopServer(SrvRow r)
-        {
-            if (still) return;
-            if (armedStop != r.Id || (DateTime.Now - armedAt).TotalSeconds >= 5)
-            {
-                armedStop = r.Id; armedAt = DateTime.Now;
-                RefreshServers();
-                return;
-            }
-            armedStop = null;
-            var e = ServeursApp.Servers.Find(r.Id);
-            if (e == null) return;
-            Task.Run(() => { try { return ServeursApp.Servers.Stop(e); } catch (Exception ex) { return ex.Message; } })
-                .ContinueWith(t => Ui_(() =>
-                {
-                    if (!string.IsNullOrEmpty(t.Result)) Toast(new DiscordNotification { Title = "Serveur « " + r.Name + " »", Body = t.Result });
-                    RefreshServers();
-                }));
-        }
-
-        // ===================== Horloge et minuteur =====================
-
-        TextBlock bigClock, dateText, timerText;
-        TextBox timerBox;
-        FrameworkElement timerSetup, timerStop;
-        Border timerCard;
-        DateTime? timerEnd;
-        bool ringing;
-
-        UIElement BuildTimerPanel()
-        {
-            var sp = new StackPanel();
-            var top = new Grid();
-            top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            top.ColumnDefinitions.Add(new ColumnDefinition());
-            bigClock = Ui.Label(DateTime.Now.ToString("HH:mm"), 30, Ui.Text, FontWeights.SemiBold);
-            top.Children.Add(bigClock);
-            dateText = Ui.Label(DateText(DateTime.Now), 12.5, Ui.Dim, FontWeights.Normal);
-            dateText.VerticalAlignment = VerticalAlignment.Bottom; dateText.Margin = new Thickness(12, 0, 0, 6);
-            Grid.SetColumn(dateText, 1); top.Children.Add(dateText);
-            sp.Children.Add(top);
-
-            timerText = Ui.Label("", 22, Ui.Text, FontWeights.SemiBold);
-            timerText.Margin = new Thickness(0, 8, 0, 6); timerText.Visibility = Visibility.Collapsed;
-            sp.Children.Add(timerText);
-
-            var setup = new WrapPanel { Margin = new Thickness(0, 10, -6, -6) };
-            foreach (var min in new[] { 5, 10, 15, 30 }) { int m = min; setup.Children.Add(Chip(m + " min", () => StartTimer(m * 60), false)); }
-            timerBox = new TextBox
-            {
-                Width = 74, Background = Ui.Bg, Foreground = Ui.Text, BorderBrush = Ui.PanelLine, CaretBrush = Ui.Text, FontSize = 12.5,
-                Padding = new Thickness(7, 4, 7, 4), Margin = new Thickness(0, 0, 6, 6), VerticalContentAlignment = VerticalAlignment.Center,
-                ToolTip = "Une durée : 20 (minutes), 2:30, 1h15, 90s"
-            };
-            timerBox.KeyDown += (s, e) => { if (e.Key == Key.Enter) { StartTimer(Countdown.Parse(timerBox.Text)); e.Handled = true; } };
-            setup.Children.Add(timerBox);
-            setup.Children.Add(Chip("Lancer", () => StartTimer(Countdown.Parse(timerBox.Text)), true));
-            timerSetup = setup;
-            sp.Children.Add(setup);
-
-            var stop = Chip("Arrêter le minuteur", StopTimer, false);
-            stop.HorizontalAlignment = HorizontalAlignment.Left; stop.Visibility = Visibility.Collapsed;
-            timerStop = stop;
-            sp.Children.Add(stop);
-            timerCard = Ui.Card(sp);
-            return timerCard;
-        }
-
-        static string DateText(DateTime d)
-        {
-            var s = d.ToString("dddd d MMMM", System.Globalization.CultureInfo.GetCultureInfo("fr-FR"));
-            return char.ToUpper(s[0]) + s.Substring(1);
-        }
-
-        void TickClock()
-        {
-            var now = DateTime.Now;
-            bigClock.Text = now.ToString("HH:mm");
-            dateText.Text = DateText(now);
-            if (timerEnd == null) return;
-            int left = (int)Math.Ceiling((timerEnd.Value - now).TotalSeconds);
-            if (left <= 0) Ring(); else timerText.Text = Countdown.Format(left);
-        }
-
-        void StartTimer(int seconds)
-        {
-            if (seconds <= 0)
-            {
-                timerText.Text = "Durée non comprise"; timerText.Foreground = Orange; timerText.FontSize = 13; timerText.Visibility = Visibility.Visible;
-                return;
-            }
-            timerEnd = DateTime.Now.AddSeconds(seconds);
-            ringing = false;
-            timerText.Text = Countdown.Format(seconds);
-            ShowTimerState();
-        }
-
-        void StopTimer()
-        {
-            timerEnd = null; ringing = false;
-            ShowTimerState();
-        }
-
-        void Ring()
-        {
-            timerEnd = null; ringing = true;
-            ShowTimerState();
-            if (still) return;
-            Task.Run(() => { try { for (int i = 0; i < 3; i++) { Console.Beep(988, 180); Thread.Sleep(90); } } catch { } });
-            Toast(new DiscordNotification { Title = "Minuteur", Body = "Le temps est écoulé." });
-        }
-
-        void ShowTimerState()
-        {
-            bool on = timerEnd != null;
-            timerText.FontSize = 22;
-            timerText.Foreground = ringing ? Orange : Ui.Text;
-            if (ringing) timerText.Text = "Temps écoulé";
-            timerText.Visibility = on || ringing ? Visibility.Visible : Visibility.Collapsed;
-            timerSetup.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
-            timerStop.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
-            timerCard.BorderBrush = ringing ? Orange : Ui.PanelLine;
         }
 
         // ===================== Alertes =====================
@@ -613,7 +346,7 @@ namespace MyDashboard.RegieApp
             };
             box.KeyDown += (s, e) => { if (e.Key == Key.Enter || e.Key == Key.Escape) { e.Handled = true; commit(); } };
             box.LostKeyboardFocus += (s, e) => commit();
-            box.Loaded += (s, e) => { box.Focus(); box.SelectAll(); };
+            box.Loaded += (s, e) => { WantKeyboard(); box.Focus(); box.SelectAll(); };
             return box;
         }
 
@@ -709,7 +442,9 @@ namespace MyDashboard.RegieApp
             deafBtn = Ui.Button(deafGlyph, () => ToggleSelf(false), Ui.Hover, Ui.Track, 9);
             deafBtn.Width = 44; deafBtn.Height = 34;
             selfRow.Children.Add(micBtn); selfRow.Children.Add(deafBtn);
-            sp.Children.Add(selfRow);
+            selfRow.Children.Add(BuildResetVolumes());
+            sp.Children.Add(Part("vocal.boutons", selfRow));
+            sp.Children.Add(Part("vocal.bandeau", BuildMutedBanner()));
             grantBtn = Chip("Autoriser le contrôle du vocal", Reauthorize, true,
                 "Discord redemande ton accord, cette fois avec le droit de couper ton micro et de régler le volume des autres");
             grantBtn.HorizontalAlignment = HorizontalAlignment.Left; grantBtn.Margin = new Thickness(0, 8, 0, 0);
@@ -730,7 +465,9 @@ namespace MyDashboard.RegieApp
             bool write = still || (discord != null && discord.CanWrite);
             selfRow.Visibility = ready ? Visibility.Visible : Visibility.Collapsed;
             grantBtn.Visibility = ready && !write ? Visibility.Visible : Visibility.Collapsed;
+            if (resetVol != null) resetVol.Visibility = ready && write ? Visibility.Visible : Visibility.Collapsed;
             if (!ready) Say(voiceNote, null, false);
+            ShowMutedBanner();
         }
 
         void ShowSelfVoice(bool mute, bool deaf)
@@ -739,21 +476,24 @@ namespace MyDashboard.RegieApp
             micGlyph.Foreground = mute || deaf ? Ui.Red : Ui.Text;
             deafGlyph.Foreground = deaf ? Ui.Red : Ui.Text;
             micBtn.ToolTip = mute ? "Ton micro est coupé : cliquer pour le remettre" : "Couper ton micro";
+            ShowMutedBanner();
             deafBtn.ToolTip = deaf ? "Ton casque est coupé : cliquer pour le remettre" : "Couper ton casque (tu n'entends plus personne)";
         }
 
-        void ToggleSelf(bool mic)
+        void ToggleSelf(bool mic, bool fromKey = false)
         {
             if (still) return;
             var d = discord;
-            if (d == null || !d.Ready) { Say(voiceNote, "Discord n'est pas connecté.", true); return; }
-            if (!d.CanWrite) { Say(voiceNote, "Il manque l'accord de Discord : clique sur « Autoriser le contrôle du vocal ».", true); return; }
+            Action<string> bad = text => { Say(voiceNote, text, true); if (fromKey) KeySay("Régie : " + text); };
+            if (d == null || !d.Ready) { bad("Discord n'est pas connecté."); return; }
+            if (!d.CanWrite) { bad("Il manque l'accord de Discord : clique sur « Autoriser le contrôle du vocal » dans la Régie."); return; }
             bool target = mic ? !selfMute : !selfDeaf;
             Task.Run(() => mic ? d.SetSelf(target, null) : d.SetSelf(null, target)).ContinueWith(t => Ui_(() =>
             {
                 if (discord != d) return;
-                if (t.Result != null) { Say(voiceNote, "Discord a refusé : " + t.Result, true); return; }
+                if (t.Result != null) { bad("Discord a refusé : " + t.Result); return; }
                 Say(voiceNote, null, false);
+                if (fromKey) KeySay(mic ? (target ? "Micro coupé" : "Micro remis") : (target ? "Casque coupé" : "Casque remis"));
                 // Discord renvoie aussi le nouvel état ; on l'affiche sans l'attendre
                 if (mic) ShowSelfVoice(target, selfDeaf); else ShowSelfVoice(selfMute, target);
             }));
@@ -820,6 +560,7 @@ namespace MyDashboard.RegieApp
         {
             var d = discord;
             if (still || d == null) return;
+            if (volume != null) RememberVolume(id, volume.Value);
             lock (userQueue)
             {
                 UserChange c;
@@ -846,70 +587,6 @@ namespace MyDashboard.RegieApp
             });
         }
 
-        // ===================== Réglages : les blocs =====================
-
-        /// <summary>Colonne « Blocs » des réglages : afficher, colonne, ordre, taille. Travaille sur une copie rendue par <paramref name="result"/>.</summary>
-        FrameworkElement BuildBlockSettings(out Func<List<BlockPlace>> result)
-        {
-            var work = layout.Select(b => new BlockPlace { Id = b.Id, Col = b.Col, Hidden = b.Hidden, Big = b.Big }).ToList();
-            var host = new StackPanel { Width = 336 };
-            Action draw = null;
-            draw = () =>
-            {
-                host.Children.Clear();
-                var title = Ui.SectionTitle("BLOCS DU TABLEAU"); title.Margin = new Thickness(0, 0, 0, 6);
-                host.Children.Add(title);
-                host.Children.Add(new TextBlock
-                {
-                    Text = "Choisis ce qui s'affiche, de quel côté et dans quel ordre. Les streams restent au centre, les alertes en bas.",
-                    TextWrapping = TextWrapping.Wrap, Foreground = Ui.Dim, FontSize = 12, Margin = new Thickness(0, 0, 0, 10)
-                });
-                for (int col = 0; col <= 2; col++)
-                {
-                    List<BlockPlace> list = col < 2
-                        ? work.Where(b => Blocks.Movable(b.Id) && b.Col == col).ToList()
-                        : work.Where(b => !Blocks.Movable(b.Id)).ToList();
-                    if (list.Count == 0) continue;
-                    var head = Ui.Label(col == 0 ? "Colonne de gauche" : col == 1 ? "Colonne de droite" : "Places fixes", 11.5, Ui.Faint, FontWeights.SemiBold);
-                    head.Margin = new Thickness(0, 6, 0, 6);
-                    host.Children.Add(head);
-                    foreach (var place in list)
-                    {
-                        var b = place;
-                        var line = new Grid { Margin = new Thickness(0, 0, 0, 5) };
-                        line.ColumnDefinitions.Add(new ColumnDefinition());
-                        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                        var name = Ui.Label((b.Hidden ? "" : "✓  ") + Blocks.Title(b.Id), 13, b.Hidden ? Ui.Faint : Ui.Text, FontWeights.Normal);
-                        name.Margin = new Thickness(10, 6, 10, 6);
-                        var show = new Border { CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1.5), Background = Ui.Bg, BorderBrush = b.Hidden ? Ui.PanelLine : Ui.Accent, Child = name, Cursor = Cursors.Hand, ToolTip = b.Hidden ? "Afficher ce bloc" : "Cacher ce bloc" };
-                        show.MouseLeftButtonUp += (s, e) => { b.Hidden = !b.Hidden; draw(); };
-                        line.Children.Add(show);
-                        var tools = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(6, 0, 0, 0) };
-                        if (Blocks.Movable(b.Id))
-                        {
-                            if (Blocks.Grows(b.Id))
-                            {
-                                var big = Ui.IconButton("", () => { b.Big = !b.Big; draw(); }, b.Big ? "Taille normale" : "Deux fois plus haut que les autres blocs qui s'étirent");
-                                ((TextBlock)big.Child).Foreground = b.Big ? Ui.Accent : Ui.Dim;
-                                tools.Children.Add(big);
-                            }
-                            tools.Children.Add(Ui.IconButton("", () => { Blocks.Move(work, b.Id, -1); draw(); }, "Monter"));
-                            tools.Children.Add(Ui.IconButton("", () => { Blocks.Move(work, b.Id, 1); draw(); }, "Descendre"));
-                            tools.Children.Add(Ui.IconButton(b.Col == 0 ? "" : "", () => { Blocks.SetCol(work, b.Id, b.Col == 0 ? 1 : 0); draw(); }, b.Col == 0 ? "Passer à droite" : "Passer à gauche"));
-                        }
-                        Grid.SetColumn(tools, 1); line.Children.Add(tools);
-                        host.Children.Add(line);
-                    }
-                }
-                var reset = Ui.TextButton("Remettre la disposition d'origine", () => { work.Clear(); work.AddRange(Blocks.Normalize(null)); draw(); }, false);
-                reset.HorizontalAlignment = HorizontalAlignment.Left; reset.Margin = new Thickness(0, 10, 0, 0);
-                host.Children.Add(reset);
-            };
-            draw();
-            result = () => work;
-            return host;
-        }
-
         // ===================== Démo (rendus et tests) =====================
 
         void LoadDemoBlocks()
@@ -917,13 +594,11 @@ namespace MyDashboard.RegieApp
             ShowGame(new RustDiagApp.RustDiagPage.LiveGame
             {
                 Game = "Rust", Exe = "RustClient", Started = DateTime.Now.AddMinutes(-72), Lags = 2,
+                Temps = Enumerable.Range(0, 60).Select(i => 66.0 + i / 12.0 + (i * 5 % 3)).ToList(),
+                Pings = Enumerable.Range(0, 60).Select(i => i == 41 ? 143.0 : i == 42 ? 96.0 : 31.0 + (i * 7 % 9)).ToList(),
                 Last = new RustDiagApp.Sample { HasNet = true, NetMs = 34, BoxMs = 2, HasGpu = true, Gpu = 91, GpuC = 71, RamFreeMo = 6300 }
             }, 83, true);
-            ShowServers(new List<SrvRow>
-            {
-                new SrvRow { Id = "a", Name = "Valheim des potes", Info = ServerPlayers(3, 10) + "  ·  2,4 Go" },
-                new SrvRow { Id = "b", Name = "Zomboid B42", Info = "Démarrage…", Busy = true },
-            });
+            LoadDemoMore();
             ShowAlerts(new List<AlertItem>
             {
                 new AlertItem { Id = "disques", Title = "Santé des disques", Text = "D: va lâcher" },
@@ -936,8 +611,8 @@ namespace MyDashboard.RegieApp
                 config.Presets.Add(new VolPreset { Name = "Stream" });
                 RenderPresets();
             }
-            ShowSelfVoice(false, false);
             RefreshSelfControls();
+            ShowSelfVoice(true, false);   // la démo montre le bandeau « micro coupé »
         }
     }
 }

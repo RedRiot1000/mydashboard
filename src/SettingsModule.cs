@@ -219,6 +219,13 @@ namespace MyDashboard
             if (shown("rustdiag"))
                 KeyRow("Pourquoi ça lag ?", "Signaler un lag (pendant une partie)", new HotkeyBox(RustDiagApp.RustDiagPage.KeyCombo, RustDiagApp.RustDiagPage.DefaultKey, RustDiagApp.RustDiagPage.HotkeyId, v => RustDiagApp.RustDiagPage.SetKey(v), live));
 
+            if (shown("regie"))
+                for (int regieKey = 0; regieKey < RegieApp.RegieKeys.Labels.Length; regieKey++)
+                {
+                    int rk = regieKey;
+                    KeyRow("Régie", RegieApp.RegieKeys.Labels[rk], new HotkeyBox(RegieApp.RegieKeys.Combo(rk), "", RegieApp.RegieKeys.Ids[rk], combo => RegieApp.RegieKeys.Set(rk, combo), live));
+                }
+
             // dans la fenêtre
             var nav = new WrapPanel();
             var cur = shell.Settings.NavKeys ?? "ctrl";

@@ -68,6 +68,10 @@ namespace MyDashboard.RegieApp
         {
             this.config = config; this.still = still;
             if (config.Presets == null) config.Presets = new List<VolPreset>();
+            if (config.UserVolumes == null) config.UserVolumes = new Dictionary<string, int>();
+            if (config.PartsOff == null) config.PartsOff = new List<string>();
+            if (config.LayoutPresets == null) config.LayoutPresets = new List<LayoutPreset>();
+            if (config.DispoHidden == null) config.DispoHidden = new List<string>();
             TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
             TextElement.SetFontFamily(this, Ui.Font);
             BuildAll();
@@ -91,10 +95,10 @@ namespace MyDashboard.RegieApp
             Every(TimeSpan.FromMilliseconds(700), TileStreams);
             // Nouveaux blocs : la partie suivie, les serveurs, l'horloge et le minuteur, les alertes des autres outils
             Every(TimeSpan.FromSeconds(2), () => { if (IsVisible) RefreshGame(); });
-            Every(TimeSpan.FromSeconds(3), () => { if (IsVisible) RefreshServers(); });
+            Every(TimeSpan.FromSeconds(3), () => { FlushVolumes(); if (IsVisible) { RefreshServers(); RefreshMusic(); } });
             Every(TimeSpan.FromSeconds(1), TickClock);
-            Every(TimeSpan.FromSeconds(30), () => { if (IsVisible) RefreshAlerts(); });
-            RefreshGame(); RefreshServers(); RefreshAlerts();
+            Every(TimeSpan.FromSeconds(30), () => { if (IsVisible) { RefreshAlerts(); RenderMessages(); } });
+            RefreshGame(); RefreshServers(); RefreshAlerts(); RefreshMusic();
 
             // Discord n'est fouillé (lives) que dans un salon vocal : hors vocal, on ne lui demande rien
             watcher = new DiscordWatcher(() => discord != null ? discord.SelfUsername : null, () => config.AutoWatch && onScreen, () => discord != null && discord.InVoice);
@@ -105,6 +109,7 @@ namespace MyDashboard.RegieApp
 
         public void Stop()
         {
+            FlushVolumes();
             foreach (var t in timers) t.Stop();
             timers.Clear();
             if (discord != null) discord.Stop();
@@ -134,7 +139,6 @@ namespace MyDashboard.RegieApp
             minimizeButton.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
             Margin = on ? new Thickness(16, 10, 16, 16) : new Thickness(28, 22, 28, 20);
             overlay.Margin = new Thickness(-Margin.Left, -Margin.Top, -Margin.Right, -Margin.Bottom);
-            ApplyWidths();
             streamsHint.Text = on
                 ? "Quand quelqu'un de ton appel lance un live, Régie le regarde et le range ici tout seul.\nGarde la conversation de l'appel ouverte dans Discord pour qu'elle le repère."
                 : "Mets Régie sur ton 2e écran : les lives de ton appel s'y ouvrent et se rangent ici tout seuls.";
@@ -154,6 +158,7 @@ namespace MyDashboard.RegieApp
             toasts = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 360, 70), Width = 360 };
             Grid.SetRowSpan(toasts, 3);
             Children.Add(toasts);
+            ApplyToastPlace();
 
             overlay = new Grid { Visibility = Visibility.Collapsed, Background = new SolidColorBrush(Color.FromArgb(0xB0, 0x05, 0x07, 0x0B)), Margin = new Thickness(-28, -22, -28, -20) };
             Grid.SetRowSpan(overlay, 3);
@@ -200,6 +205,7 @@ namespace MyDashboard.RegieApp
             screenBtn.Margin = new Thickness(0, 0, 6, 0);
             right.Children.Add(screenBtn);
             right.Children.Add(Ui.IconButton("", ShowSettings, "Réglages de Régie"));
+            right.Children.Add(Ui.IconButton("\uF0E2", ToggleEdit, "Organiser les blocs : les déplacer, changer leur taille, en cacher"));
             minimizeButton = Ui.IconButton("", () => { if (MinimizeRequested != null) MinimizeRequested(); }, "Réduire");
             right.Children.Add(minimizeButton);
             Grid.SetColumn(right, 2);
@@ -278,7 +284,7 @@ namespace MyDashboard.RegieApp
                 Text = "Quand quelqu'un de ton appel lance un live, Régie le regarde et le range ici tout seul.\nGarde la conversation de l'appel ouverte dans Discord pour qu'elle le repère.",
                 Foreground = Ui.Faint, FontSize = 12.5, TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 8, 0, 0), LineHeight = 19, TextWrapping = TextWrapping.Wrap, MaxWidth = 420
             };
-            empty.Children.Add(hint);
+            empty.Children.Add(Part("streams.aide", hint));
             streamArea = new Grid { Background = Brushes.Transparent };
             streamArea.Children.Add(empty);
             dock.Children.Add(streamArea);
@@ -307,15 +313,17 @@ namespace MyDashboard.RegieApp
             Grid.SetColumn(mid, 1); master.Children.Add(mid);
             masterPct = Ui.Label("", 13, Ui.Dim, FontWeights.SemiBold); masterPct.HorizontalAlignment = HorizontalAlignment.Right; masterPct.VerticalAlignment = VerticalAlignment.Bottom;
             Grid.SetColumn(masterPct, 2); master.Children.Add(masterPct);
-            DockPanel.SetDock(master, Dock.Top); dock.Children.Add(master);
-            var presets = BuildPresetRow();
+            var masterPart = Part("volume.general", master);
+            DockPanel.SetDock(masterPart, Dock.Top); dock.Children.Add(masterPart);
+            var presets = Part("volume.presets", BuildPresetRow());
             DockPanel.SetDock(presets, Dock.Top); dock.Children.Add(presets);
 
             var sep = new Border { Height = 1, Background = Ui.PanelLine, Margin = new Thickness(0, 12, 0, 12) };
-            DockPanel.SetDock(sep, Dock.Top); dock.Children.Add(sep);
+            var sepPart = Part("volume.applis", sep);
+            DockPanel.SetDock(sepPart, Dock.Top); dock.Children.Add(sepPart);
 
             appList = new StackPanel();
-            dock.Children.Add(new ScrollViewer { Content = appList, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+            dock.Children.Add(Part("volume.applis", new ScrollViewer { Content = appList, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }));
             return Ui.Card(dock);
         }
 
@@ -455,7 +463,7 @@ namespace MyDashboard.RegieApp
             d.MemberUpserted += m => Ui_(() => { if (discord == d) Upsert(m); });
             d.MemberRemoved += id => Ui_(() => { if (discord == d) Remove(id); });
             d.Speaking += (id, on) => Ui_(() => { if (discord == d) SetSpeaking(id, on); });
-            d.Notification += n => Ui_(() => { if (discord == d) Toast(n); });
+            d.Notification += n => Ui_(() => { if (discord == d) { KeepMessage(n); Toast(n); } });
             d.SelfVoice += (mute, deaf) => Ui_(() => { if (discord == d) ShowSelfVoice(mute, deaf); });
             discord = d;
             d.Start();
@@ -496,6 +504,7 @@ namespace MyDashboard.RegieApp
                 row.Box = BuildMemberBox(row, g, m.Id);
                 members[m.Id] = row;
                 memberList.Children.Add(row.Box);
+                RestoreVolume(m);   // son volume réglé ici une autre fois
             }
             bool speaking = row.Data != null && row.Data.Speaking;
             row.Data = m;
@@ -582,14 +591,15 @@ namespace MyDashboard.RegieApp
                 Background = new SolidColorBrush(Ui.Rgb(0x1B, 0x21, 0x2E)), BorderBrush = Ui.Accent, BorderThickness = new Thickness(3, 0, 0, 0),
                 CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 10, 14, 10), Margin = new Thickness(0, 8, 0, 0), Child = g,
                 Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 18, ShadowDepth = 4, Opacity = 0.45 },
-                RenderTransform = new TranslateTransform(40, 0), Opacity = 0, Cursor = System.Windows.Input.Cursors.Hand,
+                RenderTransform = ToastStart(), Opacity = 0, Cursor = System.Windows.Input.Cursors.Hand,
             };
             toasts.Children.Add(card);
-            if (still) { card.Opacity = 1; ((TranslateTransform)card.RenderTransform).X = 0; }
+            if (still) { card.Opacity = 1; ((TranslateTransform)card.RenderTransform).X = 0; ((TranslateTransform)card.RenderTransform).Y = 0; }
             while (toasts.Children.Count > 4) toasts.Children.RemoveAt(0);
 
             if (!still) card.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(220)));
             if (!still) ((TranslateTransform)card.RenderTransform).BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(260)) { EasingFunction = new CubicEase() });
+            if (!still) ((TranslateTransform)card.RenderTransform).BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(260)) { EasingFunction = new CubicEase() });
 
             Action dismiss = () =>
             {
@@ -613,8 +623,9 @@ namespace MyDashboard.RegieApp
             overlay.Children.Clear();
             var p = new StackPanel { Width = 520 };
             p.Children.Add(Ui.Label("Réglages", 20, Ui.Text, FontWeights.SemiBold));
-            Func<List<BlockPlace>> chosenBlocks;
-            var blockSettings = BuildBlockSettings(out chosenBlocks);
+            Func<bool> chosenAuto;
+            Func<int> chosenPlace, chosenFrom;
+            var blockSettings = BuildBlockSettings(out chosenAuto, out chosenPlace, out chosenFrom);
 
             // --- Discord ---
             var dTitle = Ui.SectionTitle("CONNEXION DISCORD"); dTitle.Margin = new Thickness(0, 18, 0, 8);
@@ -659,9 +670,14 @@ namespace MyDashboard.RegieApp
             p.Children.Add(screenRow);
 
             var autoStart = Toggle(p, "Ouvrir MyDashboard avec Windows, Régie sur cet écran", config.AutoStart);
+            var noFocus = Toggle(p, "Sur l'écran 2, cliquer sans quitter le jeu", config.NoFocus);
             var oTitle = Ui.SectionTitle("STREAMS"); oTitle.Margin = new Thickness(0, 20, 0, 8);
             p.Children.Add(oTitle);
             var autoWatch = Toggle(p, "Regarder les lives automatiquement et les ranger ici", config.AutoWatch);
+            var mTitle = Ui.SectionTitle("MINUTEURS"); mTitle.Margin = new Thickness(0, 20, 0, 8);
+            p.Children.Add(mTitle);
+            var timerSound = Choice(p, SoundNames, config.TimerSound);
+            var timerInsist = Toggle(p, "Refaire sonner toutes les 30 s tant que je n'ai pas cliqué « Vu »", config.TimerInsist);
 
             // --- Boutons ---
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 24, 0, 0) };
@@ -677,11 +693,17 @@ namespace MyDashboard.RegieApp
                 config.Screen = chosenScreen;
                 config.AutoStart = autoStart();
                 config.AutoWatch = autoWatch();
-                layout = Blocks.Normalize(chosenBlocks());
-                config.Layout = layout;
+                config.NoFocus = noFocus();
+                config.TimerSound = timerSound();
+                config.TimerInsist = timerInsist();
+                config.AutoLayout = chosenAuto();
+                bool toastMoved = config.ToastPlace != chosenPlace() || config.ToastFrom != chosenFrom();
+                config.ToastPlace = chosenPlace(); config.ToastFrom = chosenFrom();
+                ApplyToastPlace();
+                if (toastMoved) Toast(new DiscordNotification { Title = "Régie", Body = "Les notifications apparaissent ici." });
                 config.Save();
-                ApplyLayout();
-                RefreshGame(); RefreshServers(); RefreshAlerts();
+                if (editing) ToggleEdit(); else LoadLayout(gameLayout);
+                RefreshGame(); RefreshServers(); RefreshAlerts(); RefreshMusic(); RenderMessages();
                 config.ApplyAutoStart();
                 overlay.Visibility = Visibility.Collapsed;
                 if (ScreenChanged != null) ScreenChanged();

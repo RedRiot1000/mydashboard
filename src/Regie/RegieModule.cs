@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Diagnostics;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
@@ -38,8 +39,15 @@ namespace MyDashboard.RegieApp
             return page;
         }
 
-        public override void OnShown() { page.Shown(); }
-        public override void OnDisabled() { page.Disable(); }
+        public override void OnShown() { page.Shown(); if (!Shell.Current.Still) RegieKeys.Apply(); }
+        public override void OnDisabled() { page.Disable(); RegieKeys.RemoveAll(); }
+
+        /// <summary>Raccourci clavier de la Régie : la page est construite et démarrée au besoin.</summary>
+        public void RunKey(int i)
+        {
+            var v = View;
+            page.RunKey(i);
+        }
         public override void SelectTab(int i) { page.ShowState(i); }
 
         /// <summary>Met Régie sur son écran (lancement avec Windows, ou réouverture si elle y était).</summary>
@@ -54,6 +62,7 @@ namespace MyDashboard.RegieApp
         {
             var m = shell.VisibleModules.OfType<RegieModule>().FirstOrDefault();
             if (m == null || shell.Still) return;
+            RegieKeys.Apply();
             if (flag || Config.Load().OnScreen) m.OpenOnScreen();
         }
     }
@@ -76,7 +85,7 @@ namespace MyDashboard.RegieApp
             board = new RegieBoard(config, still);
             board.ToggleScreen += () => { if (screen == null) OpenOnScreen(); else ReturnToPage(); };
             board.MinimizeRequested += () => { if (screen != null) screen.WindowState = WindowState.Minimized; };
-            board.ScreenChanged += () => { if (screen != null) screen.PlaceOnScreen(); };
+            board.ScreenChanged += () => { if (screen != null) { screen.PlaceOnScreen(); screen.ApplyFocusMode(); } };
             Children.Add(board);
 
             placeholder = BuildPlaceholder();
@@ -92,6 +101,7 @@ namespace MyDashboard.RegieApp
         }
 
         public void Shown() { EnsureRunning(); }
+        public void RunKey(int i) { if (EnsureRunning()) board.RunKey(i); }
         public bool OnScreen { get { return screen != null; } }
 
         /// <summary>Démarre Discord, le volume… sauf si l'ancienne Régie est ouverte (elle ferait tout en double).</summary>
@@ -190,8 +200,10 @@ namespace MyDashboard.RegieApp
         public void ShowState(int i)
         {
             placeholder.Visibility = i == 1 ? Visibility.Visible : Visibility.Collapsed;
-            board.Visibility = i == 0 || i == 3 ? Visibility.Visible : Visibility.Collapsed;
+            board.Visibility = i == 0 || i == 3 || i == 4 || i == 5 ? Visibility.Visible : Visibility.Collapsed;
             if (i == 3) board.OpenSettings();
+            if ((i == 4 || i == 5) && !board.Editing) board.ToggleEdit();   // démo du mode « Organiser »
+            if (i == 5) board.OpenBlockOptions(Blocks.Partie);               // … et de « Personnaliser » un bloc
             locked.Visibility = i == 2 ? Visibility.Visible : Visibility.Collapsed;
         }
 
@@ -273,7 +285,13 @@ namespace MyDashboard.RegieApp
             Width = 1600; Height = 900;
             try { Icon = Application.Current.MainWindow.Icon; } catch { }
             Content = board;
-            SourceInitialized += (s, e) => PlaceOnScreen();
+            SourceInitialized += (s, e) => { PlaceOnScreen(); ApplyFocusMode(); };
+            // Un clic ne prend pas la main au jeu ; seuls les champs de texte la demandent, le temps d'écrire
+            Action wanted = TakeKeyboard;
+            board.KeyboardWanted += wanted;
+            Closed += (s, e) => board.KeyboardWanted -= wanted;
+            PreviewMouseDown += (s, e) => { if (NoFocusOn && IsTextField(e.OriginalSource as DependencyObject)) TakeKeyboard(); };
+            Deactivated += (s, e) => ApplyFocusMode();
             EventHandler moved = (s, e) => Dispatcher.BeginInvoke(new Action(() =>
             {
                 if (Screens.PickOrNull(config.Screen) == null) { var h = ScreenLost; if (h != null) h(); }
@@ -285,6 +303,45 @@ namespace MyDashboard.RegieApp
         }
 
         public event Action ScreenLost;
+
+        [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int index);
+        [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int index, int value);
+        const int GwlExStyle = -20, WsExNoActivate = 0x08000000, WsExAppWindow = 0x00040000;
+
+        void SetNoActivate(bool on)
+        {
+            var h = new WindowInteropHelper(this).Handle;
+            if (h == IntPtr.Zero) return;
+            int ex = GetWindowLong(h, GwlExStyle);
+            // AppWindow : la fenêtre garde son bouton dans la barre des tâches (sinon, réduite, on ne la retrouverait plus)
+            int want = (on ? ex | WsExNoActivate : ex & ~WsExNoActivate) | WsExAppWindow;
+            if (want != ex) SetWindowLong(h, GwlExStyle, want);
+            // filet de sécurité : si Windows n'a pas pris le réglage, on revient au mode d'avant (la fenêtre prend la main)
+            if (on && (GetWindowLong(h, GwlExStyle) & WsExNoActivate) == 0) noFocusFailed = true;
+        }
+
+        bool noFocusFailed;
+        bool NoFocusOn { get { return config.NoFocus && !noFocusFailed; } }
+
+        /// <summary>Remet le mode choisi dans les réglages (sauf pendant qu'on écrit dans la fenêtre).</summary>
+        public void ApplyFocusMode() { if (!IsActive || !NoFocusOn) SetNoActivate(NoFocusOn); }
+
+        void TakeKeyboard()
+        {
+            SetNoActivate(false);
+            try { Activate(); } catch { }
+        }
+
+        static bool IsTextField(DependencyObject d)
+        {
+            for (int i = 0; d != null && i < 40; i++)
+            {
+                if (d is System.Windows.Controls.Primitives.TextBoxBase || d is PasswordBox) return true;
+                var parent = d is Visual || d is System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(d) : null;
+                d = parent ?? LogicalTreeHelper.GetParent(d);
+            }
+            return false;
+        }
 
         public void PlaceOnScreen()
         {
