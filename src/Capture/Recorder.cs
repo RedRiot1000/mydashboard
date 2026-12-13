@@ -170,6 +170,9 @@ namespace MyDashboard.CaptureApp
         public string Warning { get; private set; }       // ex. micro introuvable (on enregistre quand même)
         public bool Running { get { return ff != null && !ended; } }
         public event Action<Session> Ended;
+        /// <summary>Tampon : un décrochage vient d'être constaté ("stall" : plus rien d'écrit ; "jerk" : images perdues).</summary>
+        public event Action<string> Incident;
+        public readonly BufferHealth.Tracker Health = new BufferHealth.Tracker();
         public AudioTap Pc, Mic, Discord;
         public Target Target { get; private set; }
         /// <summary>Titres des pistes son, dans l'ordre du fichier.</summary>
@@ -302,7 +305,7 @@ namespace MyDashboard.CaptureApp
             // temps zéro commun : l'heure (même horloge que ffmpeg) au lancement
             double t0 = (DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds;
             string T0 = t0.ToString("0.000000", CultureInfo.InvariantCulture);
-            var a = new StringBuilder("-hide_banner -nostats -loglevel error -y ");
+            var a = new StringBuilder("-hide_banner -nostats -loglevel error -y " + (IsBuffer ? "-progress pipe:1 -stats_period 1 " : ""));
             a.Append("-use_wallclock_as_timestamps 1 -f lavfi -i \"" + Screens.Ddagrab(Target, s.Fps) + "\" ");
             var taps = new List<AudioTap>();
             var titles = new List<string>();
@@ -353,7 +356,14 @@ namespace MyDashboard.CaptureApp
             var psi = new ProcessStartInfo(ffmpeg, a.ToString()) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardError = true, RedirectStandardOutput = true };
             ff = new Process { StartInfo = psi, EnableRaisingEvents = true };
             ff.ErrorDataReceived += (o, e) => { if (e.Data != null) lock (log) { if (log.Length < 20000) log.AppendLine(e.Data); } };
-            ff.OutputDataReceived += (o, e) => { };
+            int fpsNow = s.Fps;
+            ff.OutputDataReceived += (o, e) =>
+            {
+                if (!IsBuffer || e.Data == null) return;
+                string inc = null;
+                try { lock (Health) inc = Health.Line(e.Data, DateTime.Now, fpsNow); } catch { }
+                if (inc != null) { var cb = Incident; if (cb != null) try { cb(inc); } catch { } }
+            };
             ff.Exited += (o, e) => OnExit();
             Started = DateTime.Now;
             ff.Start();

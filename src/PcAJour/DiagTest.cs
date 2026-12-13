@@ -26,6 +26,14 @@ namespace MyDashboard.PcAJourApp
             part("Chauffe", Heat.Test);
             part("Disques", DiskCheck.Test);
             part("Témoin de blocage", Witness.Test);
+            part("Ligne de l'accueil", ck =>
+            {
+                var plan = new List<Item> { new Item(Sections.Health, "Blocages, étape 2 sur 6 : empêcher Windows de mettre les disques en veille", St.Tune, ""), new Item(Sections.Drivers, "Pilote", St.Update, "") };
+                ck(PcAJourPage.HomeLine(plan).Text == "PC qui se fige : étape 2 sur 6 à faire" && PcAJourPage.HomeLine(plan).Kind == HomeStatus.Tone.Warn, "plan de blocage en cours : c'est lui que l'accueil annonce");
+                var done = new List<Item> { new Item(Sections.Health, "Blocages, étape 1 sur 5 : fait", St.Ok, ""), new Item(Sections.Drivers, "Pilote", St.Update, ""), new Item(Sections.Perf, "Réglage", St.Tune, "") };
+                ck(PcAJourPage.HomeLine(done).Text == "2 points à traiter", "étapes déjà faites : le décompte habituel");
+                ck(PcAJourPage.HomeLine(new List<Item> { new Item(Sections.Health, "Tout va bien", St.Ok, "") }).Kind == HomeStatus.Tone.Good, "rien à faire : PC à jour");
+            });
 
             lines.Add(ok + "/" + (ok + ko));
 

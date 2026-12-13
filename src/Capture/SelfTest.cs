@@ -65,6 +65,8 @@ namespace MyDashboard.CaptureApp
                 double kept = b.Buffered;
                 check(kept >= 5, "Tampon : " + kept.ToString("0.0") + " s gardées après 16 s (morceaux de " + s.Block + " s)");
                 var files = Directory.GetFiles(buf, "*.ts").Length;
+                sb.AppendLine("(info) santé du tampon : " + b.Health.Dup + " images répétées, " + b.Health.Drop + " perdues, " + b.Health.Jerks + " à-coup(s), " + b.Health.Stalls + " arrêt(s) en 16 s");
+                check(b.Health.Stalls == 0 && b.Health.Jerks <= 1, "Tampon sain sur ce PC : pas de décrochage compté");
                 check(files <= Session.BufferWrap(s), "Tampon tournant : " + files + " morceaux au plus (" + Session.BufferWrap(s) + " max)");
                 clip = Path.Combine(dir, "test-clip.mp4");
                 var tc = DateTime.Now;
@@ -88,6 +90,25 @@ namespace MyDashboard.CaptureApp
                 check(c1.BufferDir == Path.Combine(dir, "MyDashboard tampon"), "Dossier choisi : un sous-dossier à part, jamais le dossier lui-même");
                 c1.BufferFolder = Path.Combine(dir, "n-existe-pas");
                 check(c1.BufferFolderLost && c1.BufferDir == Path.Combine(CapSettings.Dir, "tampon"), "Dossier choisi introuvable : retour à l'emplacement habituel");
+
+                // ------------------------------------------------------------------ santé du tampon (sans rien lancer)
+                var tr = new BufferHealth.Tracker();
+                var t1 = new DateTime(2026, 12, 13, 21, 0, 0);
+                var seen = new List<string>();
+                for (int k = 0; k < 20; k++) seen.Add(tr.Feed(t1.AddSeconds(k), 60 * k, k < 3 ? 40 * k : 80 + k, 60));
+                check(seen.All(x => x == null), "Écran immobile (images répétées), démarrage et petites pertes : rien de compté");
+                check(tr.Feed(t1.AddSeconds(20), 1200, 99 + 45, 60) == "jerk" && tr.Jerks == 1, "45 images perdues en une seconde à 60 i/s : un à-coup");
+                check(tr.Feed(t1.AddSeconds(27), 1200, 144, 60) == "stall" && tr.Stalls == 1, "Plus rien pendant 7 s : le tampon s'est figé");
+                check(tr.Feed(t1.AddSeconds(27 + 3600), 1200, 144, 60) == null && tr.Stalls == 1, "Une heure sans nouvelles : PC en veille, pas compté");
+                var tl = new BufferHealth.Tracker();
+                string got = null;
+                for (int k = 0; k < 6; k++)
+                    foreach (var l in new[] { "frame=" + (k * 60), "dup_frames=" + (k * 60), "drop_frames=" + (k == 5 ? 40 : 0), "speed=1x", "progress=continue" })
+                    { var r1 = tl.Line(l, t1.AddSeconds(k), 60); if (r1 != null) got = r1; }
+                check(got == "jerk" && tl.Drop == 40 && tl.Dup == 300, "Lignes de progression de ffmpeg lues");
+                check(BufferHealth.Message(new BufDay { Jerks = 2 }) == null && !BufferHealth.Worth(new BufDay()), "Deux à-coups isolés : rien de signalé");
+                var bm = BufferHealth.Message(new BufDay { Stalls = 2, Jerks = 4, Crashes = 1, LastAt = "21:14" });
+                check(bm != null && bm.Contains("7 fois") && bm.Contains("21h14") && bm.Contains("figé 2 fois") && bm.Contains("arrêté tout seul 1 fois"), "Phrase de santé du tampon");
 
                 // ------------------------------------------------------------------ autres logiciels de clips
                 check(Rivals.Find(new[] { "chrome", "nvcontainer", "SteelSeriesGG", "AMDRSServ", "RadeonSoftware", "steam" }, false).Count == 0, "Pilotes et logiciels sans tampon : rien de signalé");

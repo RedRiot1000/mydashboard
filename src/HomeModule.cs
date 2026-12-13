@@ -34,6 +34,8 @@ namespace MyDashboard
         Border customHelp;
         bool editing;
         readonly Border news = new Border();
+        readonly Border todo = new Border { Visibility = Visibility.Collapsed };
+        readonly Dictionary<string, HomeStatus> todos = new Dictionary<string, HomeStatus>();
         readonly DispatcherTimer live = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         Stat cpu, mem, disk, uptime;
 
@@ -60,6 +62,11 @@ namespace MyDashboard
             var newsHost = new Grid { HorizontalAlignment = HorizontalAlignment.Left, Width = ContentWidth };
             newsHost.Children.Add(news);
             root.Children.Add(newsHost);
+
+            // ce qui attend une action, d'après l'état de chaque outil
+            var todoHost = new Grid { HorizontalAlignment = HorizontalAlignment.Left, Width = ContentWidth };
+            todoHost.Children.Add(todo);
+            root.Children.Add(todoHost);
 
             // outils
             var head = new DockPanel { Width = ContentWidth, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(2, 0, 0, 12) };
@@ -326,6 +333,7 @@ namespace MyDashboard
         {
             var shell = Shell.Current;
             tiles.Children.Clear();
+            todos.Clear(); ShowTodo();
             var mods = shell.VisibleModules.Where(x => x.Id != Id).ToList();
             int hidden = shell.AllModules.Count(x => x.Id != Id) - mods.Count;
             int off = mods.Count(x => !shell.InBar(x.Id));
@@ -516,16 +524,72 @@ namespace MyDashboard
             card.MouseLeave += (s, e) => { card.Background = normal; card.BorderBrush = rest; arrow.Opacity = 0; Zoom(card, 1); };
             card.MouseLeftButtonUp += (s, e) => Shell.Current.Navigate(m.Id);
 
-            FillStatus(m, dot, stext);
+            FillStatus(m, dot, stext, (mod, hs) =>
+            {
+                if (hs != null && hs.Kind == HomeStatus.Tone.Warn) todos[mod.Id] = hs; else todos.Remove(mod.Id);
+                ShowTodo();
+            });
             return card;
         }
 
         static readonly Color Good = Color.FromRgb(0x34, 0xD3, 0x99), Warn = Color.FromRgb(0xFB, 0xBF, 0x24), Live = Color.FromRgb(0x38, 0xBD, 0xF8), Neutral = Color.FromRgb(0x6B, 0x70, 0x86);
 
-        static void FillStatus(Module m, Border dot, TextBlock text)
+        /// <summary>Ce qui attend une action : les outils dont l'état est en alerte, dans l'ordre des tuiles.</summary>
+        public static List<KeyValuePair<Module, HomeStatus>> TodoList(IEnumerable<Module> order, IDictionary<string, HomeStatus> states)
+        {
+            var res = new List<KeyValuePair<Module, HomeStatus>>();
+            foreach (var m in order)
+            {
+                HomeStatus st;
+                if (states.TryGetValue(m.Id, out st) && st != null && st.Kind == HomeStatus.Tone.Warn && !string.IsNullOrEmpty(st.Text)) res.Add(new KeyValuePair<Module, HomeStatus>(m, st));
+            }
+            return res;
+        }
+
+        /// <summary>Carte « À faire » : cachée quand rien n'attend, et pendant « Personnaliser ».</summary>
+        void ShowTodo()
+        {
+            var list = editing ? new List<KeyValuePair<Module, HomeStatus>>() : TodoList(Shell.Current.VisibleModules.Where(x => x.Id != Id), todos);
+            todo.Child = null;
+            todo.Visibility = list.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            if (list.Count == 0) return;
+            var sp = new StackPanel();
+            var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
+            var ic = Ui.Icon("\uE7BA", 13); ic.Foreground = new SolidColorBrush(Warn); ic.Margin = new Thickness(0, 1, 8, 0);
+            head.Children.Add(ic);
+            head.Children.Add(Ui.Text("À FAIRE", 11.5, FontWeights.SemiBold, "SubText", new Thickness(0)));
+            head.Children.Add(Ui.Text("  ·  " + list.Count + (list.Count > 1 ? " outils te signalent quelque chose" : " outil te signale quelque chose"), 11.5, FontWeights.Normal, "FaintText", new Thickness(0)));
+            sp.Children.Add(head);
+            var hover = new SolidColorBrush(Color.FromArgb(0x12, 255, 255, 255));
+            foreach (var kv in list)
+            {
+                var m = kv.Key;
+                var row = new DockPanel { LastChildFill = true };
+                var go = Ui.Icon("\uE76C", 11, "FaintText"); go.VerticalAlignment = VerticalAlignment.Center; go.Margin = new Thickness(10, 0, 0, 0);
+                DockPanel.SetDock(go, Dock.Right); row.Children.Add(go);
+                var gt = Ui.GlyphTile(m.Glyph, 26, 12, 8, m.Colors); gt.VerticalAlignment = VerticalAlignment.Center; gt.Margin = new Thickness(0, 0, 12, 0);
+                DockPanel.SetDock(gt, Dock.Left); row.Children.Add(gt);
+                var name = Ui.Text(m.Title, 13, FontWeights.SemiBold, "Text", new Thickness(0, 0, 12, 0)); name.VerticalAlignment = VerticalAlignment.Center; name.Width = 150;
+                DockPanel.SetDock(name, Dock.Left); row.Children.Add(name);
+                var what = Ui.Text(kv.Value.Text, 13, FontWeights.Normal, "SubText", new Thickness(0)); what.VerticalAlignment = VerticalAlignment.Center;
+                what.TextWrapping = TextWrapping.NoWrap; what.TextTrimming = TextTrimming.CharacterEllipsis;
+                row.Children.Add(what);
+                var line = new Border { Child = row, Padding = new Thickness(10, 7, 10, 7), Margin = new Thickness(-10, 0, -10, 0), CornerRadius = new CornerRadius(10), Background = Brushes.Transparent, Cursor = Cursors.Hand };
+                line.MouseEnter += (s, e) => line.Background = hover;
+                line.MouseLeave += (s, e) => line.Background = Brushes.Transparent;
+                line.MouseLeftButtonUp += (s, e) => Shell.Current.Navigate(m.Id);
+                sp.Children.Add(line);
+            }
+            todo.Child = sp;
+            todo.Margin = new Thickness(0, 0, 0, 22); todo.Padding = new Thickness(18, 14, 18, 10); todo.CornerRadius = new CornerRadius(14);
+            todo.BorderThickness = new Thickness(1); todo.BorderBrush = new SolidColorBrush(Color.FromArgb(0x40, 0xFB, 0xBF, 0x24)); todo.Background = new SolidColorBrush(Color.FromArgb(0x10, 0xFB, 0xBF, 0x24));
+        }
+
+        static void FillStatus(Module m, Border dot, TextBlock text, Action<Module, HomeStatus> seen = null)
         {
             Action<HomeStatus> apply = st =>
             {
+                if (seen != null) seen(m, st);
                 if (st == null) { ((FrameworkElement)text.Parent).Visibility = Visibility.Collapsed; return; }
                 text.Text = st.Text;
                 var c = st.Kind == HomeStatus.Tone.Good ? Good : st.Kind == HomeStatus.Tone.Warn ? Warn : st.Kind == HomeStatus.Tone.Live ? Live : Neutral;

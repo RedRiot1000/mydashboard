@@ -58,13 +58,24 @@ namespace MyDashboard.PcAJourApp
         }
         public override HomeStatus GetHomeStatus()
         {
-            if (page == null) return new HomeStatus("Pas encore analysé", HomeStatus.Tone.Neutral);
-            return page.HomeLine();
+            var hs = page == null ? null : page.HomeLine();
+            if (hs != null && hs.Text != PcAJourPage.NotYet) return hs;
+            // pas analysé depuis l'ouverture : ce que la dernière analyse avait trouvé
+            var memo = Json.Load<HomeMemo>(PcAJourPage.MemoFile);
+            if (memo != null && !string.IsNullOrEmpty(memo.Text) && (DateTime.Now - memo.When).TotalDays < 30)
+                return new HomeStatus(memo.Text + " (analyse du " + memo.When.ToString("dd/MM") + ")", memo.Warn ? HomeStatus.Tone.Warn : HomeStatus.Tone.Good);
+            return new HomeStatus(PcAJourPage.NotYet, HomeStatus.Tone.Neutral);
         }
     }
 
+    /// <summary>Ce que la dernière analyse a trouvé, pour l'accueil au prochain lancement.</summary>
+    public class HomeMemo { public string Text = ""; public bool Warn; public DateTime When; }
+
     public class PcAJourPage
     {
+        public const string NotYet = "Pas encore analysé";
+        public static string MemoFile { get { return System.IO.Path.Combine(AppInfo.Dir, "pcajour-accueil.json"); } }
+
         public FrameworkElement Root { get { return root; } }
 
         readonly Grid root = new Grid();
@@ -357,6 +368,8 @@ namespace MyDashboard.PcAJourApp
             scanning = false;
             scanBtn.IsEnabled = true; copyBtn.IsEnabled = true;
             SetProgress(0);
+            if (!status.Text.StartsWith("Erreur") && !demo && !Shell.Current.Still)
+                try { var hl = HomeLine(); if (hl.Text != NotYet) Json.Save(MemoFile, new HomeMemo { Text = hl.Text, Warn = hl.Kind == HomeStatus.Tone.Warn, When = DateTime.Now }); } catch { }
             if (!status.Text.StartsWith("Erreur"))
                 status.Text = "Analyse terminée à " + DateTime.Now.ToString("HH:mm") + ". Rien n'est installé sans ton clic.";
             Render();
@@ -412,9 +425,22 @@ namespace MyDashboard.PcAJourApp
             if (scanning) return new HomeStatus("Analyse en cours…", HomeStatus.Tone.Live);
             List<Item> copy;
             lock (items) copy = items.ToList();
-            if (copy.Count == 0) return new HomeStatus("Pas encore analysé", HomeStatus.Tone.Neutral);
-            int n = copy.Count(i => !IsIgnored(i) && (i.Status == St.Update || i.Status == St.Tune || i.Status == St.Check));
-            int e = copy.Count(i => !IsIgnored(i) && i.Status == St.Error);
+            if (copy.Count == 0) return new HomeStatus(NotYet, HomeStatus.Tone.Neutral);
+            return HomeLine(copy.Where(i => !IsIgnored(i)).ToList());
+        }
+
+        /// <summary>La ligne de l'accueil pour ces résultats, ceux mis de côté déjà retirés (pur).</summary>
+        public static HomeStatus HomeLine(List<Item> copy)
+        {
+            // un plan de blocage en cours passe avant le simple décompte
+            var step = copy.FirstOrDefault(i => i.Title.StartsWith("Blocages, étape ") && (i.Status == St.Tune || i.Status == St.Check || i.Status == St.Update));
+            if (step != null)
+            {
+                int c = step.Title.IndexOf(" : ");
+                return new HomeStatus("PC qui se fige : " + (c > 10 ? step.Title.Substring(10, c - 10) : "plan") + " à faire", HomeStatus.Tone.Warn);
+            }
+            int n = copy.Count(i => i.Status == St.Update || i.Status == St.Tune || i.Status == St.Check);
+            int e = copy.Count(i => i.Status == St.Error);
             if (n > 0) return new HomeStatus(n + " point" + (n > 1 ? "s" : "") + " à traiter", HomeStatus.Tone.Warn);
             if (e > 0) return new HomeStatus(e + " élément" + (e > 1 ? "s" : "") + " non vérifié" + (e > 1 ? "s" : ""), HomeStatus.Tone.Warn);
             return new HomeStatus("Ton PC est à jour", HomeStatus.Tone.Good);

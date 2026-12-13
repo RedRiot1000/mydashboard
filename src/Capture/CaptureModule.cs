@@ -43,8 +43,10 @@ namespace MyDashboard.CaptureApp
 
         public override HomeStatus GetHomeStatus()
         {
-            if (Capturer.Recording) return new HomeStatus("Enregistrement en cours · " + CapturePage.Clock(Capturer.Record.Elapsed), HomeStatus.Tone.Warn);
+            if (Capturer.Recording) return new HomeStatus("Enregistrement en cours · " + CapturePage.Clock(Capturer.Record.Elapsed), HomeStatus.Tone.Live);
             var s = CapSettings.Get();
+            var bd = BufferHealth.Today;
+            if (BufferHealth.Worth(bd)) return new HomeStatus("Le tampon de clips a décroché " + BufferHealth.Count(bd) + " fois aujourd'hui", HomeStatus.Tone.Warn);
             if (Capturer.BufferOn) return new HomeStatus("Clips prêts · " + Capturer.HotName(s.HotClip, true) + " garde " + CapturePage.Last(s.ClipSeconds), HomeStatus.Tone.Good);
             return null;
         }
@@ -207,6 +209,16 @@ namespace MyDashboard.CaptureApp
                 var e = Small(Capturer.LastError ?? ("Attention : " + Capturer.LastWarning));
                 e.Foreground = new SolidColorBrush(Capturer.LastError != null ? Red : Amber); e.Margin = new Thickness(4, 0, 0, 10);
                 recView.Children.Add(e);
+            }
+            if (!demo)
+            {
+                var bh = BufferHealth.Message(BufferHealth.Today);
+                if (bh != null)
+                {
+                    var hw = Small("Attention : " + bh);
+                    hw.Foreground = new SolidColorBrush(Amber); hw.Margin = new Thickness(4, 0, 0, 10);
+                    recView.Children.Add(hw);
+                }
             }
             if (!demo && (Capturer.BufferOn || s.BufferOn || s.AutoGame))
             {

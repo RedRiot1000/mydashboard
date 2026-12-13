@@ -51,7 +51,8 @@ namespace MyDashboard.CaptureApp
                 try
                 {
                     var ses = Session.Start(s, Enc(s), true, BufferDir);
-                    ses.Ended += x => { if (x.Error != null) LastError = "Tampon de clips arrêté : " + x.Error; if (Buffer == x) Buffer = null; Raise(); };
+                    ses.Ended += x => { if (x.Error != null) { LastError = "Tampon de clips arrêté : " + x.Error; BufferHealth.Note("crash"); } if (Buffer == x) Buffer = null; Raise(); };
+                    ses.Incident += inc => { bool was = BufferHealth.Worth(BufferHealth.Today); BufferHealth.Note(inc); if (!was && BufferHealth.Worth(BufferHealth.Today)) Raise(); };
                     Buffer = ses; LastWarning = ses.Warning ?? (s.BufferFolderLost ? "le dossier choisi pour le tampon (" + s.BufferFolder + ") est introuvable, le tampon écrit à son emplacement habituel" : null);
                 }
                 catch (Exception ex) { LastError = "Le tampon de clips ne démarre pas : " + ex.Message; }
@@ -65,6 +66,7 @@ namespace MyDashboard.CaptureApp
             if (b == null) return Task.FromResult(0);
             Raise();
             var dir = b.Output;     // le dossier où CE tampon écrivait (le réglage a pu changer entre-temps)
+            BufferHealth.Flush();
             return Task.Run(() => { b.Dispose(); try { Directory.Delete(dir, true); } catch { } Raise(); });
         }
 

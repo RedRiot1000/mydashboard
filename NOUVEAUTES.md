@@ -3,6 +3,22 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.6.6 — 13 décembre 2026
+- **PC à Jour › Témoin de blocage : il note aussi ce qui tournait.**
+  - Chaque relevé ajoute le programme au premier plan, si le tampon de clips était allumé, et les autres logiciels de clips ouverts.
+  - Après un gel, la ligne dit par exemple « À ce moment : Rust au premier plan, tampon de clips allumé ».
+  - D'un gel à l'autre, elle conclut : tampon allumé à chaque fois (l'éteindre quelques jours pour voir), tampon éteint lors d'un gel (il n'en est pas la cause), ou trop tôt pour conclure après un seul gel.
+  - Les anciens relevés restent lisibles. Le programme au premier plan n'est pas forcément le jeu.
+- **Capture : santé du tampon de clips.**
+  - Capture compte, par jour, les fois où le tampon se fige plusieurs secondes, perd beaucoup d'images d'un coup ou s'arrête tout seul.
+  - Une ligne orange le dit dans Capture, avec l'heure de la dernière fois et quoi essayer. Un ou deux à-coups isolés ne sont pas signalés.
+  - Les images répétées quand l'écran ne bouge pas sont normales et ne comptent pas.
+- **Accueil : carte « À faire ».**
+  - Elle liste les outils qui signalent quelque chose (disque en danger, tampon qui décroche, étape du plan de blocage) ; un clic ouvre l'outil. Elle disparaît quand rien n'attend.
+  - PC à Jour retient le résultat de sa dernière analyse : il s'affiche à l'accueil dès l'ouverture, avec la date. Quand un plan de blocage est en cours, il annonce l'étape à faire.
+  - Un enregistrement en cours n'est plus affiché comme une alerte.
+- Pas essayé en vrai : un vrai décrochage du tampon, le témoin après un vrai gel, et le clic sur une ligne de la carte.
+
 ## 0.6.5 — 12 décembre 2026
 - **Capture : un tampon de clips plus doux pour le disque.**
   - **Morceaux de 5 secondes** au lieu d'une : le tampon ouvre cinq fois moins de fichiers pendant qu'il tourne. Un clip fait toujours la durée demandée.
