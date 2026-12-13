@@ -27,6 +27,25 @@ namespace MyDashboard.RustDiagApp
         static string WithKey(string t) { return KeyText.Length == 0 ? t : t + "   " + KeyText; }
         public static RustDiagPage Live;
 
+        /// <summary>La partie suivie en ce moment, pour la Régie : null hors partie.</summary>
+        public class LiveGame { public string Game, Exe; public DateTime Started; public Sample Last; public int Lags; }
+
+        public static LiveGame Snapshot()
+        {
+            var p = Live;
+            if (p == null || !p.recording) return null;
+            return new LiveGame { Game = p.GameName, Exe = p.sampler.GameExe, Started = p.started, Last = p.samples.LastOrDefault(), Lags = p.drops.Count };
+        }
+
+        /// <summary>« Ça lag là » demandé d'ailleurs (bouton de la Régie). Faux s'il n'y a pas de partie suivie.</summary>
+        public static bool MarkNow()
+        {
+            var p = Live;
+            if (p == null || !p.recording) return false;
+            p.Mark();
+            return true;
+        }
+
         /// <summary>Nouveau raccourci choisi (ici ou dans les Réglages).</summary>
         public static void SetKey(string combo)
         {

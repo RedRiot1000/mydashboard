@@ -77,6 +77,8 @@ namespace MyDashboard
             if (tlt >= 0 && tlt + 2 < args.Length) { ColisApp.PhoneTest.Run(args[tlt + 1], args[tlt + 2]); return; }
             int bat = Array.IndexOf(args, "--batteries-test");
             if (bat >= 0 && bat + 1 < args.Length) { BatteriesApp.SelfTest.Run(args[bat + 1]); return; }
+            int regieTest = Array.IndexOf(args, "--regie-test");
+            if (regieTest >= 0 && regieTest + 1 < args.Length) { RegieApp.RegieTest.Run(args[regieTest + 1]); return; }
             int sct = Array.IndexOf(args, "--securite-test");
             if (sct >= 0 && sct + 2 < args.Length) { SecurityTest.Run(args[sct + 1], args[sct + 2]); return; }
             int sft = Array.IndexOf(args, "--fichiers-surs-test");

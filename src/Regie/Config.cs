@@ -20,6 +20,10 @@ namespace MyDashboard.RegieApp
         public bool AutoWatch = true;          // regarder et sortir automatiquement les lives des autres
         public string Screen = "";            // DeviceName de l'écran choisi ("" = premier écran secondaire)
         public bool OnScreen;                  // Régie était sur son écran à la fermeture : elle y revient
+        public string Scopes = "";             // droits accordés par Discord (dit si on peut couper le micro, régler un volume)
+        public bool DebugVoice;                // journal brut des événements vocaux (discord-vocal.log) : éteint sauf recherche de panne
+        public List<BlockPlace> Layout = new List<BlockPlace>();   // ordre, colonne, caché, grand
+        public List<VolPreset> Presets = new List<VolPreset>();
 
         public static string Dir
         {

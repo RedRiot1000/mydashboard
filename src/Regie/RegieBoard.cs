@@ -18,7 +18,7 @@ namespace MyDashboard.RegieApp
     /// Le tableau de Régie (vocal Discord, streams, volume). Il vit soit dans la page de MyDashboard,
     /// soit dans sa propre fenêtre plein écran sur l'écran choisi (RegieScreen).
     /// </summary>
-    public class RegieBoard : Grid
+    public partial class RegieBoard : Grid
     {
         readonly Config config;
         readonly bool still;
@@ -61,19 +61,20 @@ namespace MyDashboard.RegieApp
         Grid overlay;
         readonly List<DispatcherTimer> timers = new List<DispatcherTimer>();
 
-        class MemberRow { public VoiceMember Data; public Grid Row; public Ellipse Ring; public StackPanel Badges; public TextBlock Name; }
+        class MemberRow { public VoiceMember Data; public Grid Row; public Ellipse Ring; public StackPanel Badges; public TextBlock Name; public FrameworkElement Box, Extra; public VolumeBar Vol; public TextBlock VolPct; public bool LocalMute; }
         class AppRow { public AppAudio Data; public Grid Row; public VolumeBar Bar; public TextBlock Pct; public FrameworkElement Icon; public TextBlock MuteMark; }
 
         public RegieBoard(Config config, bool still)
         {
             this.config = config; this.still = still;
+            if (config.Presets == null) config.Presets = new List<VolPreset>();
             TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
             TextElement.SetFontFamily(this, Ui.Font);
             BuildAll();
             SetOnScreen(false);
             clock.Text = DateTime.Now.ToString("HH:mm");
             RefreshApps();
-            if (still) LoadDemo();
+            if (still) { LoadDemo(); LoadDemoBlocks(); }
         }
 
         /// <summary>Lance le volume, l'horloge, Discord et le repérage des lives (une seule fois).</summary>
@@ -88,8 +89,15 @@ namespace MyDashboard.RegieApp
             Every(TimeSpan.FromMilliseconds(40), () => { if (IsVisible) UpdateMeters(); });
             // Streams : fenêtres « pop out » de Discord rangées dans le panneau central (sur l'écran 2 seulement)
             Every(TimeSpan.FromMilliseconds(700), TileStreams);
+            // Nouveaux blocs : la partie suivie, les serveurs, l'horloge et le minuteur, les alertes des autres outils
+            Every(TimeSpan.FromSeconds(2), () => { if (IsVisible) RefreshGame(); });
+            Every(TimeSpan.FromSeconds(3), () => { if (IsVisible) RefreshServers(); });
+            Every(TimeSpan.FromSeconds(1), TickClock);
+            Every(TimeSpan.FromSeconds(30), () => { if (IsVisible) RefreshAlerts(); });
+            RefreshGame(); RefreshServers(); RefreshAlerts();
 
-            watcher = new DiscordWatcher(() => discord != null ? discord.SelfUsername : null, () => config.AutoWatch && onScreen);
+            // Discord n'est fouillé (lives) que dans un salon vocal : hors vocal, on ne lui demande rien
+            watcher = new DiscordWatcher(() => discord != null ? discord.SelfUsername : null, () => config.AutoWatch && onScreen, () => discord != null && discord.InVoice);
             watcher.LiveChanged += users => Ui_(() => OnLiveChanged(users));
             watcher.Start();
             StartDiscord();
@@ -126,8 +134,7 @@ namespace MyDashboard.RegieApp
             minimizeButton.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
             Margin = on ? new Thickness(16, 10, 16, 16) : new Thickness(28, 22, 28, 20);
             overlay.Margin = new Thickness(-Margin.Left, -Margin.Top, -Margin.Right, -Margin.Bottom);
-            body.ColumnDefinitions[0].Width = new GridLength(on ? 280 : 250);
-            body.ColumnDefinitions[4].Width = new GridLength(on ? 380 : 330);
+            ApplyWidths();
             streamsHint.Text = on
                 ? "Quand quelqu'un de ton appel lance un live, Régie le regarde et le range ici tout seul.\nGarde la conversation de l'appel ouverte dans Discord pour qu'elle le repère."
                 : "Mets Régie sur ton 2e écran : les lives de ton appel s'y ouvrent et se rangent ici tout seuls.";
@@ -139,27 +146,17 @@ namespace MyDashboard.RegieApp
         {
             RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             RowDefinitions.Add(new RowDefinition());
+            RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });   // alertes des autres outils
 
             Children.Add(BuildHeader());
+            BuildBody();   // blocs rangés selon les réglages (RegieBlocks.cs)
 
-            body = new Grid();
-            Grid.SetRow(body, 1);
-            body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(280) });
-            body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(14) });
-            body.ColumnDefinitions.Add(new ColumnDefinition());
-            body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(14) });
-            body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(380) });
-            var voice = BuildVoicePanel(); Grid.SetColumn(voice, 0); body.Children.Add(voice);
-            var streams = BuildStreamsPanel(); Grid.SetColumn(streams, 2); body.Children.Add(streams);
-            var volume = BuildVolumePanel(); Grid.SetColumn(volume, 4); body.Children.Add(volume);
-            Children.Add(body);
-
-            toasts = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 360, 20), Width = 360 };
-            Grid.SetRowSpan(toasts, 2);
+            toasts = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 360, 70), Width = 360 };
+            Grid.SetRowSpan(toasts, 3);
             Children.Add(toasts);
 
             overlay = new Grid { Visibility = Visibility.Collapsed, Background = new SolidColorBrush(Color.FromArgb(0xB0, 0x05, 0x07, 0x0B)), Margin = new Thickness(-28, -22, -28, -20) };
-            Grid.SetRowSpan(overlay, 2);
+            Grid.SetRowSpan(overlay, 3);
             Children.Add(overlay);
         }
 
@@ -233,6 +230,7 @@ namespace MyDashboard.RegieApp
         {
             statusText.Text = text;
             statusDot.Fill = ok ? Ui.Green : (text.StartsWith("Discord :") ? Ui.Red : Ui.Faint);
+            RefreshSelfControls();
         }
 
         UIElement BuildVoicePanel()
@@ -242,6 +240,8 @@ namespace MyDashboard.RegieApp
             channelName = Ui.Label("Pas en vocal", 15, Ui.Text, FontWeights.SemiBold);
             channelName.Margin = new Thickness(0, 0, 0, 14);
             DockPanel.SetDock(channelName, Dock.Top); dock.Children.Add(channelName);
+            var self = BuildSelfControls();   // micro, casque, autorisation
+            DockPanel.SetDock(self, Dock.Top); dock.Children.Add(self);
 
             var inner = new StackPanel();
             setupCard = new Border { Background = Ui.Hover, CornerRadius = new CornerRadius(10), Padding = new Thickness(14), Margin = new Thickness(0, 0, 0, 10) };
@@ -308,6 +308,8 @@ namespace MyDashboard.RegieApp
             masterPct = Ui.Label("", 13, Ui.Dim, FontWeights.SemiBold); masterPct.HorizontalAlignment = HorizontalAlignment.Right; masterPct.VerticalAlignment = VerticalAlignment.Bottom;
             Grid.SetColumn(masterPct, 2); master.Children.Add(masterPct);
             DockPanel.SetDock(master, Dock.Top); dock.Children.Add(master);
+            var presets = BuildPresetRow();
+            DockPanel.SetDock(presets, Dock.Top); dock.Children.Add(presets);
 
             var sep = new Border { Height = 1, Background = Ui.PanelLine, Margin = new Thickness(0, 12, 0, 12) };
             DockPanel.SetDock(sep, Dock.Top); dock.Children.Add(sep);
@@ -454,6 +456,7 @@ namespace MyDashboard.RegieApp
             d.MemberRemoved += id => Ui_(() => { if (discord == d) Remove(id); });
             d.Speaking += (id, on) => Ui_(() => { if (discord == d) SetSpeaking(id, on); });
             d.Notification += n => Ui_(() => { if (discord == d) Toast(n); });
+            d.SelfVoice += (mute, deaf) => Ui_(() => { if (discord == d) ShowSelfVoice(mute, deaf); });
             discord = d;
             d.Start();
         }
@@ -490,12 +493,14 @@ namespace MyDashboard.RegieApp
                 row.Badges = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
                 Grid.SetColumn(row.Badges, 2); g.Children.Add(row.Badges);
                 row.Row = g;
+                row.Box = BuildMemberBox(row, g, m.Id);
                 members[m.Id] = row;
-                memberList.Children.Add(g);
+                memberList.Children.Add(row.Box);
             }
             bool speaking = row.Data != null && row.Data.Speaking;
             row.Data = m;
             m.Speaking = speaking;
+            if (row.Vol != null && !row.Vol.Dragging) { row.Vol.Value = m.Volume / 200.0; row.VolPct.Text = m.Volume + " %"; }
             bool self = discord != null && m.Id == discord.SelfId;
             m.Streaming = !self && m.Username != null && liveUsers.Contains(m.Username);
             row.Name.Text = m.Name + (self ? " (toi)" : "");
@@ -518,7 +523,7 @@ namespace MyDashboard.RegieApp
         {
             MemberRow row;
             if (id == null || !members.TryGetValue(id, out row)) return;
-            memberList.Children.Remove(row.Row);
+            memberList.Children.Remove(row.Box);
             members.Remove(id);
             RefreshLive();
         }
@@ -608,6 +613,8 @@ namespace MyDashboard.RegieApp
             overlay.Children.Clear();
             var p = new StackPanel { Width = 520 };
             p.Children.Add(Ui.Label("Réglages", 20, Ui.Text, FontWeights.SemiBold));
+            Func<List<BlockPlace>> chosenBlocks;
+            var blockSettings = BuildBlockSettings(out chosenBlocks);
 
             // --- Discord ---
             var dTitle = Ui.SectionTitle("CONNEXION DISCORD"); dTitle.Margin = new Thickness(0, 18, 0, 8);
@@ -670,7 +677,11 @@ namespace MyDashboard.RegieApp
                 config.Screen = chosenScreen;
                 config.AutoStart = autoStart();
                 config.AutoWatch = autoWatch();
+                layout = Blocks.Normalize(chosenBlocks());
+                config.Layout = layout;
                 config.Save();
+                ApplyLayout();
+                RefreshGame(); RefreshServers(); RefreshAlerts();
                 config.ApplyAutoStart();
                 overlay.Visibility = Visibility.Collapsed;
                 if (ScreenChanged != null) ScreenChanged();
@@ -678,7 +689,13 @@ namespace MyDashboard.RegieApp
             }, true));
             p.Children.Add(buttons);
 
-            var card = Ui.Card(p);
+            // deux colonnes : la connexion et l'écran à gauche, les blocs à droite
+            var both = new StackPanel { Orientation = Orientation.Horizontal };
+            both.Children.Add(p);
+            blockSettings.Margin = new Thickness(30, 46, 0, 0);
+            both.Children.Add(blockSettings);
+            var card = Ui.Card(new ScrollViewer { Content = both, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto });
+            card.Margin = new Thickness(20);
             card.Padding = new Thickness(26);
             card.Background = new SolidColorBrush(Ui.Rgb(0x14, 0x19, 0x23));
             card.HorizontalAlignment = HorizontalAlignment.Center; card.VerticalAlignment = VerticalAlignment.Center;

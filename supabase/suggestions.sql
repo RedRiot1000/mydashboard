@@ -23,7 +23,8 @@ create table if not exists public.suggestions (
   module      text not null default '' check (char_length(module) <= 60),
   title       text not null check (char_length(title) between 3 and 120),
   body        text not null default '' check (char_length(body) <= 4000),
-  image       text check (image is null or char_length(image) <= 200),
+  -- seulement le nom fabriqué par l'appli : 32 chiffres hexadécimaux + .jpg ou .png
+  image       text check (image is null or image ~ '^[0-9a-f]{32}\.(jpg|png)$'),
   status      text not null default 'nouvelle' check (status in ('nouvelle', 'etude', 'prevue', 'faite', 'refusee')),
   version     text not null default '' check (char_length(version) <= 20),
   admin_note  text not null default '' check (char_length(admin_note) <= 1000)

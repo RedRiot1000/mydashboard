@@ -182,7 +182,7 @@ namespace MyDashboard.ColisApp
 
         /// <summary>Lance une capture : zone / fenêtre au choix, ou directement l'écran sous la souris.
         /// fromHotkey : l'action réglée (copier, lien) est faite et une petite vignette s'affiche.</summary>
-        public static void Start(bool wholeScreen, bool fromHotkey, int delaySeconds = 0)
+        public static void Start(bool wholeScreen, bool fromHotkey, int delaySeconds = 0, bool primaryScreen = false)
         {
             if (running) return;
             running = true;
@@ -211,6 +211,8 @@ namespace MyDashboard.ColisApp
                 if (wholeScreen)
                 {
                     var cur = System.Windows.Forms.Cursor.Position;
+                    // demandé depuis la Régie : la souris est sur l'écran 2, c'est l'écran principal (le jeu) qu'on veut
+                    if (primaryScreen) { var pb = System.Windows.Forms.Screen.PrimaryScreen.Bounds; cur = new System.Drawing.Point(pb.X + pb.Width / 2, pb.Y + pb.Height / 2); }
                     var scr = fr.Screens.FirstOrDefault(r => r.Contains(cur.X - fr.Virtual.X, cur.Y - fr.Virtual.Y));
                     done(scr.Width > 0 ? scr : (fr.Screens.Count > 0 ? fr.Screens[0] : new Rectangle(0, 0, fr.Image.Width, fr.Image.Height)));
                     return;

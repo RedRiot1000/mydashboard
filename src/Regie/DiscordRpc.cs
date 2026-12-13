@@ -13,6 +13,7 @@ namespace MyDashboard.RegieApp
     public class VoiceMember
     {
         public string Id, Name, Username, AvatarUrl;
+        public int Volume = 100;   // volume de cette personne chez moi (0 à 200)
         public bool Muted, Deaf, Speaking, Streaming;
     }
 
@@ -28,8 +29,6 @@ namespace MyDashboard.RegieApp
     public class DiscordRpc
     {
         const string RedirectUri = "http://localhost";
-        static readonly string[] FullScopes = { "rpc", "identify", "rpc.voice.read", "rpc.notifications.read" };
-        static readonly string[] VoiceScopes = { "rpc", "identify", "rpc.voice.read" };
 
         readonly Config config;
         readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
@@ -48,6 +47,13 @@ namespace MyDashboard.RegieApp
         public event Action<string> MemberRemoved;
         public event Action<string, bool> Speaking;                      // id, parle ?
         public event Action<DiscordNotification> Notification;
+        public event Action<bool, bool> SelfVoice;                       // mon micro coupé ?, mon casque coupé ?
+        /// <summary>Dans un salon vocal ou un appel en ce moment (sinon inutile de fouiller l'interface de Discord).</summary>
+        public volatile bool InVoice;
+        /// <summary>Connecté et identifié.</summary>
+        public volatile bool Ready;
+        /// <summary>Discord a accordé le droit de couper le micro et de régler le volume des autres.</summary>
+        public bool CanWrite { get { return Scopes.CanWrite(config.Scopes); } }
 
         class Pending { public ManualResetEvent Done = new ManualResetEvent(false); public Dictionary<string, object> Reply; }
 
@@ -79,12 +85,15 @@ namespace MyDashboard.RegieApp
 
         void Run()
         {
+            int failures = 0;
             while (!stopping)
             {
                 try
                 {
                     if (!config.DiscordConfigured) { Say("Discord à configurer", false); return; }
-                    if (!Connect()) { Say("Discord n'est pas lancé", false); Sleep(5000); continue; }
+                    // Discord fermé : on espace les essais (5 s, 10 s… 30 s) au lieu de frapper à sa porte toutes les 5 s
+                    if (!Connect()) { failures++; Say("Discord n'est pas lancé", false); Sleep(Pace.RetryDelay(failures, DiscordOpen())); continue; }
+                    failures = 0;
                     Session();
                 }
                 catch (Refused ex)
@@ -103,6 +112,7 @@ namespace MyDashboard.RegieApp
                     try { if (pipe != null) pipe.Dispose(); } catch { }
                     pipe = null;
                     currentChannel = null;
+                    InVoice = false; Ready = false;
                     lock (pending) { foreach (var p in pending.Values) p.Done.Set(); pending.Clear(); }
                 }
                 if (!stopping)
@@ -114,6 +124,21 @@ namespace MyDashboard.RegieApp
         }
 
         void Sleep(int ms) { for (int i = 0; i < ms / 100 && !stopping; i++) Thread.Sleep(100); }
+
+        public static bool DiscordOpen()
+        {
+            try
+            {
+                foreach (var name in new[] { "Discord", "DiscordPTB", "DiscordCanary" })
+                {
+                    var ps = System.Diagnostics.Process.GetProcessesByName(name);
+                    foreach (var p in ps) p.Dispose();
+                    if (ps.Length > 0) return true;
+                }
+            }
+            catch { }
+            return false;
+        }
 
         bool Connect()
         {
@@ -143,7 +168,10 @@ namespace MyDashboard.RegieApp
 
             Request("SUBSCRIBE", null, "VOICE_CHANNEL_SELECT", 10000);
             Request("SUBSCRIBE", null, "NOTIFICATION_CREATE", 10000); // peut échouer si la permission n'a pas été accordée
+            Request("SUBSCRIBE", null, "VOICE_SETTINGS_UPDATE", 10000);
+            try { ReadSelfVoice(Obj(Request("GET_VOICE_SETTINGS", new Dictionary<string, object>(), null, 10000), "data")); } catch { }
             LoadSelectedChannel();
+            Ready = true;
             Say("Connecté à Discord", true);
 
             reader.Join();
@@ -164,11 +192,12 @@ namespace MyDashboard.RegieApp
             if (access == null || !TryAuthenticate(access))
             {
                 Say("Valide l'autorisation dans la fenêtre Discord…", false);
-                var reply = Request("AUTHORIZE", new Dictionary<string, object> { { "client_id", config.ClientId.Trim() }, { "scopes", FullScopes } }, null, 300000);
-                if (IsError(reply))
+                // Du plus complet au plus simple : un droit refusé par Discord (notifications, contrôle du vocal) ne bloque pas le reste
+                Dictionary<string, object> reply = null;
+                foreach (var scopes in Scopes.Attempts)
                 {
-                    // Les notifications peuvent être refusées : on réessaie avec le vocal seul
-                    reply = Request("AUTHORIZE", new Dictionary<string, object> { { "client_id", config.ClientId.Trim() }, { "scopes", VoiceScopes } }, null, 300000);
+                    reply = Request("AUTHORIZE", new Dictionary<string, object> { { "client_id", config.ClientId.Trim() }, { "scopes", scopes } }, null, 300000);
+                    if (stopping || !IsError(reply)) break;
                 }
                 if (stopping) return;
                 if (IsError(reply)) throw new Refused("autorisation refusée (" + ErrorText(reply) + ")");
@@ -221,6 +250,8 @@ namespace MyDashboard.RegieApp
             }
             var d = (Dictionary<string, object>)json.DeserializeObject(text);
             var refresh = Str(d, "refresh_token");
+            var scope = Str(d, "scope");
+            if (scope != null) config.Scopes = scope;
             if (!string.IsNullOrEmpty(refresh)) { config.RefreshToken = refresh; config.Save(); }
             return Str(d, "access_token");
         }
@@ -251,12 +282,60 @@ namespace MyDashboard.RegieApp
                     foreach (var e in VoiceEvents) Request("SUBSCRIBE", new Dictionary<string, object> { { "channel_id", newId } }, e, 5000);
             }
             currentChannel = newId;
+            InVoice = newId != null;
             var h = ChannelChanged; if (h != null) h(name, members);
+        }
+
+        // ===================== Agir sur le vocal =====================
+
+        void ReadSelfVoice(Dictionary<string, object> d)
+        {
+            if (d == null || (!d.ContainsKey("mute") && !d.ContainsKey("deaf"))) return;
+            var h = SelfVoice; if (h != null) h(Bool(d, "mute"), Bool(d, "deaf"));
+        }
+
+        /// <summary>Coupe ou remet mon micro / mon casque. Rend null si c'est fait, sinon la raison. À appeler hors du fil d'interface.</summary>
+        public string SetSelf(bool? mute, bool? deaf)
+        {
+            return Command("SET_VOICE_SETTINGS", SelfArgs(mute, deaf));
+        }
+
+        /// <summary>Volume (0 à 200) ou sourdine de quelqu'un, pour moi seulement.</summary>
+        public string SetUser(string userId, int? volume, bool? mute)
+        {
+            return Command("SET_USER_VOICE_SETTINGS", UserArgs(userId, volume, mute));
+        }
+
+        public static Dictionary<string, object> SelfArgs(bool? mute, bool? deaf)
+        {
+            var a = new Dictionary<string, object>();
+            if (mute != null) a["mute"] = mute.Value;
+            if (deaf != null) a["deaf"] = deaf.Value;
+            return a;
+        }
+
+        public static Dictionary<string, object> UserArgs(string userId, int? volume, bool? mute)
+        {
+            var a = new Dictionary<string, object> { { "user_id", userId ?? "" } };
+            if (volume != null) a["volume"] = Math.Max(0, Math.Min(200, volume.Value));
+            if (mute != null) a["mute"] = mute.Value;
+            return a;
+        }
+
+        string Command(string cmd, Dictionary<string, object> args)
+        {
+            try
+            {
+                if (pipe == null || !Ready) return "Discord n'est pas connecté";
+                var r = Request(cmd, args, null, 5000);
+                return IsError(r) ? ErrorText(r) : null;
+            }
+            catch (Exception ex) { return ex.Message; }
         }
 
         static readonly string[] VoiceEvents = { "VOICE_STATE_CREATE", "VOICE_STATE_UPDATE", "VOICE_STATE_DELETE", "SPEAKING_START", "SPEAKING_STOP" };
 
-        static VoiceMember ParseMember(Dictionary<string, object> s)
+        public static VoiceMember ParseMember(Dictionary<string, object> s)
         {
             var user = Obj(s, "user");
             var vs = Obj(s, "voice_state");
@@ -272,6 +351,8 @@ namespace MyDashboard.RegieApp
                 ulong id; ulong.TryParse(m.Id, out id);
                 m.AvatarUrl = "https://cdn.discordapp.com/embed/avatars/" + ((id >> 22) % 6) + ".png";
             }
+            object vol;
+            if (s != null && s.TryGetValue("volume", out vol) && vol != null) { try { m.Volume = Math.Max(0, Math.Min(200, (int)Math.Round(Convert.ToDouble(vol)))); } catch { } }
             m.Muted = Bool(vs, "self_mute") || Bool(vs, "mute") || Bool(s, "mute");
             m.Deaf = Bool(vs, "self_deaf") || Bool(vs, "deaf");
             return m;
@@ -306,7 +387,8 @@ namespace MyDashboard.RegieApp
         void Dispatch(string evt, Dictionary<string, object> data)
         {
             if (data == null) return;
-            if (evt != null && evt.StartsWith("VOICE_")) DebugLog(evt, data);
+            // journal brut : seulement sur demande (il écrivait sur le disque à chaque prise de parole)
+            if (config.DebugVoice && evt != null && evt.StartsWith("VOICE_")) DebugLog(evt, data);
             switch (evt)
             {
                 case "VOICE_CHANNEL_SELECT":
@@ -323,6 +405,9 @@ namespace MyDashboard.RegieApp
                 case "SPEAKING_START":
                 case "SPEAKING_STOP":
                     { var h = Speaking; if (h != null) h(Str(data, "user_id"), evt == "SPEAKING_START"); }
+                    break;
+                case "VOICE_SETTINGS_UPDATE":
+                    ReadSelfVoice(data);
                     break;
                 case "NOTIFICATION_CREATE":
                     {

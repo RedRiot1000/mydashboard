@@ -28,6 +28,7 @@ namespace MyDashboard.RegieApp
 
         readonly Func<string> selfName;
         readonly Func<bool> enabled;
+        readonly Func<bool> inVoice;
         Thread thread;
         volatile bool stopping;
 
@@ -39,7 +40,7 @@ namespace MyDashboard.RegieApp
         public event Action<List<string>> LiveChanged;
         string lastLive = "";
 
-        public DiscordWatcher(Func<string> selfName, Func<bool> enabled) { this.selfName = selfName; this.enabled = enabled; }
+        public DiscordWatcher(Func<string> selfName, Func<bool> enabled, Func<bool> inVoice = null) { this.selfName = selfName; this.enabled = enabled; this.inVoice = inVoice; }
 
         public void Start()
         {
@@ -53,12 +54,25 @@ namespace MyDashboard.RegieApp
         {
             while (!stopping)
             {
-                try { Tick(); } catch (Exception ex) { Log("erreur : " + ex.Message); }
-                // option coupée (ou Régie pas sur l'écran 2) : la liste ne sert qu'aux pastilles « LIVE », un passage toutes les 6 s suffit
-                // (parcourir les boutons de Discord toutes les 2 s le ralentit pour rien)
-                bool slow = false;
-                try { slow = !enabled(); } catch { }
-                for (int i = 0; i < (slow ? 60 : 20) && !stopping; i++) Thread.Sleep(100);
+                // Parcourir les boutons de Discord le ralentit : on ne le fait que connecté et dans un salon vocal.
+                // Hors vocal, il n'y a aucun live à repérer : on attend, sans rien lui demander.
+                bool open = false, known = false, voice = false, auto = false;
+                try
+                {
+                    open = DiscordRpc.DiscordOpen();
+                    known = !string.IsNullOrEmpty(selfName());
+                    voice = inVoice == null || inVoice();
+                    auto = enabled();
+                }
+                catch { }
+                try
+                {
+                    if (Pace.ShouldScan(open, known, voice)) Tick();
+                    else Publish(new List<string>());
+                }
+                catch (Exception ex) { Log("erreur : " + ex.Message); }
+                int wait = Pace.WatchDelay(open, known, voice, auto);
+                for (int i = 0; i < wait / 100 && !stopping; i++) Thread.Sleep(100);
             }
         }
 

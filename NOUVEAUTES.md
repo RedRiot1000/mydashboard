@@ -3,6 +3,20 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.6.8 — 13 décembre 2026
+- **Régie : un vrai tableau de bord de jeu.** Rien de tout ça n'a encore été essayé avec le vrai Discord, un vrai jeu ou un vrai serveur allumé.
+  - **Partie en cours** : le jeu suivi par « Pourquoi ça lag ? », sa durée, les lags signalés, ping Internet et box, charge et température de la carte graphique, température du processeur, RAM libre. Orange ou rouge quand ça se dégrade.
+  - **Actions** : Clip, Capture (de l'écran principal), Ça lag, Texte, Vidéo, d'un clic sur le second écran.
+  - **Mes serveurs** : chaque serveur allumé avec ses joueurs et sa mémoire, et un arrêt propre en deux clics.
+  - **Horloge et minuteur** : 5, 10, 15 ou 30 min, ou une durée tapée (`20`, `2:30`, `1h15`, `90s`).
+  - **Alertes** : en bas, ce que les autres outils signalent (les mêmes que la carte « À faire »). Un clic ouvre l'outil.
+  - **Volume** : préréglages (« + Garder ces volumes », clic droit pour renommer) et « Couper tout sauf le jeu », qui coupe aussi Discord et se défait d'un second clic.
+  - **Vocal Discord** : boutons micro et casque, et le volume de chaque personne (0 à 200 %) en cliquant dessus. Il faut d'abord cliquer sur « Autoriser le contrôle du vocal » : Discord redemande ton accord.
+  - **Blocs au choix** : dans les réglages de la Régie, afficher ou cacher chaque bloc, le monter, le descendre, le changer de côté.
+  - **Discord moins sollicité** : son interface n'est plus fouillée hors salon vocal, et les essais de connexion s'espacent quand il est fermé.
+  - À savoir : un clic sur la Régie donne la main au second écran ; un jeu en plein écran exclusif peut se réduire (pas en fenêtré sans bordure).
+- **Suggestions** : le format du nom d'image est aussi vérifié côté base.
+
 ## 0.6.7 — 13 décembre 2026
 - **Sécurité : corrections après une relecture complète du code.** Aucune faille ne permettait de prendre un PC à distance ; ce sont des garde-fous contre des fichiers piégés et contre un programme déjà présent sur le PC.
   - **À refaire une fois après la mise à jour : recliquer sur « Activer » dans Mon PC (capteurs) et dans Trafic réseau.** Leur tâche planifiée lance maintenant une copie de MyDashboard rangée dans `C:\Program Files\MyDashboard`, où seul un administrateur peut écrire. L'ancienne tâche ne compte plus.
