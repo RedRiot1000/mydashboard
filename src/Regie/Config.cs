@@ -30,6 +30,7 @@ namespace MyDashboard.RegieApp
         public List<LayoutPreset> LayoutPresets = new List<LayoutPreset>();   // dispositions enregistrées
         public List<string> DispoHidden = new List<string>();       // dispositions que le widget « Dispositions » ne propose pas
         public int ToastPlace = 4, ToastFrom;  // notifications : où elles apparaissent (4 = en bas au milieu), de quel côté elles arrivent
+        public int Grid = 2;                   // 2 = grille de 24 cases ; un fichier sans ce champ date de la grille de 12
         public int TimerSound;                 // 0 = trois bips, 1 = son de Windows, 2 = aucun son
         public bool TimerInsist = true;        // refaire sonner tant que le minuteur n'est pas « vu »
         public bool NoFocus = true;            // sur l'écran 2, un clic ne prend pas la main au jeu
@@ -69,9 +70,11 @@ namespace MyDashboard.RegieApp
             {
                 if (File.Exists(FilePath))
                 {
-                    var c = new JavaScriptSerializer().Deserialize<Config>(File.ReadAllText(FilePath, Encoding.UTF8));
+                    var raw = File.ReadAllText(FilePath, Encoding.UTF8);
+                    var c = new JavaScriptSerializer().Deserialize<Config>(raw);
                     if (c != null)
                     {
+                        if (raw.IndexOf("\"Grid\"", StringComparison.Ordinal) < 0) c.Grid = 1;
                         // le lancement avec Windows de l'ancienne Régie n'est pas repris : il se choisit dans la page
                         if (migrated) { c.AutoStart = false; try { c.Save(); } catch { } }
                         return c;

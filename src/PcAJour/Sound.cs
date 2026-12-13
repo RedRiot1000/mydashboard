@@ -18,7 +18,7 @@ namespace MyDashboard.PcAJourApp
     /// Une sortie son de Windows.
     public class SoundOut
     {
-        public string Name;
+        public string Name, Id;
         public int State;        // 1 active, 2 désactivée, 4 absente, 8 rien de branché
         public int Form = -1;    // 1 haut-parleurs, 3 casque, 5 casque-micro, 8 S/PDIF, 9 écran (HDMI / DisplayPort)
         public bool Default, Muted;
@@ -197,6 +197,7 @@ namespace MyDashboard.PcAJourApp
                 if (col.Item(i, out d) != 0 || d == null) continue;
                 var o = new SoundOut();
                 string id; d.GetId(out id);
+                o.Id = id;
                 d.GetState(out o.State);
                 o.Default = id != null && id == defId;
                 ReadProps(d, o);

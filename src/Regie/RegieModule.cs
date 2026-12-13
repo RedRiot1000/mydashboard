@@ -196,11 +196,12 @@ namespace MyDashboard.RegieApp
             if (screen != null) { var w = screen; screen = null; w.Content = null; try { w.Close(); } catch { } }
         }
 
-        /// <summary>Rendus de vérification : 0 = tableau, 1 = sur l'écran 2, 2 = verrou, 3 = réglages.</summary>
+        /// <summary>Rendus de vérification : 0 = tableau, 1 = sur l'écran 2, 2 = verrou, 3 = réglages, 4 et 5 = éditeur, 6 à 8 = petits widgets.</summary>
         public void ShowState(int i)
         {
             placeholder.Visibility = i == 1 ? Visibility.Visible : Visibility.Collapsed;
-            board.Visibility = i == 0 || i == 3 || i == 4 || i == 5 ? Visibility.Visible : Visibility.Collapsed;
+            board.Visibility = i == 0 || (i >= 3 && i <= 10) ? Visibility.Visible : Visibility.Collapsed;
+            if (i >= 6 && i <= 10) board.DemoWidgetLayout(i - 6);                 // petits widgets : tableau, éditeur, réglages d'un bouton
             if (i == 3) board.OpenSettings();
             if ((i == 4 || i == 5) && !board.Editing) board.ToggleEdit();   // démo du mode « Organiser »
             if (i == 5) board.OpenBlockOptions(Blocks.Partie);               // … et de « Personnaliser » un bloc

@@ -98,8 +98,9 @@ namespace MyDashboard.RegieApp
             double cpu = -1;
             try { g = RustDiagApp.RustDiagPage.Snapshot(); } catch { }
             PickLayout(g != null);   // disposition « en jeu » ou « au repos »
-            if (!Blocks.Shown(layout, Blocks.Partie)) return;
             if (g != null) { try { var sn = MonPcApp.Sensors.Latest(); if (sn != null) cpu = sn.CpuTemp; } catch { } }
+            liveGame = g; liveCpuTemp = cpu;
+            if (!Blocks.Shown(layout, Blocks.Partie)) return;
             ShowGame(g, cpu, RustDiagApp.RustDiagPage.Live != null);
         }
 

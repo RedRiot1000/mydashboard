@@ -10,6 +10,13 @@ namespace MyDashboard.RegieApp
     /// construction du tableau en mode démo. Rien n'est envoyé à Discord, aucun volume n'est changé, rien n'est enregistré.</summary>
     public static class RegieTest
     {
+        static List<BlockPlace> bareL2()
+        {
+            var l = Blocks.Normalize(null);
+            foreach (var z in l.Where(x => Blocks.OnGrid(x.Id))) z.Hidden = true;
+            return l;
+        }
+
         public static void Run(string report)
         {
             var log = new List<string>();
@@ -20,7 +27,7 @@ namespace MyDashboard.RegieApp
                 // ---------------------------------------------------------------- blocs
                 var l = Blocks.Normalize(null);
                 check(l.Count == Blocks.All.Length && l.Select(b => b.Id).Distinct().Count() == l.Count, "Disposition d'origine : chaque bloc une fois");
-                check(Blocks.Text(l) == "vocal:0,0,3,4 partie:0,4,3,4 serveurs:0,8,3,4 streams:3,0,5,12 actions:8,0,4,3 volume:8,3,4,4 minuteur:8,7,4,3 musique:8,10,4,2", "Grille d'origine : " + Blocks.Text(l));
+                check(Blocks.Text(l) == "vocal:0,0,6,8 partie:0,8,6,8 serveurs:0,16,6,8 streams:6,0,10,24 actions:16,0,8,6 volume:16,6,8,8 minuteur:16,14,8,6 musique:16,20,8,4", "Grille d'origine : " + Blocks.Text(l));
                 check(!Blocks.Broken(l) && Blocks.Shown(l, Blocks.Streams) && Blocks.Shown(l, Blocks.Alertes) && !Blocks.Shown(l, Blocks.Messages), "Grille d'origine : rien ne se chevauche, streams et alertes affichés, messages cachés");
 
                 var old = new List<BlockPlace> { new BlockPlace { Id = "volume", Col = 0 }, new BlockPlace { Id = "inconnu" }, new BlockPlace { Id = "volume", Col = 1 }, null, new BlockPlace { Id = "vocal", Col = 7, Hidden = true } };
@@ -31,44 +38,44 @@ namespace MyDashboard.RegieApp
                 // une disposition en colonnes (version d'avant) devient une grille, dans le même ordre
                 var cols = new List<BlockPlace> { new BlockPlace { Id = "volume", Col = 0 }, new BlockPlace { Id = "partie", Col = 0 }, new BlockPlace { Id = "streams" }, new BlockPlace { Id = "vocal", Col = 1 } };
                 foreach (var hid in new[] { "serveurs", "actions", "minuteur", "musique", "messages" }) cols.Add(new BlockPlace { Id = hid, Hidden = true });
-                check(Blocks.Text(Blocks.Normalize(cols)) == "volume:0,0,3,6 partie:0,6,3,6 streams:3,0,5,12 vocal:8,0,4,12", "Ancienne disposition en colonnes reprise : " + Blocks.Text(Blocks.Normalize(cols)));
+                check(Blocks.Text(Blocks.Normalize(cols)) == "volume:0,0,6,12 partie:0,12,6,12 streams:6,0,10,24 vocal:16,0,8,24", "Ancienne disposition en colonnes reprise : " + Blocks.Text(Blocks.Normalize(cols)));
                 var oneSide = new List<BlockPlace> { new BlockPlace { Id = "streams" } };
                 foreach (var id in Blocks.All.Where(x => x != "streams" && x != "alertes")) oneSide.Add(new BlockPlace { Id = id, Col = 0 });
                 var os = Blocks.Normalize(oneSide);
-                check(!Blocks.Broken(os) && Blocks.Find(os, "streams").W == 9 && Blocks.Placed(os).Count >= 7, "Huit blocs dans une seule colonne d'avant : tous replacés sans chevauchement (" + Blocks.Placed(os).Count + " affichés)");
+                check(!Blocks.Broken(os) && Blocks.Find(os, "streams").W == 18 && Blocks.Placed(os).Count >= 7, "Huit blocs dans une seule colonne d'avant : tous replacés sans chevauchement (" + Blocks.Placed(os).Count + " affichés)");
                 check(Blocks.Text(Blocks.Normalize(Blocks.Normalize(cols))) == Blocks.Text(Blocks.Normalize(cols)), "Une disposition déjà en grille n'est plus touchée");
 
                 // déplacer
                 l = Blocks.Normalize(null);
                 Blocks.Find(l, "serveurs").Hidden = true;
-                check(Blocks.MoveTo(l, "partie", 0, 8) && Blocks.Find(l, "partie").Y == 8, "Déplacer un bloc vers une place libre");
-                check(!Blocks.MoveTo(l, "partie", 0, 8), "Lâché à sa place : rien ne change");
-                check(Blocks.MoveTo(l, "musique", 8, 0) && Blocks.Text(l).Contains("musique:8,0,4,3") && Blocks.Text(l).Contains("actions:8,10,4,2"), "Lâché sur un autre bloc : ils échangent place et taille");
+                check(Blocks.MoveTo(l, "partie", 0, 16) && Blocks.Find(l, "partie").Y == 16, "Déplacer un bloc vers une place libre");
+                check(!Blocks.MoveTo(l, "partie", 0, 16), "Lâché à sa place : rien ne change");
+                check(Blocks.MoveTo(l, "musique", 16, 0) && Blocks.Text(l).Contains("musique:16,0,8,6") && Blocks.Text(l).Contains("actions:16,20,8,4"), "Lâché sur un autre bloc : ils échangent place et taille");
                 string before0 = Blocks.Text(l), hitId;
-                check(!Blocks.MoveTo(l, "vocal", 6, 5) && Blocks.Text(l) == before0 && Blocks.DropKind(l, "vocal", 6, 5, out hitId) == 0, "Lâché à cheval sur plusieurs blocs : refusé");
-                check(Blocks.DropKind(l, "partie", 0, 4, out hitId) == 1 && Blocks.DropKind(l, "partie", 3, 8, out hitId) == 2 && hitId == "streams", "Aperçu : place libre ou échange annoncé");
+                check(!Blocks.MoveTo(l, "vocal", 12, 10) && Blocks.Text(l) == before0 && Blocks.DropKind(l, "vocal", 12, 10, out hitId) == 0, "Lâché à cheval sur plusieurs blocs : refusé");
+                check(Blocks.DropKind(l, "partie", 0, 8, out hitId) == 1 && Blocks.DropKind(l, "partie", 6, 16, out hitId) == 2 && hitId == "streams", "Aperçu : place libre ou échange annoncé");
                 var alone = Blocks.Normalize(null);
                 foreach (var b in alone) b.Hidden = b.Id != "partie";
-                check(Blocks.MoveTo(alone, "partie", 50, 50) && Blocks.Find(alone, "partie").X == 9 && Blocks.Find(alone, "partie").Y == 8 && Blocks.MoveTo(alone, "partie", -5, -5) && Blocks.Find(alone, "partie").X == 0, "Hors de la grille : ramené au bord");
+                check(Blocks.MoveTo(alone, "partie", 50, 50) && Blocks.Find(alone, "partie").X == 18 && Blocks.Find(alone, "partie").Y == 16 && Blocks.MoveTo(alone, "partie", -5, -5) && Blocks.Find(alone, "partie").X == 0, "Hors de la grille : ramené au bord");
                 check(!Blocks.MoveTo(l, "alertes", 0, 0) && !Blocks.Resize(l, "alertes", 4, 4), "La bande des alertes ne se déplace pas");
 
                 // redimensionner
                 l = Blocks.Normalize(null);
-                check(!Blocks.Resize(l, "vocal", 4, 4) && Blocks.Find(l, "vocal").W == 3, "Agrandir par-dessus un autre bloc : refusé");
+                check(!Blocks.Resize(l, "vocal", 8, 8) && Blocks.Find(l, "vocal").W == 6, "Agrandir par-dessus un autre bloc : refusé");
                 Blocks.Find(l, "streams").Hidden = true;
-                check(Blocks.Resize(l, "vocal", 8, 4) && Blocks.Find(l, "vocal").W == 8, "Agrandir dans la place libre");
-                check(Blocks.Resize(l, "vocal", 1, 1) && Blocks.Find(l, "vocal").W == 2 && Blocks.Find(l, "vocal").H == 2, "Deux cases au moins");
+                check(Blocks.Resize(l, "vocal", 16, 8) && Blocks.Find(l, "vocal").W == 16, "Agrandir dans la place libre");
+                check(Blocks.Resize(l, "vocal", 1, 1) && Blocks.Find(l, "vocal").W == 1 && Blocks.Find(l, "vocal").H == 2, "Taille minimale : une case de large, deux de haut");
                 check(!Blocks.Resize(l, "vocal", 99, 99) && !Blocks.Broken(l), "Agrandir au-delà de la grille : limité au bord, refusé si un bloc gêne");
 
                 // afficher, cacher
                 l = Blocks.Normalize(null);
                 check(!Blocks.Show(l, "messages") && Blocks.Find(l, "messages").Hidden, "Afficher un bloc sans place libre : refusé, il reste caché");
                 Blocks.Find(l, "serveurs").Hidden = true;
-                check(Blocks.Show(l, "messages") && !Blocks.Broken(l) && Blocks.Text(l).Contains("messages:0,8,3,4"), "Afficher un bloc : il prend la place libre, rétréci s'il le faut (" + Blocks.Text(l) + ")");
+                check(Blocks.Show(l, "messages") && !Blocks.Broken(l) && Blocks.Text(l).Contains("messages:0,16,6,8"), "Afficher un bloc : il prend la place libre, rétréci s'il le faut (" + Blocks.Text(l) + ")");
                 check(!Blocks.Show(l, "serveurs"), "Sa place d'avant est prise et il n'y en a pas d'autre : refusé");
                 l = Blocks.Normalize(null);
                 Blocks.Find(l, "vocal").Hidden = true;
-                check(Blocks.Show(l, "vocal") && Blocks.Text(l).Contains("vocal:0,0,3,4"), "Un bloc caché puis réaffiché retrouve sa place");
+                check(Blocks.Show(l, "vocal") && Blocks.Text(l).Contains("vocal:0,0,6,8"), "Un bloc caché puis réaffiché retrouve sa place");
                 var clash = Blocks.Normalize(null);
                 Blocks.Find(clash, "partie").Y = 2;
                 var fixedL = Blocks.Normalize(clash);
@@ -105,9 +112,9 @@ namespace MyDashboard.RegieApp
                 var d0 = Blocks.Normalize(null);
                 check(Blocks.Find(d0, "messages").Hidden && !Blocks.Find(d0, "musique").Hidden, "Nouveaux blocs : musique affichée, messages gardés cachés d'origine");
                 var withOld = Blocks.Normalize(new List<BlockPlace> { new BlockPlace { Id = "volume", Col = 0 }, new BlockPlace { Id = "vocal", Col = 0 } });
-                check(Blocks.Find(withOld, "messages").Hidden && Blocks.Find(withOld, "volume").Y < Blocks.Find(withOld, "vocal").Y && Blocks.Find(withOld, "musique").X == 8 && !Blocks.Broken(withOld), "Disposition d'une version d'avant : son ordre est gardé, les nouveaux blocs ajoutés");
+                check(Blocks.Find(withOld, "messages").Hidden && Blocks.Find(withOld, "volume").Y < Blocks.Find(withOld, "vocal").Y && Blocks.Find(withOld, "musique").X == 16 && !Blocks.Broken(withOld), "Disposition d'une version d'avant : son ordre est gardé, les nouveaux blocs ajoutés");
                 var gd = Blocks.GameDefault();
-                check(Blocks.Text(gd) == "vocal:0,0,3,6 partie:0,6,3,6 streams:3,0,5,12 actions:8,0,4,3 volume:8,3,4,6 musique:8,9,4,3", "Grille « en jeu » d'origine : " + Blocks.Text(gd));
+                check(Blocks.Text(gd) == "vocal:0,0,6,12 partie:0,12,6,12 streams:6,0,10,24 actions:16,0,8,6 volume:16,6,8,12 musique:16,18,8,6", "Grille « en jeu » d'origine : " + Blocks.Text(gd));
                 check(Blocks.Shown(gd, "partie") && Blocks.Shown(gd, "vocal") && !Blocks.Shown(gd, "serveurs") && !Blocks.Shown(gd, "minuteur"), "Disposition « en jeu » d'origine : partie et vocal, sans serveurs ni minuteur");
                 var restL = new List<BlockPlace> { new BlockPlace { Id = "partie", Hidden = true } };
                 var gameL = new List<BlockPlace> { new BlockPlace { Id = "volume", Hidden = true } };
@@ -221,6 +228,7 @@ namespace MyDashboard.RegieApp
                 check(RegieBoard.ServerPlayers(1, 10) == "1/10 joueur" && RegieBoard.ServerPlayers(3, 0) == "3 joueurs", "Joueurs d'un serveur affichés");
 
                 // ---------------------------------------------------------------- le tableau se construit (mode démo, rien de réel)
+                var jr0 = new System.Web.Script.Serialization.JavaScriptSerializer();
                 var cfg = new Config();
                 var custom = Blocks.Normalize(null);
                 Blocks.Find(custom, "partie").Hidden = true;
@@ -233,19 +241,19 @@ namespace MyDashboard.RegieApp
                 Blocks.Find(free, "serveurs").Hidden = true;
                 var dragBoard = new RegieBoard(new Config { Layout = free }, true);
                 dragBoard.ToggleEdit();
-                check(dragBoard.TestDrag("partie", false, 0, 4) && dragBoard.LayoutText.Contains("partie:0,8,3,4"), "Organiser : glisser un bloc de 4 cases vers le bas le déplace (" + dragBoard.LayoutText + ")");
-                check(dragBoard.TestDrag("partie", true, 0, -2) && dragBoard.LayoutText.Contains("partie:0,8,3,2"), "Organiser : tirer le coin change la taille");
-                check(dragBoard.TestDrag("musique", false, 0, -10) && dragBoard.LayoutText.Contains("musique:8,0,4,3"), "Organiser : lâché sur un autre bloc, ils échangent");
+                check(dragBoard.TestDrag("partie", false, 0, 8) && dragBoard.LayoutText.Contains("partie:0,16,6,8"), "Organiser : glisser un bloc de 8 cases vers le bas le déplace (" + dragBoard.LayoutText + ")");
+                check(dragBoard.TestDrag("partie", true, 0, -2) && dragBoard.LayoutText.Contains("partie:0,16,6,6"), "Organiser : tirer le coin change la taille");
+                check(dragBoard.TestDrag("musique", false, 0, -20) && dragBoard.LayoutText.Contains("musique:16,0,8,6"), "Organiser : lâché sur un autre bloc, ils échangent");
                 check(!dragBoard.TestDrag("vocal", true, 3, 0), "Organiser : agrandir par-dessus un voisin est refusé");
                 // palette, dispositions, morceaux de blocs
                 var pl = Blocks.Normalize(null);
-                check(Blocks.FitAt(pl, "messages", 5, 5) == null, "Palette : pas de place sur un tableau plein");
+                check(Blocks.FitAt(pl, "messages", 10, 10) == null, "Palette : pas de place sur un tableau plein");
                 Blocks.Find(pl, "streams").Hidden = true;
-                var spot = Blocks.FitAt(pl, "messages", 5, 5);
+                var spot = Blocks.FitAt(pl, "messages", 10, 10);
                 check(spot != null && Blocks.PlaceAt(pl, "messages", spot[0], spot[1], spot[2], spot[3]) && Blocks.Shown(pl, "messages") && !Blocks.Broken(pl), "Palette : un widget glissé sur une place libre s'y pose (" + Blocks.Text(pl) + ")");
                 check(!Blocks.PlaceAt(pl, "dispos", 0, 0, 3, 2) && !Blocks.Shown(pl, "dispos"), "Palette : lâché sur un bloc, refusé");
                 var bare = Blocks.Normalize(null); foreach (var z in bare) z.Hidden = true;
-                var corner = Blocks.FitAt(bare, "streams", 11, 11);
+                var corner = Blocks.FitAt(bare, "streams", 23, 23);
                 check(corner != null && corner[0] + corner[2] <= Blocks.Cols && corner[1] + corner[3] <= Blocks.Rows, "Palette : dans un coin, le widget reste dans la grille");
                 var lp = new List<LayoutPreset>();
                 check(Layouts.Save(lp, "  Soirée   Rust ", pl) != null && lp[0].Name == "Soirée Rust" && Layouts.Save(lp, "", pl) == null, "Disposition enregistrée sous un nom propre ; nom vide refusé");
@@ -258,8 +266,126 @@ namespace MyDashboard.RegieApp
                 var partBoard = new RegieBoard(new Config { PartsOff = Blocks.All.SelectMany(x => Parts.For(x)).Select(d => d.Key).ToList(), ToastPlace = 3, ToastFrom = 2 }, true);
                 check(partBoard.BlockCount == 10, "Tableau construit avec tous les éléments cachés et les notifications en haut à gauche");
                 check(RegieBoard.ToastPlaces.Length == 6 && RegieBoard.ToastSides.Length == 5 && new Config().ToastPlace == 4, "Notifications : six places, cinq arrivées");
-                check(board.LayoutText == Blocks.Text(custom) && board.LayoutText.Contains("vocal:0,4,3,4") && !board.LayoutText.Contains("partie"), "Tableau : la disposition enregistrée est respectée (" + board.LayoutText + ")");
+                check(board.LayoutText == Blocks.Text(custom) && board.LayoutText.Contains("vocal:0,4,6,8") && !board.LayoutText.Contains("partie"), "Tableau : la disposition enregistrée est respectée (" + board.LayoutText + ")");
                 check(new RegieBoard(new Config(), true).LayoutText == Blocks.Text(Blocks.Normalize(null)), "Tableau : disposition d'origine sans réglages");
+                // ---------------------------------------------------------------- petits widgets : un widget, une chose, en plusieurs exemplaires
+                check(Blocks.KindOf("act#3") == "act" && Blocks.KindOf("vocal") == "vocal" && Blocks.IsWidget("act#3") && !Blocks.IsWidget("vocal") && !Blocks.IsWidget("truc#1"), "Widgets : « act#3 » est un exemplaire du genre « act »");
+                var wl = Blocks.Normalize(null);
+                Blocks.Find(wl, "streams").Hidden = true;
+                var w1 = Blocks.Add(wl, Widgets.Heure, null);
+                var w2 = Blocks.Add(wl, Widgets.Heure, new Dictionary<string, string> { { "sec", "1" } });
+                check(w1 != null && w2 != null && w1.Id == "heure#1" && w2.Id == "heure#2" && w1.Hidden && w2.Opt["sec"] == "1", "Widgets : deux exemplaires du même genre, chacun ses réglages");
+                check(Blocks.Show(wl, w1.Id) && Blocks.Show(wl, w2.Id) && !Blocks.Broken(wl) && w1.W == Widgets.Def(Widgets.Heure).W, "Widgets : posés à une place libre, à leur taille d'origine");
+                var w3 = Blocks.Add(wl, Widgets.Date, null);
+                var wn = Blocks.Normalize(Blocks.Copy(wl));
+                check(Blocks.Find(wn, "heure#2") != null && Blocks.Find(wn, "heure#2").Opt["sec"] == "1" && Blocks.Find(wn, w3.Id) == null && !Blocks.Broken(wn), "Widgets : gardés avec leurs réglages à la relecture ; un widget jamais posé est oublié");
+                Blocks.Remove(wl, w1.Id);
+                check(Blocks.Find(wl, "heure#1") == null && Blocks.Add(wl, Widgets.Heure, null).Id == "heure#1" && Blocks.Add(wl, "inconnu", null) == null, "Widgets : enlevé, son numéro redevient libre ; genre inconnu refusé");
+                var manyW = new List<BlockPlace>();
+                for (int i = 0; i < 70; i++) Blocks.Add(manyW, Widgets.Act, null);
+                check(manyW.Count == 60, "Widgets : soixante au plus");
+                var up = new List<BlockPlace> { new BlockPlace { Id = "vocal", X = 1, Y = 2, W = 3, H = 4 } };
+                Blocks.Upscale(up);
+                check(Blocks.Text(up) == "vocal:2,4,6,8" && new Config().Grid == 2, "Ancienne grille de 12 : chaque case en devient quatre");
+                var oldCfg = new Config { Grid = 1, Layout = new List<BlockPlace> { new BlockPlace { Id = "vocal", X = 0, Y = 2, W = 3, H = 4 }, new BlockPlace { Id = "streams", X = 3, Y = 0, W = 5, H = 12 } } };
+                foreach (var hid in new[] { "partie", "serveurs", "actions", "volume", "minuteur", "musique", "messages", "dispos" }) oldCfg.Layout.Add(new BlockPlace { Id = hid, Hidden = true });
+                var oldBoard = new RegieBoard(oldCfg, true);
+                check(oldBoard.LayoutText == "vocal:0,4,6,8 streams:6,0,10,24" && oldCfg.Grid == 2, "Réglages d'avant la grille fine : repris à la même place (" + oldBoard.LayoutText + ")");
+
+                // le catalogue
+                check(Widgets.Palette().All(x => Widgets.Def(x.Kind) != null && Widgets.Families.Contains(x.Family)) && Widgets.All.Select(x => x.Kind).Distinct().Count() == Widgets.All.Count, "Catalogue : chaque widget de la palette a son genre et sa famille");
+                check(Acts.All.Select(x => x.Id).Distinct().Count() == Acts.All.Count && Acts.All.All(x => Acts.Families.Contains(x.Family)) && Acts.Palette().Count == Acts.All.Count && Acts.All.Count >= 50, "Catalogue : " + Acts.All.Count + " actions, sans doublon, chacune dans une famille");
+                check(Acts.All.Where(x => x.Pick != null).All(x => x.PickLabel != null) && Acts.Def("taper").Warn && Acts.Def("touche").Warn && Acts.Def("eteindre").Danger && Acts.Def("srvstop").Danger && !Acts.Def("clip").Danger, "Catalogue : actions risquées en deux clics, avertissement sur les touches simulées");
+                var ab = new BlockPlace { Id = "act#1", Opt = new Dictionary<string, string> { { "a", "clip" } } };
+                bool lbl1 = Acts.Label(ab) == "Clip" && Blocks.TitleOf(ab) == "Clip";
+                ab.Opt["nom"] = "Mon clip";
+                var ab2 = new BlockPlace { Id = "act#2", Opt = new Dictionary<string, string> { { "a", "preset" }, { "p", "En jeu" } } };
+                check(lbl1 && Acts.Label(ab) == "Mon clip" && Acts.Label(ab2) == "En jeu" && Acts.Label(new BlockPlace { Id = "act#9" }) == "Action", "Bouton : son texte est celui de l'action, de ce qu'elle vise, ou celui qu'on a tapé");
+                check(Widgets.Title(new BlockPlace { Id = "mesure#1", Opt = new Dictionary<string, string> { { "m", "gpuc" } } }) == "Température carte graphique" && Widgets.Options(ab).Any(o => o.Key == "key") && Widgets.Options(new BlockPlace { Id = "date#1" }).Count == 0, "Widgets : nom et réglages selon le genre");
+
+                // enchaînements
+                var steps = new List<Acts.Step> { new Acts.Step { A = "jeu", P = "steam://rungameid/252490" }, new Acts.Step { A = Acts.Wait, P = "5" }, new Acts.Step { A = "preset", P = "En jeu", Pn = "En jeu" }, new Acts.Step { A = "tampon" } };
+                var again = Acts.ParseSteps(Acts.FormatSteps(steps));
+                check(again.Count == 4 && again[0].P == "steam://rungameid/252490" && again[1].A == Acts.Wait && Acts.WaitSeconds(again[1]) == 5 && again[2].Pn == "En jeu", "Enchaînement : relu tel qu'il a été enregistré");
+                check(Acts.ParseSteps("inconnue\t\t\t\nchaine\t\t\t\ntampon\t\t\t").Count == 1 && Acts.ParseSteps(null).Count == 0, "Enchaînement : action inconnue ou enchaînement imbriqué écartés");
+                check(Acts.ParseSteps(string.Join("\n", Enumerable.Range(0, 30).Select(i => "tampon\t\t\t"))).Count == 12, "Enchaînement : douze étapes au plus");
+                check(Acts.Risky(Acts.Chain, "tampon\t\t\t\neteindre\t\t\t") && !Acts.Risky(Acts.Chain, "tampon\t\t\t") && Acts.Risky("eteindre", null) && !Acts.Risky("clip", null), "Enchaînement : en deux clics dès qu'une étape est risquée");
+                check(Acts.StepText(again[1]) == "Attendre 5 s" && Acts.StepText(again[2]) == "Appliquer un préréglage de volume : En jeu" && Acts.WaitSeconds(new Acts.Step { A = Acts.Wait, P = "9999" }) == 600, "Enchaînement : chaque étape a son texte, l'attente est bornée");
+                check(Acts.FormatSteps(new List<Acts.Step> { new Acts.Step { A = "taper", P = "a\tb\nc" } }).Split('\n').Length == 1, "Enchaînement : un texte avec tabulation ou retour à la ligne ne casse pas l'enregistrement");
+
+                // adresses et textes
+                check(Acts.SiteUrl("exemple.fr") == "https://exemple.fr/" && Acts.SiteUrl("http://a.fr/x?y=1") == "http://a.fr/x?y=1", "Site : adresse complétée en https");
+                check(Acts.SiteUrl("javascript:alert(1)") == null && Acts.SiteUrl("file:///C:/x.exe") == null && Acts.SiteUrl("C:\\x.exe") == null && Acts.SiteUrl("\\\\pc\\x") == null && Acts.SiteUrl("a b.fr") == null && Acts.SiteUrl("") == null, "Site : tout ce qui n'est pas une adresse web est refusé");
+                check(Acts.SendKeysText("a+b{c}~") == "a{+}b{{}c{}}{~}" && Acts.SendKeysText("gg\nwp") == "gg{ENTER}wp", "Texte à taper : les caractères spéciaux sont tapés tels quels");
+
+                // chrono
+                var cb = new BlockPlace { Id = "chrono#1" };
+                var ct0 = new DateTime(2026, 12, 13, 20, 0, 0);
+                Stopwatches.Toggle(cb, ct0);
+                bool run1 = Stopwatches.Running(cb) && Math.Abs(Stopwatches.Elapsed(cb, ct0.AddSeconds(5)) - 5) < 0.01;
+                Stopwatches.Lap(cb, ct0.AddSeconds(5));
+                Stopwatches.Toggle(cb, ct0.AddSeconds(8));
+                bool paused = !Stopwatches.Running(cb) && Math.Abs(Stopwatches.Elapsed(cb, ct0.AddHours(1)) - 8) < 0.01;
+                Stopwatches.Toggle(cb, ct0.AddHours(2));
+                check(run1 && paused && Math.Abs(Stopwatches.Elapsed(cb, ct0.AddHours(2).AddSeconds(2)) - 10) < 0.01 && Stopwatches.Laps(cb).Count == 1 && Math.Abs(Stopwatches.Laps(cb)[0] - 5) < 0.01, "Chrono : départ, tour, pause, reprise");
+                Stopwatches.Reset(cb);
+                check(!Stopwatches.Running(cb) && Stopwatches.Elapsed(cb, ct0) == 0 && Stopwatches.Laps(cb).Count == 0 && Stopwatches.Format(75.34) == "1:15,3" && Stopwatches.Format(3725) == "1:02:05,0", "Chrono : remise à zéro et affichage");
+
+                // dates, alarme, poste
+                var now0 = new DateTime(2026, 12, 13, 12, 0, 0);
+                check(WidgetTime.ParseDate("25/12/2026 18:00", now0) == new DateTime(2026, 12, 25, 18, 0, 0) && WidgetTime.ParseDate("25/12", now0) == new DateTime(2026, 12, 25) && WidgetTime.ParseDate("1/1 8h30", now0) == new DateTime(2027, 1, 1, 8, 30, 0) && WidgetTime.ParseDate("demain", now0) == null, "Compte à rebours : dates comprises, une date sans année est la prochaine");
+                check(WidgetTime.Until(new TimeSpan(2, 4, 10, 0)) == "2 j 4 h" && WidgetTime.Until(new TimeSpan(3, 5, 0)) == "3 h 05" && WidgetTime.Until(TimeSpan.FromSeconds(45)) == "45 s" && WidgetTime.Until(TimeSpan.FromSeconds(-1)) == "C'est l'heure", "Compte à rebours : temps restant affiché");
+                check(WidgetTime.ParseClock("21h20") == 1280 && WidgetTime.ParseClock("7:05") == 425 && WidgetTime.ParseClock("9") == 540 && WidgetTime.ParseClock("25:00") == -1 && WidgetTime.ParseClock("abc") == -1, "Alarme : heure comprise");
+                check(WidgetTime.AlarmDue(1280, new DateTime(2026, 12, 13, 21, 20, 30), "") && !WidgetTime.AlarmDue(1280, new DateTime(2026, 12, 13, 21, 20, 30), "2026-12-13") && !WidgetTime.AlarmDue(1280, new DateTime(2026, 12, 13, 21, 19, 59), "") && !WidgetTime.AlarmDue(1280, new DateTime(2026, 12, 13, 22, 0, 0), "") && !WidgetTime.AlarmDue(-1, now0, ""), "Alarme : sonne une fois par jour, à son heure");
+                var mon = new DateTime(2026, 12, 7);
+                check(WidgetTime.Monday(new DateTime(2026, 12, 13)) == mon && WidgetTime.Shift(0, mon, false, mon.AddDays(3)) == "Matin" && WidgetTime.Shift(0, mon, false, mon.AddDays(7)) == "Après-midi" && WidgetTime.Shift(0, mon, false, mon.AddDays(14)) == "Nuit" && WidgetTime.Shift(0, mon, false, mon.AddDays(21)) == "Matin", "Poste : la rotation avance d'un cran par semaine");
+                check(WidgetTime.Shift(0, mon, true, mon.AddDays(7)) == "Nuit" && WidgetTime.Shift(1, mon, false, mon.AddDays(-7)) == "Matin", "Poste : rotation inversée, et semaines passées");
+
+                // le tableau avec des widgets (mode démo : rien de réel n'est exécuté)
+                var bareL = Blocks.Normalize(null); foreach (var z2 in bareL.Where(x => Blocks.OnGrid(x.Id))) z2.Hidden = true;
+                var wb = new RegieBoard(new Config { Layout = bareL }, true);
+                string hid1 = wb.TestAddWidget(Widgets.Heure, null), hid2 = wb.TestAddWidget(Widgets.Heure, null);
+                string aid = wb.TestAddWidget(Widgets.Act, new Dictionary<string, string> { { "a", "clip" } });
+                check(hid1 != null && hid2 != null && hid1 != hid2 && aid != null && wb.WidgetCount == 3 && wb.BlockCount == 13 && wb.LayoutText.Contains("heure#1:0,0,4,3"), "Tableau : trois widgets posés, dont deux fois le même (" + wb.LayoutText + ")");
+                check(wb.TestDrag(hid1, false, 10, 10) && wb.LayoutText.Contains("heure#1:10,10,4,3") && wb.TestDrag(hid1, true, -3, 0) && wb.LayoutText.Contains("heure#1:10,10,1,3"), "Tableau : un widget se déplace et se rétrécit jusqu'à une case de large");
+                wb.TestRemove(hid2);
+                check(wb.WidgetCount == 2 && !wb.LayoutText.Contains("heure#2") && wb.BlockCount == 12, "Tableau : un widget enlevé disparaît pour de bon");
+                wb.ToggleEdit(); wb.ToggleEdit();
+                check(wb.WidgetCount == 2 && wb.LayoutText.Contains("heure#1:10,10,1,3"), "Tableau : les widgets restent en place après « Organiser »");
+                int built = 0;
+                foreach (var pal in Widgets.Palette().Concat(Acts.Palette()))
+                {
+                    string made = wb.TestAddWidget(pal.Kind, pal.Opt);
+                    if (made == null) continue;
+                    built++;
+                    wb.TestRemove(made);
+                }
+                check(built == Widgets.Palette().Count + Acts.Palette().Count && wb.WidgetFailures == 0 && wb.WidgetCount == 2, "Tableau : chaque widget et chaque bouton de la palette se construit (" + built + ", " + wb.WidgetFailures + " en panne)");
+                var relu2 = jr0.Deserialize<Config>(jr0.Serialize(new Config { Layout = new List<BlockPlace> { new BlockPlace { Id = "act#1", X = 2, Y = 2, W = 2, H = 3, Opt = new Dictionary<string, string> { { "a", "chaine" }, { "steps", Acts.FormatSteps(steps) } } } } }));
+                var rb = Blocks.Find(Blocks.Normalize(relu2.Layout), "act#1");
+                check(rb != null && rb.X == 2 && rb.W == 2 && Acts.ParseSteps(rb.Opt["steps"]).Count == 4, "Réglages : un bouton et son enchaînement sont relus après enregistrement");
+
+                // ---------------------------------------------------------------- groupes : une grille dans un widget
+                var gi = Groups.Preset("Partie en cours");
+                var giBack = Groups.Parse(Groups.Format(gi));
+                check(gi.Count == 9 && giBack.Count == 9 && Blocks.Text(giBack) == Blocks.Text(gi) && giBack[1].Opt["m"] == "ping" && !Blocks.Broken(giBack), "Groupe : son contenu est relu tel qu'il a été enregistré");
+                check(Groups.Presets.All(n2 => Groups.Preset(n2).Count > 0 && Groups.Parse(Groups.Format(Groups.Preset(n2))).Count == Groups.Preset(n2).Count), "Groupes tout faits : aucun élément ne déborde ni n'en recouvre un autre");
+                check(Groups.Parse("pas du json").Count == 0 && Groups.Parse(null).Count == 0 && Groups.Parse("[null,{\"Id\":\"vocal\",\"W\":4,\"H\":4},{\"Id\":\"groupe#1\",\"W\":4,\"H\":4},{\"Id\":\"heure#a\",\"X\":50,\"Y\":-3,\"W\":99,\"H\":0}]").Count == 1, "Groupe abîmé : rien ne plante, pas de grand bloc ni de groupe dans un groupe");
+                var gFix = Groups.Parse("[{\"Id\":\"heure#a\",\"X\":50,\"Y\":-3,\"W\":99,\"H\":0},{\"Id\":\"date#b\",\"X\":2,\"Y\":0,\"W\":4,\"H\":4},{\"Id\":\"heure#a\",\"X\":0,\"Y\":10,\"W\":4,\"H\":4}]");
+                check(gFix.Count == 1 && gFix[0].X == 0 && gFix[0].Y == 0 && gFix[0].W == 24 && gFix[0].H == 2, "Groupe abîmé : tailles ramenées dans la grille, doublons et chevauchements écartés");
+                var gl = new List<BlockPlace>();
+                var gk = Groups.Add(gl, Widgets.Heure, null);
+                check(gk != null && gk.W == 12 && gk.H == 9 && Blocks.Show(gl, gk.Id) && Groups.Add(gl, Widgets.Groupe, null) == null && Groups.Add(gl, "inconnu", null) == null, "Groupe : un widget ajouté y est plus grand qu'au tableau, à proportion");
+                var gk2 = Groups.Add(gl, Widgets.Date, null);
+                check(Blocks.Show(gl, gk2.Id) && !Blocks.Broken(gl) && Blocks.MoveTo(gl, gk2.Id, 0, 12) && Blocks.Resize(gl, gk.Id, 24, 9) && !Blocks.Resize(gl, gk.Id, 24, 20) && Blocks.MoveTo(gl, gk.Id, 0, 12) && gk.Y == 12 && gk2.Y == 0, "Groupe : dedans, déplacer, redimensionner et échanger marchent comme sur le tableau");
+                var gb = new RegieBoard(new Config { Layout = bareL2() }, true);
+                string gid = gb.TestAddWidget(Widgets.Groupe, new Dictionary<string, string> { { "items", Groups.Format(Groups.Preset("Actions")) } });
+                string gid0 = gb.TestAddWidget(Widgets.Groupe, null);
+                check(gid != null && gid0 != null && gb.WidgetCount == 2 && gb.WidgetFailures == 0, "Tableau : un groupe tout fait et un groupe vide se construisent");
+                check(gb.TestGroupAdd(gid0, Widgets.Chrono, null) == 1 && gb.TestGroupAdd(gid0, Widgets.Act, new Dictionary<string, string> { { "a", "shot" } }) == 2 && gb.TestGroupAdd(gid0, Widgets.Groupe, null) == -1 && gb.WidgetFailures == 0, "Tableau : des widgets ajoutés dans un groupe s'y posent ; pas de groupe dans un groupe");
+                gb.ToggleEdit(); gb.OpenGroup(gid); gb.OpenGroup(gid0); gb.ToggleEdit();
+                check(gb.WidgetCount == 2 && gb.WidgetFailures == 0 && gb.TestDrag(gid, false, 12, 12), "Tableau : le contenu d'un groupe s'ouvre, et le groupe se déplace d'un bloc");
+
                 board.ToggleEdit();
                 bool wasEditing = board.Editing;
                 board.ToggleEdit();

@@ -3,6 +3,24 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.7.0 — 13 décembre 2026
+- **Régie : des petits widgets, un par chose.** La grille est deux fois plus fine, et le même widget se pose autant de fois que tu veux. Dans « Organiser », la palette est rangée par familles.
+  - **Temps** : heure, date, chrono (avec tours), minuteurs en cours, compte à rebours vers une date, alarme, temps de jeu du jour.
+  - **Jeu** : jeu en cours, une mesure au choix (ping, box, carte graphique, températures, mémoire), courbe du ping ou de la température.
+  - **Son** : volume général, volume d'une appli.
+  - **PC** : débit internet, espace libre d'un disque, batteries des périphériques, témoin de blocage.
+  - **Serveurs** : un serveur précis (état, joueurs, démarrer, arrêter).
+  - **Infos** : note épinglée, veille de sites, météo (le nom de ta ville est envoyé à open-meteo.com), poste de la semaine, texte libre, image.
+  - Les grands blocs d'avant restent disponibles, et ta disposition est reprise à la même place.
+- **Régie : des groupes.** Un groupe est une carte avec sa propre grille : sa roue dentée ouvre son contenu, où tu ajoutes, déplaces, redimensionnes et échanges les éléments comme sur le tableau. Quatre groupes tout faits à modifier : Partie en cours, Actions, Horloge et minuteurs, Volume.
+- **Régie : 58 boutons d'action.** Chaque action est un bouton qu'on pose où on veut.
+  - **Familles** : Capture (clips de 15 s à 5 min, capture d'écran, de zone, de fenêtre, dossiers), Son et Discord (micro, casque, volumes, préréglage, changer de sortie audio, musique), Jeu, Serveurs, PC (verrouiller, veille, éteindre, éteindre dans X minutes), Fenêtres, MyDashboard, Ouvrir et lancer (programme, dossier, site, texte, touche).
+  - **État visible** : Vidéo en rouge pendant l'enregistrement, Micro en rouge quand il est coupé, Clip grisé quand le tampon est éteint.
+  - **Réglages par bouton** : texte, icône, couleur, raccourci clavier. Deux clics pour les actions risquées (éteindre, arrêter un serveur, vider la corbeille). Clic droit sur Clip et Capture pour les variantes.
+  - **Enchaînements** : un bouton qui fait jusqu'à douze actions à la suite, avec des attentes.
+  - « Taper un texte » et « envoyer une touche » simulent le clavier : certains anti-triche n'aiment pas ça, c'est rappelé dans leurs réglages.
+- Rien de tout ça n'a encore été essayé en vrai par les tests : ils vérifient que chaque widget et chaque bouton se construit, pas que l'action s'exécute.
+
 ## 0.6.9 — 13 décembre 2026
 - **Régie : les blocs se placent comme des widgets.** Plus de colonnes : une grille libre, et un éditeur (bouton « Organiser », la grille en haut du tableau).
   - **Déplacer, redimensionner, échanger** : glisse un bloc, tire son coin, lâche-le sur un autre pour échanger leur place. Pendant ce temps, les blocs se remplissent d'exemples pour voir à quoi ils ressemblent.

@@ -43,7 +43,7 @@ namespace MyDashboard.RegieApp
             editBar = new StackPanel { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 0, 0, 10) };
             body.Children.Add(editBar);
 
-            board = new Grid { Margin = new Thickness(-7), Background = Brushes.Transparent };   // chaque bloc a 7 px de marge : les bords restent alignés
+            board = new Grid { Margin = new Thickness(-4), Background = Brushes.Transparent };   // chaque bloc a 4 px de marge : les bords restent alignés
             for (int i = 0; i < Blocks.Cols; i++) board.ColumnDefinitions.Add(new ColumnDefinition());
             for (int i = 0; i < Blocks.Rows; i++) board.RowDefinitions.Add(new RowDefinition());
             Grid.SetRow(board, 1);
@@ -62,7 +62,7 @@ namespace MyDashboard.RegieApp
             foreach (var kv in blockViews) AddSlot(kv.Key, kv.Value, true);
             AddSlot(Blocks.Streams, streamsCard, false);   // les streams gardent leur vraie taille : les fenêtres de live se rangent dessus
 
-            ghost = new Border { CornerRadius = new CornerRadius(14), BorderThickness = new Thickness(2), Margin = new Thickness(7), IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+            ghost = new Border { CornerRadius = new CornerRadius(14), BorderThickness = new Thickness(2), Margin = new Thickness(4), IsHitTestVisible = false, Visibility = Visibility.Collapsed };
             Panel.SetZIndex(ghost, 50);
             board.Children.Add(ghost);
             Children.Add(body);
@@ -77,7 +77,7 @@ namespace MyDashboard.RegieApp
         /// <summary>La case d'un bloc. Un bloc plus haut que sa case défile dedans ; plus petit, il la remplit.</summary>
         void AddSlot(string id, FrameworkElement view, bool scroll)
         {
-            var slot = new Grid { Margin = new Thickness(7) };
+            var slot = new Grid { Margin = new Thickness(4) };
             view.Margin = new Thickness(0);
             if (scroll)
             {
@@ -124,25 +124,132 @@ namespace MyDashboard.RegieApp
             return v;
         }
 
+        /// <summary>Retire la case d'un widget (il a été enlevé, ou ses réglages ont changé : il sera refait).</summary>
+        void DropSlot(string id)
+        {
+            Grid slot;
+            if (slots.TryGetValue(id, out slot)) { board.Children.Remove(slot); slots.Remove(id); }
+            covers.Remove(id); previewHosts.Remove(id); coverSizes.Remove(id); widgets.Remove(id); actPress.Remove(id); groupKids.Remove(id);
+        }
+
+        void RebuildWidget(string id) { DropSlot(id); }
+
+        /// <summary>Les petits widgets n'ont une case que tant qu'ils sont sur le tableau : on crée celles qui manquent, on retire les autres.</summary>
+        void SyncWidgets()
+        {
+            foreach (var id in widgets.Keys.ToList())
+            {
+                var b = Blocks.Find(layout, id);
+                if (b == null || b.Hidden || b.W <= 0 || !ReferenceEquals(widgets[id].Place, b)) DropSlot(id);
+            }
+            foreach (var b in layout.Where(x => Blocks.IsWidget(x.Id) && !x.Hidden && x.W > 0).ToList())
+            {
+                if (widgets.ContainsKey(b.Id)) continue;
+                var w = BuildWidget(b);
+                widgets[b.Id] = w;
+                AddSlot(b.Id, w.View, false);
+            }
+        }
+
+        string actKeySig;
+
+        /// <summary>Les raccourcis clavier des boutons suivent la disposition affichée.</summary>
+        void SyncActKeys()
+        {
+            if (still || !started) return;
+            string sig = string.Join("|", ActPlaces().Where(x => Widgets.Get(x, "key").Length > 0).Select(x => x.Id + "=" + Widgets.Get(x, "key")));
+            if (sig == actKeySig) return;
+            actKeySig = sig;
+            ApplyActKeys();
+        }
+
         /// <summary>Pose chaque bloc affiché à sa place sur la grille.</summary>
         void ApplyLayout()
         {
+            SyncWidgets();
             bool preview = editing && !still;
             foreach (var kv in slots)
             {
                 var b = Blocks.Find(layout, kv.Key);
                 bool shown = b != null && !b.Hidden && b.W > 0;
+                bool small = Blocks.IsWidget(kv.Key);
                 kv.Value.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
                 covers[kv.Key].Visibility = editing ? Visibility.Visible : Visibility.Collapsed;
-                kv.Value.Children[0].Visibility = preview ? Visibility.Hidden : Visibility.Visible;   // pendant « Organiser », l'aperçu d'exemple remplace le vrai contenu
+                // pendant « Organiser », l'aperçu d'exemple remplace le vrai contenu (un petit widget montre lui-même son exemple)
+                kv.Value.Children[0].Visibility = preview && !small ? Visibility.Hidden : Visibility.Visible;
                 if (!shown) continue;
                 Grid.SetColumn(kv.Value, b.X); Grid.SetColumnSpan(kv.Value, b.W);
                 Grid.SetRow(kv.Value, b.Y); Grid.SetRowSpan(kv.Value, b.H);
-                coverSizes[kv.Key].Text = Blocks.Title(kv.Key) + "  ·  " + b.W + " × " + b.H;
+                coverSizes[kv.Key].Text = small ? (b.W >= 4 ? Blocks.TitleOf(b) : "") : Blocks.Title(kv.Key) + "  ·  " + b.W + " × " + b.H;
+                covers[kv.Key].ToolTip = small ? Blocks.TitleOf(b) + "  ·  " + b.W + " × " + b.H : null;
             }
             if (alertsStrip != null && !Blocks.Shown(layout, Blocks.Alertes)) alertsStrip.Visibility = Visibility.Collapsed;
             DrawCells();
-            if (editing) RenderEditBar(null);
+            if (editing) { DemoWidgets(); RenderEditBar(null); }
+            else if (!still) foreach (var w in widgets.Values.ToList()) { try { if (w.Tick != null) w.Tick(); } catch { } }
+            SyncActKeys();
+        }
+
+        /// <summary>Nombre de petits widgets affichés (pour les tests).</summary>
+        public int WidgetCount { get { return widgets.Count; } }
+
+        /// <summary>Pour les tests : pose un widget à la première place libre et rend son identifiant (null si refusé).</summary>
+        public string TestAddWidget(string kind, Dictionary<string, string> opt)
+        {
+            var b = Blocks.Add(layout, kind, opt);
+            if (b == null) return null;
+            if (!Blocks.Show(layout, b.Id)) { Blocks.Remove(layout, b.Id); return null; }
+            SaveLayout(); ApplyLayout();
+            return b.Id;
+        }
+
+        public void TestRemove(string id) { HideBlock(id); }
+
+        /// <summary>Rendus de vérification : un tableau fait de petits widgets (0), son éditeur sur une famille de boutons (1), les réglages d'un enchaînement (2).</summary>
+        public void DemoWidgetLayout(int mode)
+        {
+            if (!still) return;
+            var l = Blocks.Normalize(null);
+            foreach (var z in l.Where(x => Blocks.OnGrid(x.Id))) z.Hidden = true;
+            Action<string, int, int, int, int, string[]> put = (kind, x, y, w, h, opt) =>
+            {
+                var b = Blocks.Add(l, kind, null);
+                if (b == null) return;
+                for (int i = 0; opt != null && i + 1 < opt.Length; i += 2) b.Opt[opt[i]] = opt[i + 1];
+                b.X = x; b.Y = y; b.W = w; b.H = h; b.Hidden = false;
+            };
+            put(Widgets.Heure, 0, 0, 4, 3, null); put(Widgets.Date, 4, 0, 6, 3, null); put(Widgets.Jeu, 10, 0, 6, 3, null);
+            put(Widgets.Mesure, 16, 0, 3, 3, new[] { "m", "ping" }); put(Widgets.Mesure, 19, 0, 3, 3, new[] { "m", "gpuc" }); put(Widgets.Mesure, 22, 0, 2, 3, new[] { "m", "cpuc" });
+            string[] acts = { "clip", "shot", "video", "micro", "casque", "sortie", "lag" };
+            for (int n = 0; n < acts.Length; n++) put(Widgets.Act, n * 2, 3, 2, 3, new[] { "a", acts[n] });
+            put(Widgets.Act, 14, 3, 2, 3, new[] { "a", Acts.Chain, "nom", "Soirée Rust", "coul", "violet", "ico", "\uE7FC",
+                "steps", "jeu\tsteam://rungameid/252490\t\t\npreset\tEn jeu\t\tEn jeu\nattendre\t5\t\t\ntampon\t\t\t\ndispo\tEn jeu\t\tEn jeu" });
+            put(Widgets.Courbe, 16, 3, 8, 3, new[] { "m", "ping" });
+            put(Widgets.VolGen, 0, 6, 8, 3, null); put(Widgets.VolApp, 8, 6, 8, 3, null); put(Widgets.Debit, 16, 6, 5, 3, null); put(Widgets.Disque, 21, 6, 3, 3, null);
+            put(Widgets.Chrono, 0, 9, 6, 5, null); put(Widgets.Minuteurs, 6, 9, 6, 5, null); put(Widgets.Serveur, 12, 9, 6, 5, null); put(Widgets.Batteries, 18, 9, 6, 5, null);
+            put(Widgets.Note, 0, 14, 6, 6, null); put(Widgets.Veille, 6, 14, 8, 6, null); put(Widgets.Meteo, 14, 14, 5, 4, null); put(Widgets.Poste, 19, 14, 5, 3, null);
+            put(Widgets.Rebours, 14, 18, 5, 3, new[] { "nom", "Wipe" }); put(Widgets.Alarme, 19, 17, 5, 3, new[] { "h", "21:20", "nom", "Médoc" });
+            put(Widgets.Texte, 0, 20, 6, 2, new[] { "nom", "Soirée du samedi" }); put(Widgets.TempsJeu, 6, 20, 5, 3, null); put(Widgets.Temoin, 11, 20, 3, 3, null);
+            put(Widgets.Act, 19, 20, 2, 3, new[] { "a", "eteindre", "coul", "rouge" }); put(Widgets.Act, 21, 20, 3, 3, new[] { "a", "srvstart", "p", "a", "pn", "Valheim" });
+            layout = l;
+            ApplyLayout();
+            if (mode == 3 || mode == 4)
+            {
+                // deux groupes tout faits, et le contenu du premier ouvert
+                l = Blocks.Normalize(null);
+                foreach (var z in l.Where(x => Blocks.OnGrid(x.Id))) z.Hidden = true;
+                put(Widgets.Groupe, 0, 0, 10, 12, new[] { "items", Groups.Format(Groups.Preset("Partie en cours")), "titre", "Partie en cours" });
+                put(Widgets.Groupe, 10, 0, 7, 8, new[] { "items", Groups.Format(Groups.Preset("Actions")) });
+                put(Widgets.Groupe, 17, 0, 7, 12, new[] { "items", Groups.Format(Groups.Preset("Horloge et minuteurs")) });
+                put(Widgets.Groupe, 10, 8, 7, 8, new[] { "items", Groups.Format(Groups.Preset("Volume")) });
+                layout = l;
+                ApplyLayout();
+            }
+            if (mode == 0 || mode == 4) return;
+            palFamily = mode == 1 ? "a:Capture" : mode == 3 ? "w:Groupes" : "w:Temps";
+            if (!editing) ToggleEdit(); else ApplyLayout();
+            if (mode == 2) ShowWidgetOptions(layout.First(x => Widgets.Get(x, "a") == Acts.Chain));
+            if (mode == 3) ShowGroupEditor(layout.First(x => Blocks.KindOf(x.Id) == Widgets.Groupe));
         }
 
         // ===================== Ce que chaque bloc affiche =====================
@@ -267,7 +374,7 @@ namespace MyDashboard.RegieApp
                 var ser = new System.Web.Script.Serialization.JavaScriptSerializer();
                 var copy = ser.Deserialize<Config>(ser.Serialize(config));
                 var demo = new RegieBoard(copy, true);
-                foreach (var kv in previewHosts) kv.Value.Child = demo.Detach(kv.Key);
+                foreach (var kv in previewHosts) if (!Blocks.IsWidget(kv.Key) && demo.slots.ContainsKey(kv.Key)) kv.Value.Child = demo.Detach(kv.Key);
             }
             catch { foreach (var h in previewHosts.Values) h.Child = null; }
         }
@@ -287,15 +394,39 @@ namespace MyDashboard.RegieApp
             sp.Children.Add(new TextBlock
             {
                 Text = "Glisse un bloc pour le déplacer, tire son coin en bas à droite pour changer sa taille. Lâché sur un autre bloc, ils échangent leur place. "
-                     + "La roue d'un bloc choisit ce qu'il affiche, sa croix l'enlève. Les blocs montrent des exemples pendant que tu ranges.",
+                     + "La roue d'un bloc le règle, sa croix l'enlève (sur un petit widget, elles apparaissent au survol). Choisis une famille ci-dessous, puis glisse un widget sur le tableau : tu peux poser le même plusieurs fois.",
                 TextWrapping = TextWrapping.Wrap, Foreground = Ui.Text, FontSize = 12.5, Margin = new Thickness(0, 0, 0, 8)
             });
 
             // --- la palette : tous les widgets ; ceux qui ne sont pas sur le tableau se glissent dessus
-            var pal = new WrapPanel();
-            pal.Children.Add(RowLabel("Widgets"));
-            foreach (var place in layout.Where(x => Blocks.OnGrid(x.Id)))
-                pal.Children.Add(PaletteChip(place.Id, !place.Hidden && place.W > 0));
+            var famRow = new WrapPanel();
+            famRow.Children.Add(RowLabel("Widgets"));
+            famRow.Children.Add(Chip("Grands blocs", () => { palFamily = "blocs"; RenderEditBar(null); }, palFamily == "blocs", "Les blocs d'origine : vocal, streams, volume, serveurs…"));
+            foreach (var fam in Widgets.Families.Skip(1))
+            {
+                string key = "w:" + fam;
+                famRow.Children.Add(Chip(fam, () => { palFamily = key; RenderEditBar(null); }, palFamily == key));
+            }
+            sp.Children.Add(famRow);
+            var actRow = new WrapPanel();
+            actRow.Children.Add(RowLabel("Boutons"));
+            foreach (var fam in Acts.Families)
+            {
+                string key = "a:" + fam;
+                actRow.Children.Add(Chip(fam, () => { palFamily = key; RenderEditBar(null); }, palFamily == key, "Des boutons d'action à poser un par un"));
+            }
+            sp.Children.Add(actRow);
+            var pal = new WrapPanel { Margin = new Thickness(0, 2, 0, 4) };
+            pal.Children.Add(RowLabel(""));
+            if (palFamily == "blocs")
+                foreach (var place in layout.Where(x => Blocks.OnGrid(x.Id) && !Blocks.IsWidget(x.Id)))
+                    pal.Children.Add(PaletteChip(place.Id, !place.Hidden && place.W > 0));
+            else
+            {
+                string name = palFamily.Substring(2);
+                var items = palFamily.StartsWith("a:") ? Acts.Palette() : Widgets.Palette();
+                foreach (var it in items.Where(x => x.Family == name)) pal.Children.Add(PaletteItemChip(it));
+            }
             sp.Children.Add(pal);
 
             // --- les dispositions enregistrées
@@ -382,13 +513,15 @@ namespace MyDashboard.RegieApp
         {
             var b = Blocks.Find(layout, id);
             if (b == null) return;
-            b.Hidden = true;
+            if (Blocks.IsWidget(id)) Blocks.Remove(layout, id);   // un petit widget enlevé disparaît : la palette en redonne un neuf
+            else b.Hidden = true;
             SaveLayout();
             ApplyLayout();
         }
 
         void ClearLayout()
         {
+            layout.RemoveAll(x => Blocks.IsWidget(x.Id));
             foreach (var b in layout.Where(x => Blocks.OnGrid(x.Id))) b.Hidden = true;
             SaveLayout();
             ApplyLayout();
@@ -410,7 +543,7 @@ namespace MyDashboard.RegieApp
             for (int y = 0; y < Blocks.Rows; y++)
                 for (int x = 0; x < Blocks.Cols; x++)
                 {
-                    var m = new Border { BorderBrush = Ui.PanelLine, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Margin = new Thickness(3), IsHitTestVisible = false, Opacity = 0.7 };
+                    var m = new Border { BorderBrush = Ui.PanelLine, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(3), Margin = new Thickness(1), IsHitTestVisible = false, Opacity = 0.55 };
                     Grid.SetColumn(m, x); Grid.SetRow(m, y);
                     Panel.SetZIndex(m, -1);
                     cellMarks.Add(m);
@@ -430,8 +563,59 @@ namespace MyDashboard.RegieApp
         // ---------------------------------------------------------------- la palette : glisser un widget sur la grille
 
         string palId;
+        string palFamily = "blocs";
         bool palMoved, palOk;
         int palX, palY, palW, palH;
+
+        /// <summary>Un widget de la palette : chaque clic ou glisser en pose un nouvel exemplaire.</summary>
+        FrameworkElement PaletteItemChip(PalItem it)
+        {
+            var t = Ui.Label("+ " + it.Title, 12, Ui.Text, FontWeights.SemiBold);
+            t.Margin = new Thickness(10, 5, 10, 5);
+            var chip = new Border
+            {
+                Background = Ui.Hover, BorderBrush = Ui.Accent, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Margin = new Thickness(0, 0, 6, 6), Child = t, Cursor = Cursors.Hand,
+                ToolTip = (string.IsNullOrEmpty(it.Tip) ? "" : it.Tip + "\n") + "Glisse-le sur le tableau, ou clique pour le poser à la première place libre."
+            };
+            string temp = null;
+            chip.MouseLeftButtonDown += (s, e) =>
+            {
+                var made = Blocks.Add(layout, it.Kind, it.Opt);
+                e.Handled = true;
+                if (made == null) { RenderEditBar("Soixante widgets au plus : enlèves-en un d'abord."); return; }
+                temp = made.Id; palId = temp; palMoved = false; palOk = false;
+                chip.CaptureMouse();
+            };
+            chip.MouseMove += (s, e) => { if (temp != null && palId == temp && chip.IsMouseCaptured) PaletteTo(temp, e.GetPosition(board)); };
+            chip.MouseLeftButtonUp += (s, e) =>
+            {
+                if (temp == null || palId != temp) return;
+                string id = temp;
+                bool moved = palMoved, ok = palOk;
+                int x = palX, y = palY, w = palW, h = palH;
+                palId = null; temp = null;         // avant de lâcher la souris : sinon la perte de capture annule tout
+                chip.ReleaseMouseCapture();
+                ghost.Visibility = Visibility.Collapsed;
+                e.Handled = true;
+                bool placed = moved ? ok && Blocks.PlaceAt(layout, id, x, y, w, h) : Blocks.Show(layout, id);
+                if (!placed)
+                {
+                    Blocks.Remove(layout, id);
+                    if (!moved) RenderEditBar("Plus de place sur le tableau : rétrécis ou enlève un bloc d'abord.");
+                    return;
+                }
+                SaveLayout(); ApplyLayout();
+                var place = Blocks.Find(layout, id);
+                if (place != null && NeedsSetup(place)) ShowWidgetOptions(place);   // il lui manque un réglage (quel serveur, quel texte…)
+            };
+            chip.LostMouseCapture += (s, e) =>
+            {
+                if (temp == null || palId != temp) return;
+                Blocks.Remove(layout, temp);
+                palId = null; temp = null; ghost.Visibility = Visibility.Collapsed;
+            };
+            return chip;
+        }
 
         FrameworkElement PaletteChip(string id, bool placed)
         {
@@ -505,9 +689,9 @@ namespace MyDashboard.RegieApp
 
             var tools = new StackPanel { Orientation = Orientation.Horizontal };
             Border gear = null;
-            if (Parts.For(id).Count > 0 || id == Blocks.Dispos)
+            if (Parts.For(id).Count > 0 || id == Blocks.Dispos || Blocks.IsWidget(id))
             {
-                gear = Ui.IconButton("", () => ShowBlockOptions(id), "Personnaliser : choisir ce que ce bloc affiche");
+                gear = Ui.IconButton("", () => ShowBlockOptions(id), Blocks.KindOf(id) == Widgets.Groupe ? "Ouvrir le groupe : ranger ce qu'il contient" : Blocks.IsWidget(id) ? "Régler ce widget" : "Personnaliser : choisir ce que ce bloc affiche");
                 gear.Cursor = Cursors.Hand;
                 tools.Children.Add(gear);
             }
@@ -528,6 +712,14 @@ namespace MyDashboard.RegieApp
                 Child = new TextBlock { Text = "", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 12, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
             };
             cover.Children.Add(grip);
+            if (Blocks.IsWidget(id))
+            {
+                // un petit widget reste lisible pendant qu'on range : ses outils n'apparaissent qu'au survol
+                grip.Width = grip.Height = 20;
+                toolBox.Opacity = 0; grip.Opacity = 0;
+                cover.MouseEnter += (s, e) => { toolBox.Opacity = 1; grip.Opacity = 1; };
+                cover.MouseLeave += (s, e) => { if (dragId != id) { toolBox.Opacity = 0; grip.Opacity = 0; } };
+            }
 
             cover.MouseLeftButtonDown += (s, e) =>
             {
@@ -627,6 +819,12 @@ namespace MyDashboard.RegieApp
 
         void ShowBlockOptions(string id)
         {
+            if (Blocks.IsWidget(id))
+            {
+                var place = Blocks.Find(layout, id);
+                if (place != null) ShowWidgetOptions(place);
+                return;
+            }
             overlay.Children.Clear();
             var sp = new StackPanel();
             sp.Children.Add(Ui.Label("Personnaliser : " + Blocks.Title(id), 18, Ui.Text, FontWeights.SemiBold));

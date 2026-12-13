@@ -72,6 +72,14 @@ namespace MyDashboard.RegieApp
             if (config.PartsOff == null) config.PartsOff = new List<string>();
             if (config.LayoutPresets == null) config.LayoutPresets = new List<LayoutPreset>();
             if (config.DispoHidden == null) config.DispoHidden = new List<string>();
+            if (config.Grid < 2)
+            {
+                // réglages d'avant la grille fine : chaque case en devient quatre
+                Blocks.Upscale(config.Layout); Blocks.Upscale(config.LayoutGame);
+                foreach (var lp in config.LayoutPresets) if (lp != null) Blocks.Upscale(lp.Blocks);
+                config.Grid = 2;
+                if (!still) config.Save();
+            }
             TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
             TextElement.SetFontFamily(this, Ui.Font);
             BuildAll();
@@ -97,6 +105,8 @@ namespace MyDashboard.RegieApp
             Every(TimeSpan.FromSeconds(2), () => { if (IsVisible) RefreshGame(); });
             Every(TimeSpan.FromSeconds(3), () => { FlushVolumes(); if (IsVisible) { RefreshServers(); RefreshMusic(); } });
             Every(TimeSpan.FromSeconds(1), TickClock);
+            Every(TimeSpan.FromSeconds(1), TickWidgets);
+            Every(TimeSpan.FromMilliseconds(100), TickChronos);
             Every(TimeSpan.FromSeconds(30), () => { if (IsVisible) { RefreshAlerts(); RenderMessages(); } });
             RefreshGame(); RefreshServers(); RefreshAlerts(); RefreshMusic();
 
@@ -105,11 +115,13 @@ namespace MyDashboard.RegieApp
             watcher.LiveChanged += users => Ui_(() => OnLiveChanged(users));
             watcher.Start();
             StartDiscord();
+            SyncActKeys();
         }
 
         public void Stop()
         {
             FlushVolumes();
+            RemoveActKeys(); actKeySig = null;
             foreach (var t in timers) t.Stop();
             timers.Clear();
             if (discord != null) discord.Stop();

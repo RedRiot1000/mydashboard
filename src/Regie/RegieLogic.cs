@@ -14,6 +14,7 @@ namespace MyDashboard.RegieApp
         public int Col;                // ancienne disposition en colonnes (0 gauche, 1 droite) : sert à reprendre les réglages d'avant
         public bool Hidden, Big;
         public int X, Y, W, H;         // place sur la grille, en cases (W = 0 : pas encore placé)
+        public Dictionary<string, string> Opt = new Dictionary<string, string>();   // réglages de cet exemplaire (widgets « genre#n »)
     }
 
     /// <summary>Préréglage de volume : général, volume par appli (clé = nom du programme), applis coupées, et volume des autres.</summary>
@@ -36,8 +37,14 @@ namespace MyDashboard.RegieApp
         /// <summary>Ordre d'origine. Streams est toujours au centre et Alertes toujours en bas : ils se cachent mais ne se déplacent pas.</summary>
         public static readonly string[] All = { Vocal, Partie, Serveurs, Messages, Streams, Actions, Volume, Minuteur, Musique, Dispos, Alertes };
 
+        /// <summary>Le genre d'un bloc : « act » pour « act#3 », l'identifiant lui-même pour les blocs d'origine.</summary>
+        public static string KindOf(string id) { int k = (id ?? "").IndexOf('#'); return k > 0 ? id.Substring(0, k) : id ?? ""; }
+        public static bool IsWidget(string id) { return (id ?? "").IndexOf('#') > 0 && Widgets.Def(KindOf(id)) != null; }
+        public static string TitleOf(BlockPlace b) { return b == null ? "" : IsWidget(b.Id) ? Widgets.Title(b) : Title(b.Id); }
+
         public static string Title(string id)
         {
+            if (IsWidget(id)) return Widgets.Def(KindOf(id)).Title;
             switch (id)
             {
                 case Vocal: return "En vocal";
@@ -55,7 +62,7 @@ namespace MyDashboard.RegieApp
             return id;
         }
 
-        public const int Cols = 12, Rows = 12, MinW = 2, MinH = 2;
+        public const int Cols = 24, Rows = 24, MinW = 1, MinH = 2;
 
         /// <summary>Les alertes restent une bande en bas ; tous les autres blocs se placent sur la grille.</summary>
         public static bool OnGrid(string id) { return id != Alertes; }
@@ -63,6 +70,14 @@ namespace MyDashboard.RegieApp
 
         /// <summary>Place et taille d'origine : x, y, largeur, hauteur.</summary>
         static int[] DefaultRect(string id, bool game)
+        {
+            if (IsWidget(id)) { var d = Widgets.Def(KindOf(id)); return new[] { 0, 0, d.W, d.H }; }
+            var r = Rect12(id, game);
+            return new[] { r[0] * 2, r[1] * 2, r[2] * 2, r[3] * 2 };
+        }
+
+        /// <summary>Places d'origine, écrites sur l'ancienne grille de 12 (doublées pour la grille de 24).</summary>
+        static int[] Rect12(string id, bool game)
         {
             if (game)
                 switch (id)
@@ -144,7 +159,29 @@ namespace MyDashboard.RegieApp
 
         public static List<BlockPlace> Copy(List<BlockPlace> l)
         {
-            return (l ?? new List<BlockPlace>()).Where(b => b != null).Select(b => new BlockPlace { Id = b.Id, Col = b.Col, Hidden = b.Hidden, Big = b.Big, X = b.X, Y = b.Y, W = b.W, H = b.H }).ToList();
+            return (l ?? new List<BlockPlace>()).Where(b => b != null).Select(b => new BlockPlace { Id = b.Id, Col = b.Col, Hidden = b.Hidden, Big = b.Big, X = b.X, Y = b.Y, W = b.W, H = b.H, Opt = CopyOpt(b.Opt) }).ToList();
+        }
+
+        static Dictionary<string, string> CopyOpt(Dictionary<string, string> o) { return o == null ? new Dictionary<string, string>() : new Dictionary<string, string>(o); }
+
+        /// <summary>Ajoute un exemplaire d'un widget (caché, à sa taille d'origine : il reste à le poser). Null au-delà de 60 widgets.</summary>
+        public static BlockPlace Add(List<BlockPlace> list, string kind, Dictionary<string, string> opt)
+        {
+            var d = Widgets.Def(kind);
+            if (d == null || list.Count(x => IsWidget(x.Id)) >= 60) return null;
+            int n = 1;
+            while (list.Any(x => x.Id == kind + "#" + n)) n++;
+            var b = new BlockPlace { Id = kind + "#" + n, Hidden = true, W = d.W, H = d.H, Opt = CopyOpt(opt) };
+            list.Add(b);
+            return b;
+        }
+
+        public static void Remove(List<BlockPlace> list, string id) { list.RemoveAll(x => x.Id == id); }
+
+        /// <summary>Une disposition enregistrée sur l'ancienne grille de 12 cases passe sur celle de 24.</summary>
+        public static void Upscale(List<BlockPlace> list)
+        {
+            foreach (var b in list ?? new List<BlockPlace>()) { if (b == null) continue; b.X *= 2; b.Y *= 2; b.W *= 2; b.H *= 2; }
         }
 
         public static List<BlockPlace> Normalize(List<BlockPlace> saved) { return Normalize(saved, false); }
@@ -159,15 +196,18 @@ namespace MyDashboard.RegieApp
             var seen = new HashSet<string>();
             foreach (var b in saved ?? new List<BlockPlace>())
             {
-                if (b == null || b.Id == null || !All.Contains(b.Id) || !seen.Add(b.Id)) continue;
-                res.Add(new BlockPlace { Id = b.Id, Col = b.Col == 1 ? 1 : 0, Hidden = b.Hidden, X = b.X, Y = b.Y, W = b.W, H = b.H });
+                if (b == null || b.Id == null) continue;
+                bool widget = IsWidget(b.Id);
+                if (widget && b.Hidden) continue;   // un widget enlevé du tableau n'existe plus
+                if ((!widget && !All.Contains(b.Id)) || !seen.Add(b.Id)) continue;
+                res.Add(new BlockPlace { Id = b.Id, Col = b.Col == 1 ? 1 : 0, Hidden = b.Hidden, X = b.X, Y = b.Y, W = b.W, H = b.H, Opt = CopyOpt(b.Opt) });
             }
-            bool columns = res.Count > 0 && !res.Any(b => OnGrid(b.Id) && b.W > 0);
+            bool columns = res.Any(b => !IsWidget(b.Id)) && !res.Any(b => OnGrid(b.Id) && b.W > 0);
             foreach (var id in All)
             {
                 if (seen.Contains(id)) continue;
                 var nb = new BlockPlace { Id = id, Col = DefaultCol(id), Hidden = id == Messages || id == Dispos || (game && (id == Serveurs || id == Minuteur)) };
-                int at = res.FindLastIndex(x => x.Col == nb.Col && x.Id != Streams && x.Id != Alertes);
+                int at = res.FindLastIndex(x => x.Col == nb.Col && x.Id != Streams && x.Id != Alertes && !IsWidget(x.Id));
                 res.Insert(at < 0 ? res.Count : at + 1, nb);
             }
             if (columns) FromColumns(res);
@@ -188,19 +228,19 @@ namespace MyDashboard.RegieApp
             bool left = false, right = false;
             for (int col = 0; col < 2; col++)
             {
-                var blocks = list.Where(b => OnGrid(b.Id) && b.Id != Streams && !b.Hidden && b.Col == col).ToList();
+                var blocks = list.Where(b => OnGrid(b.Id) && !IsWidget(b.Id) && b.Id != Streams && !b.Hidden && b.Col == col).ToList();
                 if (blocks.Count == 0) continue;
                 if (col == 0) left = true; else right = true;
-                int each = Math.Max(MinH, Rows / blocks.Count), extra = Rows / blocks.Count >= MinH ? Rows % blocks.Count : 0, y = 0;
+                int each = Math.Max(4, Rows / blocks.Count), extra = Rows / blocks.Count >= 4 ? Rows % blocks.Count : 0, y = 0;
                 foreach (var b in blocks)
                 {
                     int h = each + (extra-- > 0 ? 1 : 0);
-                    b.X = col == 0 ? 0 : 8; b.W = col == 0 ? 3 : 4; b.Y = y; b.H = h;   // ce qui dépasse en bas est replacé ensuite
+                    b.X = col == 0 ? 0 : 16; b.W = col == 0 ? 6 : 8; b.Y = y; b.H = h;   // ce qui dépasse en bas est replacé ensuite
                     y += h;
                 }
             }
             var s = Find(list, Streams);
-            if (s != null && !s.Hidden) { s.X = left ? 3 : 0; s.Y = 0; s.W = Cols - (left ? 3 : 0) - (right ? 4 : 0); s.H = Rows; }
+            if (s != null && !s.Hidden) { s.X = left ? 6 : 0; s.Y = 0; s.W = Cols - (left ? 6 : 0) - (right ? 8 : 0); s.H = Rows; }
         }
 
         public static BlockPlace Find(List<BlockPlace> list, string id) { return list.FirstOrDefault(b => b.Id == id); }

@@ -113,7 +113,10 @@ namespace MyDashboard.CaptureApp
 
         static bool saving;
 
-        public static void SaveClip()
+        public static void SaveClip() { SaveClip(0); }
+
+        /// <summary>Garde les dernières secondes du tampon (0 = la durée réglée dans Capture).</summary>
+        public static void SaveClip(int seconds)
         {
             var s = CapSettings.Get();
             var b = Buffer;
@@ -126,7 +129,7 @@ namespace MyDashboard.CaptureApp
             saving = true;
             var name = Session.ForegroundName() ?? "Clip";
             var path = Session.NewName(s.ClipFolder, name);
-            int sec = s.ClipSeconds;
+            int sec = seconds > 0 ? seconds : s.ClipSeconds;
             Task.Run(() => b.SaveClip(sec, path)).ContinueWith(t => D.BeginInvoke(new Action(() =>
             {
                 saving = false;
