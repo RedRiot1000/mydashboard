@@ -15,7 +15,19 @@ namespace MyDashboard.RegieApp
     /// </summary>
     public class StreamTiler
     {
-        public class Popout { public IntPtr Hwnd; public string Title; public RECT Assigned; public bool Released; public long Order; }
+        public class Popout { public IntPtr Hwnd; public string Title; public RECT Assigned; public bool Released; public long Order; public bool Ghost, WasLayered, WasTopmost, Parked; }
+        /// <summary>Un petit widget qui montre un seul stream : sa place, son rang voulu (0 = le premier libre), le stream choisi avec les flèches, et celui qu'il montre.</summary>
+        public class Slot { public string Id; public RECT Area; public int Want; public IntPtr Pick, Shown; }
+        /// <summary>Les streams affichables, dans l'ordre où ils se sont ouverts.</summary>
+        public List<IntPtr> Ready = new List<IntPtr>();
+        /// <summary>0 = fenêtre collée par-dessus la Régie ; 1 = fenêtre rendue invisible (la Régie en montre une copie) ; 2 = fenêtre rangée derrière la Régie.</summary>
+        public int Mode;
+        /// <summary>Hauteur rognée en haut et en bas de la copie : la fenêtre cachée est agrandie d'autant pour que l'image reste en 16:9.</summary>
+        public int ExtraHeight;
+        /// <summary>Plusieurs lives dans une seule fenêtre : cachée, elle prend toute cette place (l'écran de la Régie) pour que chacun reste net. Vide = la taille de sa case.</summary>
+        public RECT Big;
+        IntPtr lastRegie;
+        public StreamTiler() { AppDomain.CurrentDomain.ProcessExit += (s, e) => ReleaseAll(); }
         long counter;
 
         readonly Dictionary<IntPtr, Popout> known = new Dictionary<IntPtr, Popout>();
@@ -28,10 +40,11 @@ namespace MyDashboard.RegieApp
 
         public List<Popout> Managed { get { return known.Values.Where(p => !p.Released).ToList(); } }
 
-        /// <summary>Relit les fenêtres de Discord et range celles qui sont gérées dans <paramref name="area"/>. Renvoie vrai si la liste a changé.</summary>
-        public bool Update(RECT area, IntPtr regie)
+        /// <summary>Relit les fenêtres de Discord et range celles qui sont gérées : d'abord dans les petits widgets (<paramref name="slots"/>), le reste dans le grand bloc s'il est affiché. Renvoie vrai si la liste a changé.</summary>
+        public bool Update(RECT area, bool block, List<Slot> slots, IntPtr regie)
         {
             if ((DateTime.Now - pidsAt).TotalSeconds > 4) RefreshPids();
+            lastRegie = regie;
             int before = Managed.Count;
 
             var candidates = new List<IntPtr>();
@@ -61,28 +74,47 @@ namespace MyDashboard.RegieApp
                 if (!known.ContainsKey(h)) known[h] = new Popout { Hwnd = h, Title = TitleOf(h), Order = ++counter };
                 known[h].Title = TitleOf(h);
             }
-            foreach (var h in known.Keys.Where(k => !candidates.Contains(k) || k == main).ToList()) known.Remove(h);
+            foreach (var h in known.Keys.Where(k => !candidates.Contains(k) || k == main).ToList()) { if (known[h].Ghost) Restore(known[h]); known.Remove(h); }
 
             // Une fenêtre déplacée hors de la zone par l'utilisateur n'est plus gérée ; ramenée dedans, elle l'est de nouveau
             foreach (var p in known.Values.Where(p => p.Assigned.Width > 0))
             {
                 RECT r; GetWindowRect(p.Hwnd, out r);
                 int cx = (r.Left + r.Right) / 2, cy = (r.Top + r.Bottom) / 2;
-                p.Released = cx < area.Left || cx > area.Right || cy < area.Top || cy > area.Bottom;
+                bool inside = (block && Holds(area, cx, cy)) || slots.Any(s => Holds(s.Area, cx, cy));
+                // cachée, elle ne peut pas être déplacée à la main ; et là où la Régie l'a mise, ce n'est pas la main non plus (bloc déplacé)
+                p.Released = Mode == 0 && !inside && (p.Released || !Holds(p.Assigned, cx, cy));
             }
 
-            if ((GetAsyncKeyState(0x01 /*bouton gauche*/) & 0x8000) != 0) return Managed.Count != before; // pas pendant un glisser
             var managed = Managed.Where(p => !IsIconic(p.Hwnd) && !IsZoomed(p.Hwnd)).OrderBy(p => p.Order).ToList();
-            var cells = Layout(area, managed.Count);
+            Ready = managed.Select(p => p.Hwnd).ToList();
+            var give = Assign(managed.Select(p => p.Hwnd.ToInt64()).ToList(), slots.Select(s => s.Pick.ToInt64()).ToList(), slots.Select(s => s.Want).ToList());
+            for (int i = 0; i < slots.Count; i++) slots[i].Shown = give[i] < 0 ? IntPtr.Zero : managed[give[i]].Hwnd;
+
+            if ((GetAsyncKeyState(0x01 /*bouton gauche*/) & 0x8000) != 0) return Managed.Count != before; // pas pendant un glisser
+            var cells = Layout(area, managed.Count - give.Count(x => x >= 0));
+            int inBlock = 0;
             for (int i = 0; i < managed.Count; i++)
             {
-                var p = managed[i]; var c = cells[i];
+                var p = managed[i];
+                int at = Array.IndexOf(give, i);
+                // plus de place : le stream attend, pas montré, qu'une flèche l'appelle
+                bool parked = at < 0 && !block;
+                var c = at >= 0 ? slots[at].Area : block ? cells[inBlock++] : slots[0].Area;
                 RECT r; GetWindowRect(p.Hwnd, out r);
-                bool first = p.Assigned.Width == 0;
+                bool first = p.Assigned.Width == 0 || p.Parked;
+                bool parking = parked && !p.Parked;
+                p.Parked = parked;
                 p.Assigned = c;
-                if (r.Left != c.Left || r.Top != c.Top || r.Width != c.Width || r.Height != c.Height)
-                    SetWindowPos(p.Hwnd, IntPtr.Zero, c.Left, c.Top, c.Width, c.Height, 0x0004 /*NOZORDER*/ | 0x0010 /*NOACTIVATE*/);
-                if (first && regie != IntPtr.Zero)
+                var w = at < 0 && block && Mode != 0 && Big.Width > 0 && cells.Count == 1 ? Big : WindowFor(c, Mode, ExtraHeight);
+                if (r.Left != w.Left || r.Top != w.Top || r.Width != w.Width || r.Height != w.Height)
+                    SetWindowPos(p.Hwnd, IntPtr.Zero, w.Left, w.Top, w.Width, w.Height, 0x0004 /*NOZORDER*/ | 0x0010 /*NOACTIVATE*/);
+                if (Mode == 1 && !p.Ghost) Hide(p);
+                else if (Mode == 1 && (GetWindowLong(p.Hwnd, -20) & 0x8) == 0) SetWindowPos(p.Hwnd, new IntPtr(-1), 0, 0, 0, 0, TopFlags);   // Discord l'a remise dans l'ordre normal
+                if (Mode != 1 && p.Ghost) Restore(p);
+                if (Mode == 2 && regie != IntPtr.Zero) SetWindowPos(p.Hwnd, regie, 0, 0, 0, 0, TopFlags);   // juste derrière la Régie
+                if (parking && Mode == 0 && regie != IntPtr.Zero) SetWindowPos(p.Hwnd, regie, 0, 0, 0, 0, TopFlags);
+                if (first && !parked && regie != IntPtr.Zero && Mode != 2)
                 {
                     // Nouveau stream : Régie passe devant (sans prendre le focus), puis le stream par-dessus
                     SetWindowPos(regie, IntPtr.Zero, 0, 0, 0, 0, TopFlags);
@@ -92,13 +124,77 @@ namespace MyDashboard.RegieApp
             return Managed.Count != before;
         }
 
+        static bool Holds(RECT r, int x, int y) { return x >= r.Left && x <= r.Right && y >= r.Top && y <= r.Bottom; }
+
+        /// <summary>
+        /// Quel stream va dans quel petit widget (-1 = aucun). Passent d'abord ceux choisis avec les flèches, puis les rangs fixés dans les réglages,
+        /// puis les widgets « le premier libre ». Un stream n'est jamais à deux endroits.
+        /// </summary>
+        public static int[] Assign(List<long> streams, List<long> picks, List<int> wants)
+        {
+            var res = Enumerable.Repeat(-1, picks.Count).ToArray();
+            var taken = new HashSet<int>();
+            for (int i = 0; i < res.Length; i++) { int at = picks[i] == 0 ? -1 : streams.IndexOf(picks[i]); if (at >= 0 && taken.Add(at)) res[i] = at; }
+            for (int i = 0; i < res.Length; i++) if (res[i] < 0 && wants[i] > 0 && wants[i] <= streams.Count && taken.Add(wants[i] - 1)) res[i] = wants[i] - 1;
+            for (int i = 0; i < res.Length; i++)
+            {
+                // un rang fixe dont le stream est pris ailleurs (par les flèches) se rabat sur un autre ; s'il n'est pas ouvert, le widget attend
+                if (res[i] >= 0 || wants[i] > streams.Count) continue;
+                for (int k = 0; k < streams.Count; k++) if (taken.Add(k)) { res[i] = k; break; }
+            }
+            return res;
+        }
+
         const uint TopFlags = 0x0001 /*NOSIZE*/ | 0x0002 /*NOMOVE*/ | 0x0010 /*NOACTIVATE*/;
 
         /// <summary>Remet les fenêtres de stream par-dessus (appelé quand Régie passe au premier plan).</summary>
         public void BringStreamsToTop()
         {
             foreach (var p in Managed.OrderBy(p => p.Order))
-                SetWindowPos(p.Hwnd, IntPtr.Zero, 0, 0, 0, 0, TopFlags);
+                if (Mode != 1 && !(Mode == 0 && p.Parked)) SetWindowPos(p.Hwnd, Mode == 2 ? lastRegie : IntPtr.Zero, 0, 0, 0, 0, TopFlags);
+        }
+
+        /// <summary>
+        /// La place de la fenêtre de Discord pour une case. Collée : toute la case. Cachée : une image 16:9 qui tient dans la case,
+        /// plus la hauteur qui sera rognée (barre de titre), pour que la copie n'ait pas de bandes noires.
+        /// </summary>
+        public static RECT WindowFor(RECT cell, int mode, int extraHeight)
+        {
+            if (mode == 0) return cell;
+            int w = Math.Max(320, Math.Min(cell.Width, cell.Height * 16 / 9));
+            int h = w * 9 / 16 + Math.Max(0, extraHeight);
+            return new RECT { Left = cell.Left, Top = cell.Top, Right = cell.Left + w, Bottom = cell.Top + h };
+        }
+
+        const int ExLayered = 0x80000, ExTransparent = 0x20;
+
+        /// <summary>Rend la fenêtre invisible et traversée par les clics : elle continue d'être dessinée, donc sa copie reste vivante.</summary>
+        void Hide(Popout p)
+        {
+            int ex = GetWindowLong(p.Hwnd, -20);
+            p.WasLayered = (ex & ExLayered) != 0 && (ex & ExTransparent) == 0;
+            SetWindowLong(p.Hwnd, -20, ex | ExLayered | ExTransparent);
+            SetLayeredWindowAttributes(p.Hwnd, 0, 1, 2 /*alpha*/);
+            // Toujours devant : recouverte par une autre fenêtre, Discord arrête de la dessiner et la copie devient noire
+            p.WasTopmost = (ex & 0x8) != 0;
+            SetWindowPos(p.Hwnd, new IntPtr(-1) /*toujours devant*/, 0, 0, 0, 0, TopFlags);
+            p.Ghost = true;
+        }
+
+        void Restore(Popout p)
+        {
+            p.Ghost = false;
+            if (!IsWindow(p.Hwnd)) return;
+            int ex = GetWindowLong(p.Hwnd, -20);
+            if (p.WasLayered) { SetWindowLong(p.Hwnd, -20, ex & ~ExTransparent); SetLayeredWindowAttributes(p.Hwnd, 0, 255, 2); }
+            else SetWindowLong(p.Hwnd, -20, ex & ~(ExLayered | ExTransparent));
+            if (!p.WasTopmost) SetWindowPos(p.Hwnd, new IntPtr(-2) /*plus toujours devant*/, 0, 0, 0, 0, TopFlags);
+        }
+
+        /// <summary>Rend toutes les fenêtres cachées à Discord (Régie fermée, réduite ou revenue dans MyDashboard).</summary>
+        public void ReleaseAll()
+        {
+            foreach (var p in known.Values.Where(x => x.Ghost).ToList()) { try { Restore(p); } catch { } }
         }
 
         /// <summary>Grille qui donne les plus grandes cases au format 16:9.</summary>
@@ -173,6 +269,8 @@ namespace MyDashboard.RegieApp
         [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
         [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
         [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
+        [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int i, int v);
+        [DllImport("user32.dll")] static extern bool SetLayeredWindowAttributes(IntPtr h, uint key, byte alpha, uint flags);
         [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
         [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int cy, uint flags);
     }

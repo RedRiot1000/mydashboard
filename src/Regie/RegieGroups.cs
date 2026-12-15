@@ -14,6 +14,21 @@ namespace MyDashboard.RegieApp
     {
         public const int Max = 40;
 
+        /// <summary>Les réglages d'un widget pour en faire un second : sans raccourci clavier (il resterait au premier), chrono à zéro, et de nouveaux noms dans un groupe.</summary>
+        public static Dictionary<string, string> CopyOptions(BlockPlace b)
+        {
+            var c = new BlockPlace { Id = b.Id, Opt = new Dictionary<string, string>(b.Opt ?? new Dictionary<string, string>()) };
+            c.Opt.Remove("key");
+            if (Blocks.KindOf(b.Id) == Widgets.Chrono) Stopwatches.Reset(c);
+            if (Blocks.KindOf(b.Id) == Widgets.Groupe)
+            {
+                var items = Parse(Widgets.Get(b, "items"));
+                foreach (var k in items) { k.Opt = CopyOptions(k); k.Id = NewId(Blocks.KindOf(k.Id)); }
+                c.Opt["items"] = Format(items);
+            }
+            return c.Opt;
+        }
+
         public static string NewId(string kind) { return kind + "#" + Guid.NewGuid().ToString("N").Substring(0, 8); }
 
         /// <summary>Relit le contenu d'un groupe. Ce qui est abîmé, inconnu, en double ou posé sur un autre est écarté ; un groupe ne contient pas de groupe.</summary>
@@ -25,11 +40,12 @@ namespace MyDashboard.RegieApp
             foreach (var b in raw ?? new List<BlockPlace>())
             {
                 if (res.Count >= Max) break;
-                if (b == null || !Blocks.IsWidget(b.Id) || Blocks.KindOf(b.Id) == Widgets.Groupe || res.Any(o => o.Id == b.Id)) continue;
+                if (b == null || !Blocks.IsWidget(b.Id) || Blocks.KindOf(b.Id) == Widgets.Groupe || Blocks.KindOf(b.Id) == Widgets.Cadre || res.Any(o => o.Id == b.Id)) continue;
                 int w = Math.Max(Blocks.MinW, Math.Min(Blocks.Cols, b.W)), h = Math.Max(Blocks.MinH, Math.Min(Blocks.Rows, b.H));
                 int x = Math.Max(0, Math.Min(Blocks.Cols - w, b.X)), y = Math.Max(0, Math.Min(Blocks.Rows - h, b.Y));
                 if (res.Any(o => x < o.X + o.W && o.X < x + w && y < o.Y + o.H && o.Y < y + h)) continue;
                 res.Add(new BlockPlace { Id = b.Id, X = x, Y = y, W = w, H = h, Opt = b.Opt == null ? new Dictionary<string, string>() : new Dictionary<string, string>(b.Opt) });
+                res[res.Count - 1].Opt.Remove("der");
             }
             return res;
         }
@@ -43,7 +59,7 @@ namespace MyDashboard.RegieApp
         public static BlockPlace Add(List<BlockPlace> items, string kind, Dictionary<string, string> opt)
         {
             var d = Widgets.Def(kind);
-            if (d == null || kind == Widgets.Groupe || items.Count >= Max) return null;
+            if (d == null || kind == Widgets.Groupe || kind == Widgets.Cadre || items.Count >= Max) return null;
             var b = new BlockPlace { Id = NewId(kind), Hidden = true, W = Math.Min(Blocks.Cols, d.W * 3), H = Math.Min(Blocks.Rows, d.H * 3), Opt = opt == null ? new Dictionary<string, string>() : new Dictionary<string, string>(opt) };
             items.Add(b);
             return b;
@@ -56,7 +72,7 @@ namespace MyDashboard.RegieApp
             return b;
         }
 
-        public static readonly string[] Presets = { "Partie en cours", "Actions", "Horloge et minuteurs", "Volume" };
+        public static readonly string[] Presets = { "Partie en cours", "Actions", "Horloge et minuteurs", "Volume", "Vocal" };
 
         /// <summary>Un groupe tout fait, à modifier ensuite : les grands blocs d'origine refaits en petits widgets.</summary>
         public static List<BlockPlace> Preset(string name)
@@ -83,6 +99,12 @@ namespace MyDashboard.RegieApp
                         K(Widgets.Heure, 0, 0, 12, 7), K(Widgets.Date, 12, 0, 12, 7), K(Widgets.Minuteurs, 0, 7, 24, 11),
                         K(Widgets.Act, 0, 18, 6, 6, "a", "minuteur", "p", "5", "nom", "5 min"), K(Widgets.Act, 6, 18, 6, 6, "a", "minuteur", "p", "10", "nom", "10 min"),
                         K(Widgets.Act, 12, 18, 6, 6, "a", "minuteur", "p", "15", "nom", "15 min"), K(Widgets.Act, 18, 18, 6, 6, "a", "minuteur", "p", "30", "nom", "30 min"),
+                    };
+                case "Vocal":
+                    return new List<BlockPlace>
+                    {
+                        K(Widgets.Salon, 0, 0, 24, 16),
+                        K(Widgets.Act, 0, 16, 8, 8, "a", "micro"), K(Widgets.Act, 8, 16, 8, 8, "a", "casque"), K(Widgets.Act, 16, 16, 8, 8, "a", "sortie"),
                     };
                 case "Volume":
                     return new List<BlockPlace>
@@ -223,7 +245,7 @@ namespace MyDashboard.RegieApp
             sp.Children.Add(fam);
             var pal = new WrapPanel { Margin = new Thickness(0, 2, 0, 8) };
             string famName = grpFamily.Substring(2);
-            foreach (var palItem in (grpFamily.StartsWith("a:") ? Acts.Palette() : Widgets.Palette()).Where(x => x.Family == famName))
+            foreach (var palItem in (grpFamily.StartsWith("a:") ? Acts.Palette() : Widgets.Palette()).Where(x => x.Family == famName && x.Kind != Widgets.Cadre))
             {
                 var it = palItem;
                 var chip = Mini("+ " + it.Title, () =>
@@ -373,6 +395,10 @@ namespace MyDashboard.RegieApp
             var close = Ui.TextButton("Terminé", () => { commit(); GroupSave(g, items); overlay.Visibility = Visibility.Collapsed; }, true);
             DockPanel.SetDock(close, Dock.Right);
             bottom.Children.Add(close);
+            var lookBtn = Ui.TextButton("Apparence…", () => { commit(); GroupSave(g, items); ShowWidgetOptions(g, () => { SaveLayout(); RebuildWidget(g.Id); ApplyLayout(); ShowGroupEditor(g); }, true); }, false);
+            lookBtn.Margin = new Thickness(0, 0, 8, 0);
+            DockPanel.SetDock(lookBtn, Dock.Right);
+            bottom.Children.Add(lookBtn);
             if (items.Count > 0)
             {
                 var clear = Ui.TextButton("Vider le groupe", () => { items.Clear(); commit(); GroupSave(g, items); ShowGroupEditor(g); }, false);
@@ -384,7 +410,7 @@ namespace MyDashboard.RegieApp
 
             overlay.Children.Add(new Border
             {
-                Background = new SolidColorBrush(Ui.Rgb(0x16, 0x1A, 0x27)), BorderBrush = Ui.Accent, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(16), Padding = new Thickness(24, 20, 24, 20), Width = 780,
+                Background = Ui.Raised, BorderBrush = Ui.Accent, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(16), Padding = new Thickness(24, 20, 24, 20), Width = 780,
                 HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Child = new ScrollViewer { Content = sp, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = 760 }
             });
             overlay.Visibility = Visibility.Visible;

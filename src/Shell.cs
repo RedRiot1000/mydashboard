@@ -284,6 +284,7 @@ namespace MyDashboard
                 using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey, true))
                 {
                     if (k == null) return;
+                    if (Updater.ExePath.StartsWith(System.IO.Path.GetTempPath(), StringComparison.OrdinalIgnoreCase)) return;   // une version d'essai ne s'inscrit pas au démarrage de Windows
                     var want = "\"" + Updater.ExePath + "\" " + BackgroundFlag;
                     if (Settings.StartWithWindows) { if ((k.GetValue(RunName) as string) != want) k.SetValue(RunName, want); }
                     else if (k.GetValue(RunName) != null) k.DeleteValue(RunName);

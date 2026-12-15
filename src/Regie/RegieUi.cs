@@ -22,6 +22,8 @@ namespace MyDashboard.RegieApp
         public static readonly Brush Dim = new SolidColorBrush(Rgb(0x8A, 0x93, 0xA6));
         public static readonly Brush Faint = new SolidColorBrush(Rgb(0x5A, 0x63, 0x76));
         public static readonly Brush Accent = new SolidColorBrush(Rgb(0x6C, 0x72, 0xF7));
+        public static readonly Brush AccentHover = new SolidColorBrush(Rgb(0x83, 0x88, 0xFF));
+        public static readonly Brush Raised = new SolidColorBrush(Rgb(0x16, 0x1A, 0x27));   // panneaux et fenêtres posés sur le tableau
         public static readonly Brush AccentFill = new LinearGradientBrush(Rgb(0x58, 0x65, 0xF2), Rgb(0x9B, 0x6C, 0xFF), 0);
         public static readonly Brush Green = new SolidColorBrush(Rgb(0x3B, 0xC4, 0x6A));
         public static readonly Brush Red = new SolidColorBrush(Rgb(0xEF, 0x48, 0x4B));
@@ -74,7 +76,7 @@ namespace MyDashboard.RegieApp
             var t = Label(text, 13, primary ? Brushes.White : Text, FontWeights.SemiBold);
             t.Margin = new Thickness(16, 8, 16, 8);
             t.HorizontalAlignment = HorizontalAlignment.Center;
-            return Button(t, click, primary ? Accent : Hover, primary ? (Brush)new SolidColorBrush(Rgb(0x83, 0x88, 0xFF)) : Track, 8);
+            return Button(t, click, primary ? Accent : Hover, primary ? AccentHover : Track, 8);
         }
 
         public static Border IconButton(string glyph, Action click, string tooltip)

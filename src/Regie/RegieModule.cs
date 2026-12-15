@@ -58,12 +58,46 @@ namespace MyDashboard.RegieApp
         }
 
         /// <summary>Au démarrage de MyDashboard : Régie revient sur l'écran 2 si elle y était, ou si on est lancé avec Windows.</summary>
-        public static void AtStartup(Shell shell, bool flag)
+        public static void AtStartup(Shell shell, bool flag, bool boot = false)
         {
             var m = shell.VisibleModules.OfType<RegieModule>().FirstOrDefault();
             if (m == null || shell.Still) return;
             RegieKeys.Apply();
-            if (flag || Config.Load().OnScreen) m.OpenOnScreen();
+            WatchAlarms(shell, m);
+            if (OpenAtStartup(flag, boot, Config.Load())) m.OpenOnScreen();
+        }
+
+        /// <summary>Tant que la Régie n'a pas été ouverte, elle ne tourne pas : ses alarmes sont surveillées d'ici, sans lancer le reste.</summary>
+        static void WatchAlarms(Shell shell, RegieModule m)
+        {
+            string path = System.IO.Path.Combine(Config.Dir, "config.json");
+            Config c = null;
+            DateTime read = DateTime.MinValue;
+            var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
+            timer.Tick += (s, e) =>
+            {
+                if (m.page != null) { timer.Stop(); return; }   // ouverte : c'est le tableau qui s'en charge
+                try
+                {
+                    if (!shell.VisibleModules.Contains(m) || !System.IO.File.Exists(path)) return;
+                    var at = System.IO.File.GetLastWriteTimeUtc(path);
+                    if (c == null || at != read) { c = Config.Load(); read = at; }
+                    var due = Alarms.Check(c, DateTime.Now, false);
+                    if (due.Count == 0) return;
+                    c.Save();
+                    RegieBoard.PlaySound(c.TimerSound);
+                    foreach (var d in due) shell.Notify(d.Name, "Il est " + DateTime.Now.ToString("HH:mm") + ".", "regie");
+                }
+                catch { }
+            };
+            timer.Start();
+        }
+
+        /// <summary>La Régie va-t-elle sur l'écran 2 au lancement ? « boot » = MyDashboard lancé par Windows, en fond.</summary>
+        public static bool OpenAtStartup(bool flag, bool boot, Config c)
+        {
+            if (c.NoScreenAtBoot && (boot || flag)) return false;   // au démarrage du PC, elle reste rangée
+            return flag || c.OnScreen;
         }
     }
 
@@ -200,9 +234,10 @@ namespace MyDashboard.RegieApp
         public void ShowState(int i)
         {
             placeholder.Visibility = i == 1 ? Visibility.Visible : Visibility.Collapsed;
-            board.Visibility = i == 0 || (i >= 3 && i <= 10) ? Visibility.Visible : Visibility.Collapsed;
-            if (i >= 6 && i <= 10) board.DemoWidgetLayout(i - 6);                 // petits widgets : tableau, éditeur, réglages d'un bouton
+            board.Visibility = i == 0 || (i >= 3 && i <= 30) ? Visibility.Visible : Visibility.Collapsed;
+            if (i >= 6 && i <= 30) board.DemoWidgetLayout(i - 6);                 // petits widgets : tableau, éditeur, réglages d'un bouton
             if (i == 3) board.OpenSettings();
+            if (i == 20) board.OpenSettingsTab("Discord");
             if ((i == 4 || i == 5) && !board.Editing) board.ToggleEdit();   // démo du mode « Organiser »
             if (i == 5) board.OpenBlockOptions(Blocks.Partie);               // … et de « Personnaliser » un bloc
             locked.Visibility = i == 2 ? Visibility.Visible : Visibility.Collapsed;

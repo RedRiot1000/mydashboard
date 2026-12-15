@@ -9,6 +9,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 
 namespace MyDashboard.RegieApp
 {
@@ -29,8 +30,11 @@ namespace MyDashboard.RegieApp
             var s = new Stat();
             var sp = new StackPanel();
             s.Value = Ui.Label("—", 15, Ui.Text, FontWeights.SemiBold);
-            sp.Children.Add(s.Value);
-            sp.Children.Add(Ui.Label(label, 10.5, Ui.Dim, FontWeights.Normal));
+            sp.Children.Add(new Viewbox { Child = s.Value, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Left });
+            // trop long pour la case : le texte rétrécit au lieu d'être coupé
+            s.Value.TextTrimming = TextTrimming.None;
+            var name = Ui.Label(label, 10.5, Ui.Dim, FontWeights.Normal); name.TextTrimming = TextTrimming.None;
+            sp.Children.Add(new Viewbox { Child = name, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Left });
             s.Box = new Border { Background = Ui.Hover, CornerRadius = new CornerRadius(8), Padding = new Thickness(9, 6, 9, 6), Margin = new Thickness(0, 0, 6, 6), Child = sp };
             return s;
         }
@@ -45,9 +49,32 @@ namespace MyDashboard.RegieApp
         {
             var t = Ui.Label(text, 12, accent ? Brushes.White : Ui.Text, FontWeights.SemiBold);
             t.Margin = new Thickness(10, 5, 10, 5);
-            var b = Ui.Button(t, click, accent ? Ui.Accent : Ui.Hover, accent ? (Brush)new SolidColorBrush(Ui.Rgb(0x83, 0x88, 0xFF)) : Ui.Track, 8);
+            var b = Ui.Button(t, click, accent ? Ui.Accent : Ui.Hover, accent ? Ui.AccentHover : Ui.Track, 8);
             b.Margin = new Thickness(0, 0, 6, 6);
             if (tip != null) b.ToolTip = tip;
+            return b;
+        }
+
+        /// <summary>Premier clic : « texte » demande confirmation (4 s) ; second clic : c'est fait. Rend l'action à brancher sur le clic.</summary>
+        static Action TwoClicks(TextBlock label, string question, Action run)
+        {
+            DispatcherTimer timer = null;
+            return () =>
+            {
+                if (timer != null) { timer.Stop(); timer = null; run(); return; }
+                string text = label.Text; var font = label.FontFamily; double size = label.FontSize; var color = label.Foreground;
+                label.Text = question; label.FontFamily = Ui.Font; label.FontSize = Math.Max(11, size); label.Foreground = Orange;
+                var t = timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
+                t.Tick += (s, e) => { t.Stop(); timer = null; label.Text = text; label.FontFamily = font; label.FontSize = size; label.Foreground = color; };
+                t.Start();
+            };
+        }
+
+        static Border ConfirmChip(string text, string question, Action click, string tip)
+        {
+            Action press = null;
+            var b = Chip(text, () => press(), false, tip);
+            press = TwoClicks((TextBlock)b.Child, question, click);
             return b;
         }
 
@@ -97,7 +124,9 @@ namespace MyDashboard.RegieApp
             RustDiagApp.RustDiagPage.LiveGame g = null;
             double cpu = -1;
             try { g = RustDiagApp.RustDiagPage.Snapshot(); } catch { }
-            PickLayout(g != null);   // disposition « en jeu » ou « au repos »
+            GameSeen(g);
+            WatchPageGames();
+            PickLayout(g != null, g != null && g.Exe != null ? new[] { g.Exe }.Concat(runningGames) : runningGames);   // la page de ce jeu, « en jeu », ou celle d'avant
             if (g != null) { try { var sn = MonPcApp.Sensors.Latest(); if (sn != null) cpu = sn.CpuTemp; } catch { } }
             liveGame = g; liveCpuTemp = cpu;
             if (!Blocks.Shown(layout, Blocks.Partie)) return;
@@ -287,7 +316,35 @@ namespace MyDashboard.RegieApp
         WrapPanel presetRow;
         TextBlock volumeNote;
         VolPreset naming;
-        List<string> mutedForGame;
+        /// <summary>Les applis coupées par « Couper tout sauf le jeu » (null = aucune). Gardées dans les réglages : fermer MyDashboard ne les fait pas oublier.</summary>
+        List<string> mutedForGame
+        {
+            get { return config.MutedForGame != null && config.MutedForGame.Count > 0 ? config.MutedForGame : null; }
+            set { config.MutedForGame = value ?? new List<string>(); SaveConfig(); }
+        }
+
+        /// <summary>Remet le son de ce qui a été coupé. Une appli fermée entre-temps le retrouvera à son retour (Windows la garde coupée).</summary>
+        void UnmuteAfterGame()
+        {
+            var cut = mutedForGame;
+            if (cut == null || still) return;
+            if (config.UnmuteLater == null) config.UnmuteLater = new List<string>();
+            foreach (var key in cut)
+            {
+                AppRow row;
+                if (apps.TryGetValue(key, out row)) { try { row.Data.Muted = false; } catch { } }
+                else if (!config.UnmuteLater.Contains(key, StringComparer.OrdinalIgnoreCase)) config.UnmuteLater.Add(key);
+            }
+            mutedForGame = null;
+        }
+
+        /// <summary>Une appli vient d'apparaître : si elle attendait qu'on lui remette le son, c'est fait.</summary>
+        void UnmuteReturned(AppAudio a)
+        {
+            if (still || config.UnmuteLater == null || config.UnmuteLater.RemoveAll(k => string.Equals(k, a.Key, StringComparison.OrdinalIgnoreCase)) == 0) return;
+            try { a.Muted = false; } catch { }
+            SaveConfig();
+        }
 
         UIElement BuildPresetRow()
         {
@@ -314,7 +371,8 @@ namespace MyDashboard.RegieApp
                 x.Margin = new Thickness(8, 1, 4, 0); x.Cursor = Cursors.Hand; x.ToolTip = "Supprimer ce préréglage";
                 x.Background = Brushes.Transparent;
                 x.MouseLeftButtonDown += (s, e) => e.Handled = true;
-                x.MouseLeftButtonUp += (s, e) => { e.Handled = true; config.Presets.Remove(p); SaveConfig(); RenderPresets(); };
+                var del = TwoClicks(x, "Supprimer ?", () => { config.Presets.Remove(p); SaveConfig(); RenderPresets(); });
+                x.MouseLeftButtonUp += (s, e) => { e.Handled = true; del(); };
                 sp.Children.Add(x);
                 var chip = Ui.Button(sp, () => ApplyPreset(p), Ui.Hover, Ui.Track, 8);
                 chip.Margin = new Thickness(0, 0, 6, 6);
@@ -351,7 +409,21 @@ namespace MyDashboard.RegieApp
             return box;
         }
 
-        void SaveConfig() { if (!still) config.Save(); }
+        void SaveConfig() { ShowSaved(still || config.Save()); }
+
+        TextBlock savedMark;
+        public string SavedText { get { return savedMark == null ? "" : savedMark.Text; } }
+
+        /// <summary>Dans l'en-tête de « Organiser » : dit que le changement est écrit sur le disque, ou qu'il n'a pas pu l'être.</summary>
+        void ShowSaved(bool ok)
+        {
+            if (savedMark == null || !editing) return;
+            savedMark.Text = ok ? "✓ Enregistré " + DateTime.Now.ToString("HH:mm") : "Pas enregistré";
+            savedMark.ToolTip = ok ? "Chaque changement s'enregistre tout seul" : "Le fichier des réglages est occupé ou protégé. Le prochain changement réessaiera.";
+            savedMark.Foreground = ok ? new SolidColorBrush(Color.FromRgb(0x34, 0xD3, 0x99)) : Ui.Red;
+            // bien visible au moment du changement, puis discret
+            savedMark.BeginAnimation(OpacityProperty, ok && !still ? new System.Windows.Media.Animation.DoubleAnimation(1, 0.5, TimeSpan.FromSeconds(1.2)) { BeginTime = TimeSpan.FromSeconds(1.5) } : null);
+        }
 
         void SavePreset()
         {
@@ -373,6 +445,8 @@ namespace MyDashboard.RegieApp
         void ApplyPreset(VolPreset p)
         {
             if (still) return;
+            mixOn = "";
+            UnmuteAfterGame();   // d'abord tout remettre, puis les volumes du préréglage
             int n = 0;
             foreach (var t in Presets.Plan(p, apps.Values.Select(a => a.Data.Key).ToList()))
             {
@@ -387,7 +461,6 @@ namespace MyDashboard.RegieApp
                 catch { }
             }
             if (p.Master >= 0) { try { mixer.MasterVolume = (float)p.Master; } catch { } }
-            mutedForGame = null;
             RefreshApps();
             RenderPresets();
             Say(volumeNote, "« " + p.Name + " » appliqué" + (n == 0 ? " (aucune de ses applis n'est ouverte : seul le volume général a changé)." : "."), false);
@@ -398,12 +471,7 @@ namespace MyDashboard.RegieApp
             if (still) return;
             if (mutedForGame != null)
             {
-                foreach (var key in mutedForGame)
-                {
-                    var row = apps.Values.FirstOrDefault(a => a.Data.Key == key);
-                    if (row != null) { try { row.Data.Muted = false; } catch { } }
-                }
-                mutedForGame = null;
+                UnmuteAfterGame();
                 RefreshApps(); RenderPresets();
                 Say(volumeNote, "Son des applis remis.", false);
                 return;
@@ -527,12 +595,10 @@ namespace MyDashboard.RegieApp
             row.Vol.ValueChanged += v => { int pct = (int)Math.Round(v * 200); row.VolPct.Text = pct + " %"; QueueUser(id, pct, null); };
             extra.Children.Add(row.Vol);
             Grid.SetColumn(row.VolPct, 1); extra.Children.Add(row.VolPct);
-            var cutGlyph = Ui.Glyph("", 13, Ui.Dim);
+            var cutGlyph = row.Cut = Ui.Glyph("", 13, Ui.Dim);
             var cut = Ui.Button(cutGlyph, () =>
             {
                 row.LocalMute = !row.LocalMute;
-                cutGlyph.Foreground = row.LocalMute ? Ui.Red : Ui.Dim;
-                row.Vol.Muted = row.LocalMute;
                 QueueUser(id, null, row.LocalMute);
             }, Brushes.Transparent, Ui.Hover, 7);
             cut.Width = 26; cut.Height = 24; cut.HorizontalAlignment = HorizontalAlignment.Right;
@@ -562,6 +628,14 @@ namespace MyDashboard.RegieApp
             var d = discord;
             if (still || d == null) return;
             if (volume != null) RememberVolume(id, volume.Value);
+            MemberRow shown;
+            if (members.TryGetValue(id, out shown) && shown.Data != null)
+            {
+                // le grand bloc et les petits widgets montrent le même volume
+                if (volume != null) { shown.Data.Volume = volume.Value; if (!shown.Vol.Dragging) { shown.Vol.Value = volume.Value / 200.0; shown.VolPct.Text = volume.Value + " %"; } }
+                if (mute != null) { shown.LocalMute = mute.Value; shown.Vol.Muted = mute.Value; shown.Cut.Foreground = mute.Value ? Ui.Red : Ui.Dim; }
+                VoiceChanged();
+            }
             lock (userQueue)
             {
                 UserChange c;

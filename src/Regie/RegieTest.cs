@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Windows.Media;
 
 namespace MyDashboard.RegieApp
 {
@@ -255,12 +256,6 @@ namespace MyDashboard.RegieApp
                 var bare = Blocks.Normalize(null); foreach (var z in bare) z.Hidden = true;
                 var corner = Blocks.FitAt(bare, "streams", 23, 23);
                 check(corner != null && corner[0] + corner[2] <= Blocks.Cols && corner[1] + corner[3] <= Blocks.Rows, "Palette : dans un coin, le widget reste dans la grille");
-                var lp = new List<LayoutPreset>();
-                check(Layouts.Save(lp, "  Soirée   Rust ", pl) != null && lp[0].Name == "Soirée Rust" && Layouts.Save(lp, "", pl) == null, "Disposition enregistrée sous un nom propre ; nom vide refusé");
-                check(Layouts.Save(lp, "soirée rust", Blocks.Normalize(null)) != null && lp.Count == 1 && !Blocks.Shown(lp[0].Blocks, "messages"), "Même nom : la disposition est remplacée");
-                for (int i = 0; i < 20; i++) Layouts.Save(lp, "D" + i, pl);
-                check(lp.Count == Layouts.Max, "Douze dispositions au plus");
-                check(Layouts.Visible(lp, new List<string> { "D0" }).Count == Layouts.Max - 1 && Layouts.Visible(null, null).Count == 0, "Widget Dispositions : seulement celles qu'on lui laisse");
                 check(Blocks.All.Where(Blocks.OnGrid).Count(x => Parts.For(x).Count > 0) == 8 && Parts.For("partie").Count == 9 && Parts.For("inconnu").Count == 0, "Chaque bloc a sa liste d'éléments à afficher ou cacher");
                 check(Blocks.All.SelectMany(x => Parts.For(x)).Select(d => d.Key).Distinct().Count() == Blocks.All.SelectMany(x => Parts.For(x)).Count(), "Éléments de blocs : aucune clé en double");
                 var partBoard = new RegieBoard(new Config { PartsOff = Blocks.All.SelectMany(x => Parts.For(x)).Select(d => d.Key).ToList(), ToastPlace = 3, ToastFrom = 2 }, true);
@@ -294,14 +289,14 @@ namespace MyDashboard.RegieApp
 
                 // le catalogue
                 check(Widgets.Palette().All(x => Widgets.Def(x.Kind) != null && Widgets.Families.Contains(x.Family)) && Widgets.All.Select(x => x.Kind).Distinct().Count() == Widgets.All.Count, "Catalogue : chaque widget de la palette a son genre et sa famille");
-                check(Acts.All.Select(x => x.Id).Distinct().Count() == Acts.All.Count && Acts.All.All(x => Acts.Families.Contains(x.Family)) && Acts.Palette().Count == Acts.All.Count && Acts.All.Count >= 50, "Catalogue : " + Acts.All.Count + " actions, sans doublon, chacune dans une famille");
+                check(Acts.All.Select(x => x.Id).Distinct().Count() == Acts.All.Count && Acts.All.All(x => Acts.Families.Contains(x.Family)) && Acts.Palette().Count == Acts.All.Count + 1 && Acts.All.Count >= 50, "Catalogue : " + Acts.All.Count + " actions, sans doublon, chacune dans une famille");
                 check(Acts.All.Where(x => x.Pick != null).All(x => x.PickLabel != null) && Acts.Def("taper").Warn && Acts.Def("touche").Warn && Acts.Def("eteindre").Danger && Acts.Def("srvstop").Danger && !Acts.Def("clip").Danger, "Catalogue : actions risquées en deux clics, avertissement sur les touches simulées");
                 var ab = new BlockPlace { Id = "act#1", Opt = new Dictionary<string, string> { { "a", "clip" } } };
                 bool lbl1 = Acts.Label(ab) == "Clip" && Blocks.TitleOf(ab) == "Clip";
                 ab.Opt["nom"] = "Mon clip";
                 var ab2 = new BlockPlace { Id = "act#2", Opt = new Dictionary<string, string> { { "a", "preset" }, { "p", "En jeu" } } };
                 check(lbl1 && Acts.Label(ab) == "Mon clip" && Acts.Label(ab2) == "En jeu" && Acts.Label(new BlockPlace { Id = "act#9" }) == "Action", "Bouton : son texte est celui de l'action, de ce qu'elle vise, ou celui qu'on a tapé");
-                check(Widgets.Title(new BlockPlace { Id = "mesure#1", Opt = new Dictionary<string, string> { { "m", "gpuc" } } }) == "Température carte graphique" && Widgets.Options(ab).Any(o => o.Key == "key") && Widgets.Options(new BlockPlace { Id = "date#1" }).Count == 0, "Widgets : nom et réglages selon le genre");
+                check(Widgets.Title(new BlockPlace { Id = "mesure#1", Opt = new Dictionary<string, string> { { "m", "gpuc" } } }) == "Température carte graphique" && Widgets.Options(ab).Any(o => o.Key == "key") && Widgets.Options(new BlockPlace { Id = "date#1" }).All(o => Look.IsLookKey(o.Key)), "Widgets : nom et réglages selon le genre");
 
                 // enchaînements
                 var steps = new List<Acts.Step> { new Acts.Step { A = "jeu", P = "steam://rungameid/252490" }, new Acts.Step { A = Acts.Wait, P = "5" }, new Acts.Step { A = "preset", P = "En jeu", Pn = "En jeu" }, new Acts.Step { A = "tampon" } };
@@ -386,6 +381,27 @@ namespace MyDashboard.RegieApp
                 gb.ToggleEdit(); gb.OpenGroup(gid); gb.OpenGroup(gid0); gb.ToggleEdit();
                 check(gb.WidgetCount == 2 && gb.WidgetFailures == 0 && gb.TestDrag(gid, false, 12, 12), "Tableau : le contenu d'un groupe s'ouvre, et le groupe se déplace d'un bloc");
 
+                // ---------------------------------------------------------------- apparence, musique
+                Color lc;
+                check(Look.Hex("#5865F2", out lc) && lc == Color.FromRgb(0x58, 0x65, 0xF2) && Look.Hex("1db954", out lc) && Look.Hex("#fa0", out lc) && lc == Color.FromRgb(0xFF, 0xAA, 0x00), "Apparence : un code couleur est compris, avec ou sans #, court ou long");
+                check(!Look.Hex("rouge", out lc) && !Look.Hex("#12345", out lc) && !Look.Hex("", out lc) && !Look.Hex(null, out lc) && !Look.Hex("#GGGGGG", out lc), "Apparence : un code couleur faux est refusé");
+                check(Look.Pick("rouge", "#000000", out lc) && lc == Color.FromRgb(0, 0, 0) && Look.Pick("discord", "n'importe quoi", out lc) && lc == Color.FromRgb(0x58, 0x65, 0xF2) && !Look.Pick("", "", out lc), "Apparence : le code précis passe avant le nom ; rien de choisi = allure d'origine");
+                check(Widgets.Palette().Concat(Acts.Palette()).All(x2 => { var bp = new BlockPlace { Id = x2.Kind + "#t", Opt = x2.Opt }; return Widgets.Options(bp).Any(o2 => o2.Key == "lkcadre") && Widgets.Options(bp).Select(o2 => o2.Key).Distinct().Count() == Widgets.Options(bp).Count; }), "Apparence : chaque widget et chaque bouton a ses réglages de cadre et de logo, sans doublon");
+                var ms1 = MediaWatch.ParseLine("S\t4\t60000\t200000\t1500\tSpotify.exe\tTwenty One Pilots\tStressed Out\t1", new DateTime(2026, 1, 1, 12, 0, 0));
+                check(ms1 != null && ms1.Playing && ms1.Artist == "Twenty One Pilots" && ms1.Title == "Stressed Out" && ms1.Current && ms1.PositionNow(new DateTime(2026, 1, 1, 12, 0, 10)) == 71500, "Musique : une ligne est comprise, et la position avance pendant la lecture");
+                var ms2 = MediaWatch.ParseLine("S\t5\t60000\t200000\t999999999\tchrome.exe\t\tUne vidéo\t0", new DateTime(2026, 1, 1, 12, 0, 0));
+                check(ms2 != null && !ms2.Playing && ms2.PositionNow(new DateTime(2026, 1, 1, 13, 0, 0)) == 60000 && ms1.PositionNow(new DateTime(2026, 1, 1, 13, 0, 0)) == 200000, "Musique : en pause la position ne bouge pas, et elle ne dépasse jamais la durée");
+                check(MediaWatch.ParseLine("S\tabc", DateTime.Now) == null && MediaWatch.ParseLine(null, DateTime.Now) == null && MediaWatch.ParseLine("E", DateTime.Now) == null, "Musique : une ligne abîmée est ignorée");
+                var msAll = new List<MediaWatch.Session> { ms2, ms1 };
+                check(MediaWatch.Pick(msAll, "") == ms1 && MediaWatch.Pick(new List<MediaWatch.Session> { ms2 }, "") == ms2 && MediaWatch.Pick(new List<MediaWatch.Session> { ms2 }, "spotify") == null && MediaWatch.Pick(null, "") == null, "Musique : ce qui joue passe avant ce qui est en pause ; « Spotify seulement » ignore le reste");
+                check(MediaWatch.Clock(83000) == "1:23" && MediaWatch.Clock(0) == "0:00" && MediaWatch.Clock(3725000) == "1:02:05" && MediaWatch.AppName("Spotify.exe") == "Spotify" && MediaWatch.AppName("chrome.exe") == "Chrome", "Musique : durées et nom de l'appli lisibles");
+                var lb = new RegieBoard(new Config { Layout = bareL2() }, true);
+                string lk1 = lb.TestAddWidget(Widgets.Heure, new Dictionary<string, string> { { "lkfondx", "#102030" }, { "lkcadre", "discord" }, { "lkep", "3" }, { "lklogo", "discord" }, { "lkpos", "bg" } });
+                string lk2 = lb.TestAddWidget(Widgets.Act, new Dictionary<string, string> { { "a", "micro" }, { "coulx", "#5865F2" }, { "lklogo", "fichier" }, { "lklogof", "Z:\\nulle\\part.png" } });
+                string lk3 = lb.TestAddWidget(Widgets.Morceau, new Dictionary<string, string> { { "btn", "1" }, { "art", "0" }, { "cbx", "#FF8800" } });
+                string lk4 = lb.TestAddWidget(Widgets.Logo, new Dictionary<string, string> { { "lklogo", "spotify" } });
+                check(lk1 != null && lk2 != null && lk3 != null && lk4 != null && lb.WidgetCount == 4 && lb.WidgetFailures == 0, "Tableau : widgets avec fond, cadre et logo, musique en cours et logo seul se construisent (même avec une image introuvable)");
+
                 board.ToggleEdit();
                 bool wasEditing = board.Editing;
                 board.ToggleEdit();
@@ -398,8 +414,400 @@ namespace MyDashboard.RegieApp
                 check(back.Layout.Count == Blocks.All.Length && back.Presets.Count == 1 && back.Presets[0].Apps.Count == 3 && back.Presets[0].Muted.Contains("spotify"), "Réglages : blocs et préréglages relus après enregistrement");
 var auto = new Config { AutoLayout = true, LayoutGame = new List<BlockPlace> { new BlockPlace { Id = "volume", Hidden = true } } };
                 check(new RegieBoard(auto, true).LayoutText.Contains("volume"), "Tableau : hors partie, la disposition « en jeu » n'est pas utilisée");
+                // ---------------- streams : copie en direct
+                var crop = StreamMirror.ParseCrop("22, 0;4 x");
+                check(crop[0] == 22 && crop[1] == 0 && crop[2] == 4 && crop[3] == 0 && StreamMirror.CropText(StreamMirror.ParseCrop(null)) == "0,0,0,0", "Stream : rognage relu, texte abîmé = 0");
+                var cell = new StreamTiler.RECT { Left = 100, Top = 50, Right = 100 + 800, Bottom = 50 + 600 };
+                StreamTiler.RECT fs, fd;
+                StreamMirror.Fit(1280, 742, new[] { 22, 0, 0, 0 }, cell, out fs, out fd);
+                check(fs.Top == 22 && fs.Width == 1280 && fs.Height == 720 && fd.Width == 800 && fd.Height == 450 && fd.Left == 100 && fd.Top == 125, "Stream : copie 16:9 rognée, centrée dans la case (" + fd.Width + "x" + fd.Height + " en " + fd.Left + "," + fd.Top + ")");
+                StreamMirror.Fit(300, 200, new[] { 150, 40, 0, 0 }, cell, out fs, out fd);
+                check(fs.Top == 0 && fs.Height == 200 && fd.Height == 533, "Stream : un rognage qui ne laisse rien est ignoré");
+                var win = StreamTiler.WindowFor(cell, 1, 22);
+                check(win.Width == 800 && win.Height == 472 && win.Left == 100 && StreamTiler.WindowFor(cell, 0, 22).Height == 600, "Stream : fenêtre cachée en 16:9 plus la barre rognée, fenêtre collée sur toute la case");
+                var tall = StreamTiler.WindowFor(new StreamTiler.RECT { Left = 0, Top = 0, Right = 1600, Bottom = 450 }, 2, 0);
+                check(tall.Width == 800 && tall.Height == 450, "Stream : case très large, la fenêtre cachée suit la hauteur");
+                check(new Config().StreamMode == 0 && new Config().StreamCrop == "22,0,0,0", "Stream : copie dans le widget par défaut");
+                var onScr = new Config { OnScreen = true }; var stay = new Config { OnScreen = true, NoScreenAtBoot = true };
+                check(RegieModule.OpenAtStartup(false, true, onScr) && RegieModule.OpenAtStartup(true, false, new Config()) && !RegieModule.OpenAtStartup(false, false, new Config()), "Démarrage : la Régie revient sur l'écran 2 si elle y était");
+                check(!RegieModule.OpenAtStartup(false, true, stay) && !RegieModule.OpenAtStartup(true, true, stay) && RegieModule.OpenAtStartup(false, false, stay), "Démarrage : « rangée au démarrage de Windows » la garde dans MyDashboard, pas à une ouverture à la main");
                 var before = json.Deserialize<Config>("{\"ClientId\":\"x\",\"AutoWatch\":false}");
                 check(before.PartsOff != null && before.LayoutPresets != null && before.DispoHidden != null && before.ToastPlace == 4 && before.Layout != null && before.Presets != null && before.Timers != null && before.LayoutGame != null && before.NoFocus && before.TimerInsist && before.TimerSound == 0 && before.UserVolumes != null && !before.AutoLayout && !before.DebugVoice && Blocks.Normalize(before.Layout).Count == Blocks.All.Length, "Réglages d'une version d'avant : relus sans erreur, disposition d'origine");
+
+                // ---------------- réglages : un fichier abîmé ne fait rien perdre
+                var dir = Path.Combine(Path.GetTempPath(), "mydashboard-regie-test-" + Guid.NewGuid().ToString("N"));
+                try
+                {
+                    var cf = Path.Combine(dir, "config.json");
+                    check(Config.LoadFrom(cf) == null, "Réglages : pas de fichier = rien à lire");
+                    new Config { ClientId = "abc" }.SaveTo(cf);
+                    new Config { ClientId = "def" }.SaveTo(cf);
+                    var r1 = Config.LoadFrom(cf);
+                    check(r1 != null && r1.ClientId == "def" && r1.Grid == 2, "Réglages : enregistrés et relus");
+                    File.WriteAllText(cf, "{\"ClientId\":\"de");
+                    var r2 = Config.LoadFrom(cf);
+                    check(r2 != null && r2.ClientId == "abc", "Réglages : fichier abîmé, la copie de secours est reprise");
+                    File.Delete(cf + ".bak");
+                    bool none = Config.LoadFrom(cf) == null;
+                    new Config { ClientId = "neuf" }.SaveTo(cf);
+                    var aside = Directory.GetFiles(dir, "config.json.illisible-*");
+                    check(none && aside.Length == 1 && File.ReadAllText(aside[0]).Contains("\"de") && Config.LoadFrom(cf).ClientId == "neuf", "Réglages : sans copie de secours, le fichier abîmé est mis de côté, pas écrasé");
+                    File.WriteAllText(cf, "{\"ClientId\":\"x\"}");
+                    check(Config.LoadFrom(cf).Grid == 1, "Réglages : un fichier d'avant la grille fine est reconnu");
+                }
+                finally { try { if (Directory.Exists(dir)) Directory.Delete(dir, true); } catch { } }
+
+                // ---------------- alarmes
+                Func<string, string, string, BlockPlace> alarm = (h, nom, on) => new BlockPlace { Id = "alarme#1", W = 4, H = 3, Opt = new Dictionary<string, string> { { "h", h }, { "nom", nom }, { "on", on } } };
+                var at = new DateTime(2026, 12, 15, 21, 20, 10);
+                var ac = new Config { AutoLayout = true, LayoutGame = new List<BlockPlace> { new BlockPlace { Id = "volume", W = 4, H = 4 } }, Layout = new List<BlockPlace> { alarm("21:20", "Médoc", "") } };
+                var rung = Alarms.Check(ac, at, true);
+                check(rung.Count == 1 && rung[0].Name == "Médoc" && Alarms.Check(ac, at.AddSeconds(30), true).Count == 0 && Alarms.Check(ac, at.AddDays(1), false).Count == 1 && ac.AlarmRang.Count == 1, "Alarme : absente de la disposition « en jeu », elle sonne quand même, une fois par jour");
+                ac = new Config { AutoLayout = true, Layout = new List<BlockPlace> { alarm("21:20", "Médoc", "") }, LayoutGame = new List<BlockPlace> { alarm("21:20", "Médoc", "") } };
+                check(Alarms.Check(ac, at, true).Count == 1, "Alarme : posée dans les deux dispositions, elle ne sonne qu'une fois");
+                ac = new Config { AutoLayout = true, Layout = new List<BlockPlace> { alarm("21:20", "Médoc", "0") }, LayoutGame = new List<BlockPlace> { alarm("21:20", "Médoc", "") } };
+                check(Alarms.Check(ac, at, false).Count == 0 && Alarms.Check(ac, at, true).Count == 1, "Alarme : éteinte sur le tableau affiché, elle se tait");
+                ac = new Config { Layout = new List<BlockPlace>(), LayoutGame = new List<BlockPlace> { alarm("21:20", "Médoc", "") } };
+                check(Alarms.Check(ac, at, false).Count == 0 && Alarms.Check(new Config { Layout = null }, at, false).Count == 0, "Alarme : la disposition « en jeu » ne compte pas si elle ne sert pas");
+                ac = new Config { Layout = new List<BlockPlace> { new BlockPlace { Id = "groupe#1", W = 8, H = 8, Opt = new Dictionary<string, string> { { "items", Groups.Format(new List<BlockPlace> { alarm("21:20", "", "") }) } } } } };
+                check(Alarms.Check(ac, at, false).Count == 1 && Alarms.Check(ac, at.AddSeconds(20), false).Count == 0, "Alarme : rangée dans un groupe, elle sonne une fois");
+
+                // ---------------- poste de la semaine
+                var po = new BlockPlace { Id = "poste#1", Opt = new Dictionary<string, string>() };
+                WidgetTime.Rebase(po, mon.AddDays(2));
+                check(WidgetTime.ShiftRef(po) == mon && Widgets.Get(po, "cette", "0") == "0", "Poste : jamais réglé, il part de la semaine en cours");
+                foreach (var sens in new[] { "", "1" })
+                {
+                    po.Opt["cette"] = "0"; po.Opt["ref"] = "2026-12-07"; po.Opt["sens"] = sens;
+                    bool rev = sens == "1";
+                    string expected = WidgetTime.Shift(0, mon, rev, mon.AddDays(16));
+                    WidgetTime.Rebase(po, mon.AddDays(9));   // réglages rouverts la semaine suivante, pour une couleur
+                    check(WidgetTime.Shift(int.Parse(po.Opt["cette"]), WidgetTime.ShiftRef(po).Value, rev, mon.AddDays(16)) == expected && WidgetTime.ShiftRef(po) == mon.AddDays(7), "Poste : rouvrir les réglages une autre semaine ne décale rien" + (rev ? " (rotation inversée)" : ""));
+                }
+
+                // ---------------- copie de stream et notification
+                Func<int, int, int, int, StreamTiler.RECT> rc = (x0, y0, x1, y1) => new StreamTiler.RECT { Left = x0, Top = y0, Right = x1, Bottom = y1 };
+                var s1 = rc(0, 22, 1600, 922); var d1 = rc(100, 100, 900, 550);
+                check(StreamMirror.Avoid(ref s1, ref d1, rc(0, 0, 0, 0)) && d1.Bottom == 550 && StreamMirror.Avoid(ref s1, ref d1, rc(950, 100, 1200, 300)) && d1.Right == 900 && s1.Bottom == 922, "Stream : sans notification dessus, la copie reste entière");
+                check(StreamMirror.Avoid(ref s1, ref d1, rc(300, 450, 660, 600)) && d1.Top == 100 && d1.Bottom == 450 && d1.Width == 800 && s1.Top == 22 && s1.Bottom == 722 && s1.Width == 1600, "Stream : une notification en bas coupe la copie à son bord, sans la déformer");
+                var s2 = rc(0, 0, 800, 450); var d2 = rc(0, 0, 800, 450);
+                check(StreamMirror.Avoid(ref s2, ref d2, rc(600, 0, 800, 450)) && d2.Width == 600 && s2.Width == 600 && !StreamMirror.Avoid(ref s2, ref d2, rc(-10, -10, 900, 900)), "Stream : coupé sur le côté si c'est mieux ; éteint s'il est entièrement recouvert");
+
+                // ---------------- annuler, rétablir
+                var ub = new RegieBoard(new Config(), true);
+                string u0 = ub.LayoutText;
+                ub.ToggleEdit();
+                ub.TestClear();
+                bool emptied = ub.LayoutText.Length == 0;
+                ub.TestUndo();
+                bool undoOk = ub.LayoutText == u0;
+                ub.TestRedo();
+                bool redoOk = ub.LayoutText.Length == 0;
+                ub.TestUndo(); ub.TestUndo(); ub.TestUndo();
+                check(emptied && undoOk && redoOk && ub.LayoutText == u0, "Organiser : « Tout enlever » s'annule et se rétablit ; annuler de trop ne fait rien");
+                string uw = ub.TestAddWidget(Widgets.Heure, null);
+                check(uw == null || (ub.LayoutText != u0), "Organiser : un widget ajouté change le tableau");
+                ub.TestClear(); string uh = ub.TestAddWidget(Widgets.Alarme, new Dictionary<string, string> { { "h", "7:00" } });
+                ub.TestRemove(uh); ub.TestUndo();
+                check(ub.WidgetCount == 1 && ub.WidgetFailures == 0 && ub.LayoutText.Contains("alarme#"), "Organiser : un widget enlevé par erreur revient avec ses réglages");
+
+                // ---------------- ce qui tourne souvent
+                var vl = bareL2();
+                check(!RegieBoard.NeedsVolume(vl) && RegieBoard.NeedsVolume(Blocks.Normalize(null)), "Volume : jauges arrêtées quand aucun volume n'est sur le tableau");
+                vl.Add(new BlockPlace { Id = "groupe#1", W = 8, H = 8, Opt = new Dictionary<string, string> { { "items", Groups.Format(Groups.Preset("Volume")) } } });
+                check(RegieBoard.NeedsVolume(vl), "Volume : un groupe qui contient un volume compte");
+
+                // ---------------- éditeur : chercher, dupliquer, copier l'apparence
+                check(RegieBoard.SearchPalette("TEMPERATURE").Count > 0 && RegieBoard.SearchPalette("clip").Count > 0 && RegieBoard.SearchPalette("  ").Count == 0 && RegieBoard.SearchPalette("zzzz").Count == 0, "Recherche : sans accents ni majuscules");
+                check(RegieBoard.Fold(RegieBoard.SearchPalette("meteo")[0].Title).Contains("meteo"), "Recherche : le nom passe avant l'explication");
+                var du = new RegieBoard(new Config { Layout = bareL2() }, true);
+                du.ToggleEdit();
+                string da = du.TestAddWidget(Widgets.Act, new Dictionary<string, string> { { "a", "clip" }, { "key", "Ctrl+Alt+F1" }, { "coul", "vert" } });
+                string da2 = du.Duplicate(da);
+                string dg = du.TestAddWidget(Widgets.Groupe, new Dictionary<string, string> { { "items", Groups.Format(Groups.Preset("Actions")) } });
+                string dg2 = du.Duplicate(dg);
+                check(da2 != null && da2 != da && dg2 != null && du.WidgetCount == 4 && du.WidgetFailures == 0, "Dupliquer : un bouton et un groupe");
+                du.TestUndo();
+                check(du.WidgetCount == 3, "Dupliquer : s'annule");
+                var srcAct = new BlockPlace { Id = "act#1", Opt = new Dictionary<string, string> { { "a", "clip" }, { "key", "F13" }, { "coul", "vert" }, { "lkcadre", "rouge" }, { "lklogo", "discord" } } };
+                var co = Groups.CopyOptions(srcAct);
+                check(co["a"] == "clip" && !co.ContainsKey("key") && srcAct.Opt.ContainsKey("key"), "Dupliquer : le raccourci clavier reste au premier");
+                var gs = new BlockPlace { Id = "groupe#1", Opt = new Dictionary<string, string> { { "items", Groups.Format(Groups.Preset("Actions")) } } };
+                var ids1 = Groups.Parse(gs.Opt["items"]).Select(x3 => x3.Id).ToList(); var ids2 = Groups.Parse(Groups.CopyOptions(gs)["items"]).Select(x3 => x3.Id).ToList();
+                check(ids1.Count > 0 && ids1.Count == ids2.Count && !ids1.Intersect(ids2).Any(), "Dupliquer : les widgets d'un groupe copié ont leurs propres noms");
+                var dst1 = new BlockPlace { Id = "heure#1", Opt = new Dictionary<string, string> { { "sec", "1" }, { "lkep", "5" } } };
+                Look.Paste(dst1, Look.Copy(srcAct));
+                check(Look.Value(dst1, "fond") == "#1F8A4C" && Look.Value(dst1, "cadre") == "#B83235" && dst1.Opt["sec"] == "1" && !dst1.Opt.ContainsKey("lkep") && !dst1.Opt.ContainsKey("lklogo"), "Apparence copiée d'un bouton vers un widget : fond et cadre, pas le logo ni les réglages");
+                var dst2 = new BlockPlace { Id = "act#2", Opt = new Dictionary<string, string> { { "a", "shot" } } };
+                Look.Paste(dst2, Look.Copy(dst1));
+                bool backAct = dst2.Opt["coulx"] == "#1F8A4C" && !dst2.Opt.ContainsKey("lkfond");
+                Look.Paste(dst2, new Dictionary<string, string> { { "fond", "0" } });
+                check(backAct && !dst2.Opt.ContainsKey("coulx"), "Apparence copiée d'un widget vers un bouton : sa couleur suit");
+                check(dst2.Opt["a"] == "shot" && Look.Value(dst2, "fond") == "0" && Look.Copy(dst2).Count == 1, "Un bouton peut aussi être sans fond, et garde son action");
+                Look.Paste(dst1, new Dictionary<string, string> { { "fond", "#102030" }, { "lkpol", "Impact" } }, "texte");
+                check(Look.Value(dst1, "fond") == "#1F8A4C" && Look.Value(dst1, "lkpol") == "Impact", "Coller seulement le texte : le fond et le cadre restent");
+
+                // ---------------- personnaliser : décors, cadres, styles
+                var pz = Blocks.Normalize(null);
+                foreach (var pq in pz.Where(x7 => Blocks.OnGrid(x7.Id))) pq.Hidden = true;
+                var pcf = new Config { Layout = pz };
+                var per = new RegieBoard(pcf, true);
+                string pa = per.TestAddWidget(Widgets.Heure, null), pb = per.TestAddWidget(Widgets.Date, null), pfar = per.TestAddWidget(Widgets.Note, null);
+                per.ToggleEdit();
+                per.TestDrag(pa, false, 2, 2); per.TestDrag(pb, false, 4, 2); per.TestDrag(pfar, false, 14, 14);
+                var plz = Pages.Load(pcf, "");
+                string fr1 = per.FrameAround(new[] { pa, pb });
+                plz = Pages.Load(pcf, "");
+                var pfb = Blocks.Find(plz, fr1); var pab = Blocks.Find(plz, pa); var pbb = Blocks.Find(plz, pb);
+                check(fr1 != null && !Blocks.Broken(plz) && Blocks.Carried(plz, fr1).OrderBy(x7 => x7).SequenceEqual(new[] { pa, pb }.OrderBy(x7 => x7)) && pfb.X < Math.Min(pab.X, pbb.X) && pfb.Y < pab.Y, "Encadrer : un cadre autour des deux éléments, derrière eux, sans rien pousser");
+                int ax0 = pab.X, ay0 = pab.Y, fx0 = pfb.X;
+                bool went = per.TestDrag(fr1, false, 3, 5);
+                plz = Pages.Load(pcf, ""); pab = Blocks.Find(plz, pa);
+                check(went && pab.X == ax0 + 3 && pab.Y == ay0 + 5 && Blocks.Find(plz, fr1).X == fx0 + 3 && !Blocks.Broken(plz), "Cadre : le déplacer emmène ce qu'il entoure");
+                per.Restyle(new[] { fr1 }, x7 => Look.Set(x7, "mob", "0"));
+                per.TestDrag(fr1, false, -3, 0);
+                plz = Pages.Load(pcf, "");
+                check(Blocks.Find(plz, fr1).X == fx0 && Blocks.Find(plz, pa).X == ax0 + 3, "Cadre : réglé pour bouger seul, il laisse les widgets en place");
+                string sh1 = per.AddDecor(Widgets.Forme, "f", "etoile", "nom", "GG"), im1 = per.AddDecor(Widgets.Image, "img", "Z:\\nulle\\part.png", "der", "1");
+                plz = Pages.Load(pcf, "");
+                check(sh1 != null && im1 != null && Blocks.Find(plz, im1).W == Blocks.Cols && Blocks.Find(plz, im1).H == Blocks.Rows && !Blocks.Broken(plz) && per.WidgetFailures == 0, "Décors : une forme prend sa place, une image derrière couvre tout le tableau");
+                check(per.SetBehind(sh1, true) && Blocks.Back(Blocks.Find(Pages.Load(pcf, ""), sh1)) && per.SetBehind(sh1, false) && !Blocks.Broken(Pages.Load(pcf, "")) && !per.SetBehind(im1, false) && Blocks.Back(Blocks.Find(Pages.Load(pcf, ""), im1)), "Décors : derrière puis devant ; refusé quand il n'y a pas la place");
+                int stylesOk = 0;
+                foreach (var rd in Look.Ready) { var rdo = rd.Opt; per.Restyle(new[] { pa, sh1, fr1 }, x7 => Look.Paste(x7, rdo)); if (Look.Copy(Blocks.Find(Pages.Load(pcf, ""), pa)).Count == rdo.Count) stylesOk++; }
+                check(stylesOk == Look.Ready.Count && per.WidgetFailures == 0, "Styles tout prêts : les " + stylesOk + " se posent sans panne");
+                per.CopyLook(pa); per.PasteLook(new[] { pb, pfar });
+                plz = Pages.Load(pcf, "");
+                check(Look.Copy(Blocks.Find(plz, pb)).Count == Look.Copy(Blocks.Find(plz, pa)).Count && Look.Value(Blocks.Find(plz, pfar), "fond") == Look.Value(Blocks.Find(plz, pa), "fond"), "Copier puis coller un style sur plusieurs éléments");
+                per.TestUndo();
+                check(Look.Copy(Blocks.Find(Pages.Load(pcf, ""), pb)).Count == 0, "Coller un style : s'annule en une fois");
+                check(per.SavedText.StartsWith("✓ Enregistré") && !new Config().SaveTo(System.IO.Path.Combine(System.Reflection.Assembly.GetExecutingAssembly().Location, "c.json")), "« ✓ Enregistré » s'affiche après un changement, et un fichier impossible à écrire est signalé");
+                check(per.KeepStyle(pa, "Moi") == null && per.KeepStyle(pb, "moi") == null && pcf.Looks.Count == 1 && pcf.Looks[0].Opt.Count == 0 && per.KeepStyle(pa, " ") != null, "Mes styles : gardés sous un nom, un nom repris est remplacé");
+                var rgb = new RegieBoard(new Config(), true); rgb.ToggleEdit();
+                rgb.Restyle(new[] { Blocks.Partie, Blocks.Streams }, x7 => Look.Paste(x7, Look.Ready[6].Opt));
+                check(rgb.BlockCount > 5 && rgb.LayoutText.Contains("partie:"), "Les grands blocs se personnalisent aussi, et restent en place");
+                foreach (var pn in new[] { "styles", "palettes", "fond", "cadre", "texte", "image", "effets" }) { per.SelectOnly(sh1); per.TestPanel(1, pn); per.SelectOnly(im1); per.SelectOnly(fr1); per.PickOne(pa); }
+                check(per.WidgetFailures == 0, "Onglet « Personnaliser » : chaque partie s'affiche pour une forme, une image, un cadre et plusieurs éléments");
+                foreach (var sn in Look.Shapes.Concat(Look.Boxes)) { var gg = Look.Shape(sn.Split('|')[0], new System.Windows.Rect(0, 0, 100, 60), 12).Bounds; if (gg.Width < 60 || gg.Right > 100.5 || gg.Bottom > 60.5) stylesOk = -1; }
+                check(stylesOk > 0 && Look.Ready.Count >= 40 && Look.Shapes.Length >= 32 && Look.Ready.Select(x7 => x7.Name).Distinct().Count() == Look.Ready.Count, "Formes : toutes tiennent dans leur case ; " + Look.Ready.Count + " styles, " + Look.Shapes.Length + " formes");
+                check(Look.Ready.All(x7 => x7.Opt.Keys.All(Look.AllKeys.Contains) && x7.Opt.All(kv => !Look.IsColor(kv.Key) || Look.Hex(kv.Value, out lc)) && Look.StyleKinds.Contains(x7.Kind)), "Styles tout prêts : réglages connus, couleurs justes");
+                var allOpt = Widgets.Options(new BlockPlace { Id = "heure#1" });
+                int tried = 0;
+                foreach (var od in allOpt.Where(x7 => x7.Type == "choice" && x7.Key.StartsWith("lk") && x7.Key != "lklogo")) foreach (var cho in od.Choices) { string k9 = od.Key, v9 = cho.Split('|')[0]; per.Restyle(new[] { pa, sh1 }, x7 => { Look.Set(x7, "cadre", "#FF0000"); Look.Set(x7, "lktit", "Titre"); x7.Opt[k9] = v9; }); tried++; }
+                check(tried > 120 && per.WidgetFailures == 0, "Chaque choix d'apparence se construit (" + tried + ")");
+                per.ApplyPalette(new[] { pa, pb, pfar, fr1 }, Look.Palettes[0].Colors);
+                var pp = Pages.Load(pcf, "");
+                check(new[] { pa, pb, pfar }.Select(x7 => Look.Value(Blocks.Find(pp, x7), "fond")).Distinct().Count() == 3 && Look.Palettes.All(x7 => x7.Colors.Length == 5 && x7.Colors.All(c9 => Look.Hex(c9, out lc))), "Palette : une couleur différente par élément, le cadre n'en prend pas");
+                bool clear = true;
+                for (int q9 = 0; q9 < 60; q9++) { var su = Look.Surprise(); Look.Hex(su["fond"], out lc); if (Themes.Light(lc) > 0.6 || su.Keys.Any(x7 => !Look.AllKeys.Contains(x7))) clear = false; }
+                check(clear, "Au hasard : le texte blanc reste lisible, réglages connus");
+                var hsvOk = new[] { "#FF0000", "#1DB954", "#102030", "#FFFFFF", "#000000", "#9B6CFF" }.All(x7 => { Color c7; double hh, hs7, hv; Look.Hex(x7, out c7); Look.ToHsv(c7, out hh, out hs7, out hv); var b9 = Look.Hsv(hh, hs7, hv); return Math.Abs(b9.R - c7.R) <= 1 && Math.Abs(b9.G - c7.G) <= 1 && Math.Abs(b9.B - c7.B) <= 1; });
+                for (int q9 = 0; q9 < 14; q9++) per.RememberColor("#0000" + q9.ToString("X2"));
+                check(hsvOk && pcf.LastColors.Count == 10 && pcf.LastColors[0] == "#00000D", "Choix libre : aller-retour juste, dix dernières couleurs gardées");
+                var px = System.Windows.Media.Imaging.BitmapSource.Create(200, 100, 96, 96, PixelFormats.Bgra32, null, Enumerable.Range(0, 80000).Select(x7 => (byte)(x7 % 4 == 3 ? 255 : x7 % 4 == 2 ? 200 : 10)).ToArray(), 800);
+                check(new[] { "g", "s", "i", "c", "f", "ff", "p" }.All(x7 => Look.Filter(px, x7) != null && !ReferenceEquals(Look.Filter(px, x7), px)), "Filtres d'image : tous rendent une image");
+                var shr = Blocks.Normalize(null);
+                Look.Set(shr.First(x7 => x7.Id == Blocks.Vocal), "fond", "#123456"); Look.Set(shr.First(x7 => x7.Id == Blocks.Vocal), "lkfimg", "C:\\secret.png");
+                var shf = Blocks.Add(shr, Widgets.Image, new Dictionary<string, string> { { "img", "C:\\secret.png" }, { "der", "1" }, { "lktxt", "pas une couleur" }, { "lktit", "Photo" } }); shf.Hidden = false;
+                var bk = Share.Import(Share.Export(shr));
+                var bki = bk.FirstOrDefault(x7 => x7.Id == shf.Id);
+                check(Look.Value(Blocks.Find(bk, Blocks.Vocal), "fond") == "#123456" && bki != null && bki.Opt["der"] == "1" && bki.Opt["lktit"] == "Photo" && !bki.Opt.ContainsKey("lktxt") && !bk.Any(x7 => x7.Opt != null && x7.Opt.Values.Any(v7 => v7.Contains("secret"))), "Partage : les styles et les cadres voyagent, jamais les chemins d'images");
+
+                // ---------------- vocal et streams en petits widgets
+                Func<int, long[], int[], string> give = (count, picks, wants) => string.Join(",", StreamTiler.Assign(Enumerable.Range(1, count).Select(x4 => x4 * 10L).ToList(), picks.ToList(), wants.ToList()));
+                check(give(3, new long[] { 0, 0 }, new[] { 0, 0 }) == "0,1" && give(1, new long[] { 0, 0 }, new[] { 0, 0 }) == "0,-1" && give(0, new long[] { 0 }, new[] { 0 }) == "-1", "Streams : chaque widget prend le premier libre");
+                check(give(3, new long[] { 0, 0 }, new[] { 0, 1 }) == "1,0" && give(1, new long[] { 0, 0 }, new[] { 2, 0 }) == "-1,0", "Streams : un rang fixe passe avant, et attend si ce stream n'est pas ouvert");
+                check(give(3, new long[] { 30, 0 }, new[] { 1, 0 }) == "2,0" && give(2, new long[] { 99, 0 }, new[] { 0, 0 }) == "0,1" && give(2, new long[] { 20, 20 }, new[] { 0, 0 }) == "1,0", "Streams : le choix des flèches passe avant ; un stream fermé ou pris deux fois est remplacé");
+                int vcols, vfits;
+                int big1 = VoiceGrid.Size(300, 200, 2, 1.35, 16, 72, out vcols, out vfits);
+                check(big1 == 72 && vfits == 2, "Vocal : peu de monde, grandes photos");
+                int small1 = VoiceGrid.Size(120, 60, 12, 1.35, 16, 72, out vcols, out vfits);
+                check(small1 == 16 && vcols == 5 && vfits == 10, "Vocal : trop de monde, les photos rapetissent et le reste est compté");
+                var hs = bareL2();
+                bool noStream = !RegieBoard.HasStreams(hs) && RegieBoard.HasStreams(Blocks.Normalize(null));
+                hs.Add(new BlockPlace { Id = "groupe#s", W = 8, H = 8, Opt = new Dictionary<string, string> { { "items", Groups.Format(new List<BlockPlace> { new BlockPlace { Id = "stream#1", W = 12, H = 12 } }) } } });
+                check(noStream && RegieBoard.HasStreams(hs), "Streams : repérés dans le grand bloc, un widget ou un groupe");
+                var vb = new RegieBoard(new Config { Layout = bareL2() }, true);
+                foreach (var sty in new[] { "", "rond", "nom" }) vb.TestAddWidget(Widgets.Salon, new Dictionary<string, string> { { "style", sty }, { "vus", "parle" } });
+                vb.TestAddWidget(Widgets.Personne, new Dictionary<string, string> { { "qui", "2" }, { "pn", "Kévin" } }); vb.TestAddWidget(Widgets.Stream, null);
+                vb.Measure(new System.Windows.Size(1400, 900)); vb.Arrange(new System.Windows.Rect(0, 0, 1400, 900)); vb.UpdateLayout();
+                check(vb.WidgetCount == 5 && vb.WidgetFailures == 0, "Vocal et stream : tous les widgets se construisent à leur vraie taille");
+                check(vb.TestRecentTalkers == 1, "Vocal : arriver dans le salon ne compte pas comme parler");
+                check(Blocks.TitleOf(new BlockPlace { Id = "personne#1", Opt = new Dictionary<string, string> { { "qui", "42" }, { "pn", "Max" } } }) == "Vocal : Max", "Vocal : le widget d'une personne porte son nom");
+
+                // ---------------- tous les streams
+                foreach (var wst in new[] { "", "grand", "cote", "pile" })
+                {
+                    bool wallOk = true;
+                    foreach (var wsz in new[] { new[] { 1600, 900 }, new[] { 500, 1000 }, new[] { 1200, 260 } })
+                        for (int wnb = 1; wnb <= 9; wnb++)
+                        {
+                            var wc = StreamWall.Cells(new StreamTiler.RECT { Left = 100, Top = 50, Right = 100 + wsz[0], Bottom = 50 + wsz[1] }, wnb, wst, wst == "grand" ? wnb - 1 : -1, 8, 20);
+                            wallOk &= wc.Count == wnb && wc.All(z1 => z1.Left >= 100 && z1.Top >= 50 && z1.Right <= 101 + wsz[0] && z1.Bottom + 20 <= 51 + wsz[1] && Math.Abs(z1.Width * 9 / 16 - z1.Height) <= 1);
+                            for (int wi1 = 0; wi1 < wnb; wi1++) for (int wi2 = wi1 + 1; wi2 < wnb; wi2++) wallOk &= wc[wi1].Right <= wc[wi2].Left || wc[wi2].Right <= wc[wi1].Left || wc[wi1].Bottom + 20 <= wc[wi2].Top || wc[wi2].Bottom + 20 <= wc[wi1].Top;
+                            if (wst == "grand" && wnb > 1) wallOk &= wc.Take(wnb - 1).All(z1 => z1.Width < wc[wnb - 1].Width);
+                        }
+                    check(wallOk, "Tous les streams : de 1 à 9, en 16:9, dans le widget, sans se toucher (" + (wst == "" ? "auto" : wst) + ")");
+                }
+                var wpt = new List<DiscordWatcher.Part> { new DiscordWatcher.Part { Hwnd = new IntPtr(5), User = "a", W = 600, H = 338, WinW = 1300, WinH = 800 }, new DiscordWatcher.Part { Hwnd = new IntPtr(5), User = "b", X = 650, W = 600, H = 338, WinW = 1300, WinH = 800 } };
+                check(StreamWall.Usable(wpt, new IntPtr(5), 1300, 800).Count == 2 && StreamWall.Usable(wpt, new IntPtr(5), 1000, 800).Count == 0 && StreamWall.Usable(wpt, new IntPtr(6), 1300, 800).Count == 0 && StreamWall.Usable(null, new IntPtr(5), 1, 1).Count == 0, "Tous les streams : deux lives découpés dans la même fenêtre, rien si elle a changé de taille");
+                wpt.RemoveAt(1); bool oneSmall = StreamWall.Usable(wpt, new IntPtr(5), 1300, 800).Count == 1; wpt[0].W = 1290; wpt[0].H = 790;
+                check(oneSmall && StreamWall.Usable(wpt, new IntPtr(5), 1300, 800).Count == 0, "Tous les streams : un seul live qui remplit la fenêtre n'est pas découpé");
+                check(StreamWall.NeedsGrid(2, new List<double> { 900, 100 }) && StreamWall.NeedsGrid(2, new List<double> { 900 }) && !StreamWall.NeedsGrid(2, new List<double> { 500, 510 }) && !StreamWall.NeedsGrid(1, new List<double> { 900 }) && !StreamWall.NeedsGrid(2, new List<double>()), "Tous les streams : Discord remis en grille seulement s'il montre un live en grand");
+                var wab = new RegieBoard(new Config { Layout = bareL2() }, true);
+                wab.TestAddWidget(Widgets.Mur, null);
+                wab.Measure(new System.Windows.Size(1400, 900)); wab.Arrange(new System.Windows.Rect(0, 0, 1400, 900)); wab.UpdateLayout();
+                check(wab.WidgetCount == 1 && wab.WidgetFailures == 0 && RegieBoard.HasStreams(new List<BlockPlace> { new BlockPlace { Id = "mur#1", W = 8, H = 8 } }), "Tous les streams : le widget se construit et lance la surveillance");
+
+                // ---------------- volumes réglés dans un bouton
+                var mxa = Mix.Parse("jeu=100;discord=90;spotify=20;navigateur=0;app:vlc=35;autres=10;n'importe quoi;x=abc;general=250");
+                check(mxa.Count == 7 && mxa["general"] == 100 && mxa["navigateur"] == 0 && Mix.Parse(null).Count == 0 && Mix.Format(Mix.Parse(Mix.LowMusic)) == Mix.LowMusic, "Volumes d'un bouton : relus tels quels, l'illisible est ignoré");
+                check(Mix.VolumeFor(mxa, "RustClient", true) == 100 && Mix.VolumeFor(mxa, "Discord", false) == 90 && Mix.VolumeFor(mxa, "Spotify.exe", false) == 20 && Mix.VolumeFor(mxa, "brave", false) == 0 && Mix.VolumeFor(mxa, "VLC", false) == 35 && Mix.VolumeFor(mxa, "truc", false) == 10 && Mix.VolumeFor(mxa, "#system", false) == -1, "Volumes d'un bouton : chaque appli a le sien");
+                check(Mix.VolumeFor(Mix.Parse(Mix.InGame), "vlc", false) == -1 && Mix.VolumeFor(Mix.Parse("spotify=5"), "RustClient", true) == -1 && Mix.VolumeFor(Mix.Parse("jeu=50;app:rustclient=70"), "RustClient", true) == 70, "Volumes d'un bouton : ce qui n'est pas coché ne bouge pas");
+                check(Mix.IsGame("RustClient", null, "RustClient.exe", null) && Mix.IsGame("cs2", "E:\\Steam\\steamapps\\common\\cs2.exe", "", null) && Mix.IsGame("truc", null, "", new[] { "truc" }) && !Mix.IsGame("Discord", null, "Discord", null) && !Mix.IsGame("wallpaper64", "E:\\Steam\\steamapps\\common\\w.exe", "", null) && !Mix.IsGame("vlc", "C:\\VLC\\vlc.exe", "", null) && !Mix.IsGame("#system", null, "", null), "Volumes d'un bouton : le jeu est reconnu, pas Discord ni un fond d'écran animé");
+                var mxp = Acts.Palette().Where(x8 => x8.Opt["a"] == Mix.Id).ToList();
+                check(mxp.Count == 3 && mxp.Any(x8 => x8.Opt.ContainsKey("nom") && x8.Opt["nom"] == "Low Spotify" && Mix.Text(x8.Opt["p"]).Contains("Spotify 20 %")), "Volumes d'un bouton : deux modèles prêts à poser");
+
+                // ---------------- pages
+                var pc1 = new Config { Layout = bareL2() };
+                var pRust = Pages.Add(pc1, null); var pFilm = Pages.Add(pc1, Blocks.Normalize(null));
+                check(pRust != null && pFilm != null && pRust.Id != pFilm.Id && pRust.Name == "Nouvelle" && pFilm.Name == "Nouvelle 2" && Blocks.Placed(Pages.Load(pc1, pRust.Id)).Count == 0 && Blocks.Placed(Pages.Load(pc1, pFilm.Id)).Count > 0, "Pages : une vide, une copiée");
+                check(Pages.AddGame(pc1, pRust.Id, "C:\\Jeux\\RustClient.exe") && pRust.Games[0] == "RustClient" && !Pages.AddGame(pc1, pRust.Id, "  ") && !Pages.AddGame(pc1, "", "cs2"), "Pages : un jeu est noté par le nom de son programme");
+                check(Pages.Auto(pc1, new[] { "rustclient" }, true) == pRust.Id && Pages.Auto(pc1, new[] { "rustclient.exe" }, false) == pRust.Id && Pages.Auto(pc1, new[] { "cs2" }, true) == null && Pages.Auto(pc1, null, false) == null, "Pages : le bon jeu ouvre la bonne page");
+                pc1.AutoLayout = true;
+                check(Pages.Auto(pc1, new[] { "cs2" }, true) == Pages.Game && Pages.Auto(pc1, new[] { "RustClient" }, true) == pRust.Id, "Pages : « en jeu » sert aux jeux sans page");
+                Pages.AddGame(pc1, pFilm.Id, "rustclient");
+                check(pRust.Games.Count == 0 && pFilm.Games.Count == 1, "Pages : un jeu n'ouvre qu'une page");
+                pc1.AutoLayout = false; pRust.Games.Add("RustClient"); pFilm.Games.Clear();
+                var pgb = new RegieBoard(pc1, true);
+                string mainText = pgb.LayoutText;
+                pgb.TestGame(true, "RustClient"); bool opened = pgb.PageShown == pRust.Id;
+                pgb.GoPage(pFilm.Id); bool byHand = pgb.PageShown == pFilm.Id && pc1.PageAt == "";
+                pgb.TestGame(true, "RustClient"); bool stays = pgb.PageShown == pFilm.Id;
+                pgb.TestGame(false);
+                check(opened && byHand && stays && pgb.PageShown == "" && pgb.LayoutText == mainText, "Pages : le jeu ouvre la sienne, on peut en changer, et tout revient à la fin");
+                pgb.GoPage(pRust.Id); pgb.TestGame(false);
+                check(pgb.PageShown == pRust.Id && pc1.PageAt == pRust.Id && new RegieBoard(pc1, true).PageShown == pRust.Id, "Pages : celle choisie hors partie est retenue");
+                pgb.ToggleEdit();
+                pgb.TestAddWidget(Widgets.Heure, null);
+                check(Blocks.Placed(pRust.Blocks).Count == 1 && Blocks.Text(Pages.Load(pc1, "")) == mainText, "Pages : un changement ne touche que la page affichée");
+                pgb.GoPage(""); pgb.TestUndo();
+                check(pgb.PageShown == pRust.Id && Blocks.Placed(pRust.Blocks).Count == 0, "Pages : annuler revient sur la page concernée");
+                var pback = json.Deserialize<Config>(json.Serialize(pc1)); Pages.Clean(pback);
+                check(pback.Pages.Count == 2 && pback.Pages[0].Games[0] == "RustClient" && Pages.Rest(pback) == pRust.Id, "Pages : relues après enregistrement");
+                var pbad = json.Deserialize<Config>("{\"Pages\":[null,{\"Id\":\"\"},{\"Id\":\"a\",\"Blocks\":null,\"Games\":null}],\"PageAt\":\"disparue\",\"GamesSeen\":null}"); Pages.Clean(pbad);
+                check(pbad.Pages.Count == 1 && Pages.Rest(pbad) == "" && new RegieBoard(pbad, true).PageShown == "" && pbad.GamesSeen != null, "Pages : des réglages abîmés ne bloquent rien");
+                int pageMax = 2; while (Pages.Add(pc1, null) != null) pageMax++;
+                check(pageMax == Pages.Max, "Pages : seize de plus au maximum");
+                var pAlarm = new Config { Layout = bareL2() }; Pages.Add(pAlarm, new List<BlockPlace> { alarm("21:20", "Médoc", "") });
+                check(Alarms.Check(pAlarm, at, false).Count == 1, "Alarme : celle d'une autre page sonne aussi");
+
+                // ---------------- thèmes
+                var tc = new Config { Theme = "foret" }; Themes.Apply(tc);
+                check(((System.Windows.Media.SolidColorBrush)Ui.Accent).Color == Themes.Get("foret").Accent && ((System.Windows.Media.SolidColorBrush)Ui.Bg).Color == Themes.Get("foret").Bg, "Thème : les couleurs changent sur place");
+                System.Windows.Media.Color themeBg, themeA, themeA2;
+                Themes.Pick(new Config { ThemeBg = "#FFFFFF", ThemeAccent = "#FFFF00" }, out themeBg, out themeA, out themeA2);
+                check(Themes.Light(themeBg) < 0.17 && Themes.Light(themeA) < 0.56, "Thème : une couleur trop claire est assombrie");
+                check(Themes.All.All(x5 => Themes.Light(x5.Accent) < 0.56 && Themes.Light(x5.Bg) < 0.16) && Themes.Get("inconnu").Id == "", "Thèmes : tous lisibles, un inconnu donne celui d'origine");
+                Themes.Apply(new Config());
+                check(((System.Windows.Media.SolidColorBrush)Ui.Accent).Color == Ui.Rgb(0x6C, 0x72, 0xF7) && ((System.Windows.Media.SolidColorBrush)Ui.Hover).Color == Ui.Rgb(0x1E, 0x25, 0x33) && ((System.Windows.Media.SolidColorBrush)Ui.Panel).Color.A == 0x0D, "Thème : celui d'origine redonne exactement les couleurs d'avant");
+
+                // ---------------- derniers ajouts : météo, pochette, actions
+                var wf = RegieBoard.ParseForecast("{\"current\":{\"temperature_2m\":6.6,\"weather_code\":61},\"daily\":{\"time\":[\"2026-12-15\",\"2026-12-16\",\"2026-12-17\"],\"weather_code\":[61,3,null],\"temperature_2m_max\":[8.4,7,6],\"temperature_2m_min\":[-1.6,2,1]}}", "Lille");
+                check(wf.Now == "7 °C" && wf.Sky.StartsWith("Pluie") && wf.Days.Count == 2 && wf.Days[0].Min == -2 && wf.Days[1].Day.Day == 16 && wf.City == "Lille", "Météo : plusieurs jours, un jour incomplet est ignoré");
+                check(!MediaWatch.TakeCover("T\ta\tb\tc\tpas une image") && !MediaWatch.TakeCover(null) && MediaWatch.Cover(null) == null, "Pochette : une image abîmée est ignorée");
+                check(MediaWatch.TakeCover("T\tSpotify.exe\tA\tB\tiVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
+                    && MediaWatch.Cover(new MediaWatch.Session { App = "Spotify.exe", Artist = "A", Title = "B" }) != null && MediaWatch.Cover(new MediaWatch.Session { App = "Spotify.exe", Artist = "A", Title = "C" }) == null, "Pochette : celle du bon morceau");
+                check(new[] { "lienclip", "veillesites", "analysepc", "page", "pagesuiv" }.All(x6 => Acts.Def(x6) != null) && Acts.Def("lienclip").Danger, "Actions : les nouvelles sont au catalogue, l'envoi d'un clip se confirme");
+
+                // ---------------- pousser les voisins, tirer un bord
+                var pu = Boards.Make("Essentiel");
+                foreach (var z7 in pu.Where(x => x.W > 0 && Blocks.IsWidget(x.Id)).Skip(6).ToList()) pu.Remove(z7);
+                string pu0 = Blocks.Text(pu);
+                check(Blocks.Push(pu, "heure#1", 4, 4, 8, 6) && !Blocks.Broken(pu) && Blocks.Find(pu, "heure#1").X == 4 && Blocks.Text(pu) != pu0, "Pousser : les voisins s'écartent sans se chevaucher");
+                string pu1 = Blocks.Text(pu);
+                check(!Blocks.Push(pu, "heure#1", 0, 0, 24, 24) && Blocks.Text(pu) == pu1 && !Blocks.Push(pu, "heure#1", 20, 0, 8, 6), "Pousser : sans place pour les voisins, rien ne bouge");
+                var eb = new RegieBoard(new Config { Layout = Boards.Make("Essentiel") }, true);
+                check(eb.TestDrag("volgen#1", true, 2, 0, "g") && eb.LayoutText.Contains("volgen#1:2,9,10,4"), "Organiser : tirer le bord gauche (" + eb.LayoutText + ")");
+
+                // ---------------- tableaux tout prêts
+                check(Boards.All.All(x => { var m7 = Boards.Make(x.Name); var n7 = Blocks.Normalize(m7); return !Blocks.Broken(m7) && Blocks.Text(m7) == Blocks.Text(n7) && m7.Count(y => Blocks.IsWidget(y.Id)) >= 6; }), "Tableaux tout prêts : rien ne se chevauche ni ne dépasse");
+                check(Boards.All.All(x => new RegieBoard(new Config { Layout = Boards.Make(x.Name) }, true).WidgetFailures == 0), "Tableaux tout prêts : tous les widgets se construisent");
+
+                // ---------------- partager une disposition
+                var sh = Boards.Make("Jeu");
+                check(Blocks.Text(Share.Import("tiens :\n" + Share.Export(sh) + "\nvoilà")) == Blocks.Text(Blocks.Normalize(sh)), "Partage : la disposition revient à l'identique");
+                foreach (var z8 in sh.Where(x => Blocks.OnGrid(x.Id))) z8.Hidden = true;
+                sh = Blocks.Normalize(sh);
+                Action<string, string[]> put7 = (k7, o7) => { var b7 = Blocks.Add(sh, k7, null); for (int i7 = 0; i7 + 1 < o7.Length; i7 += 2) b7.Opt[o7[i7]] = o7[i7 + 1]; };
+                put7(Widgets.Meteo, new[] { "ville", "SECRET", "jours", "3" }); put7(Widgets.Note, new[] { "note", "SECRET" }); put7(Widgets.Alarme, new[] { "h", "21:20", "nom", "SECRET" });
+                put7(Widgets.Image, new[] { "img", "C:\\SECRET.png" }); put7(Widgets.Act, new[] { "a", "prog", "p", "C:\\SECRET.exe", "key", "Ctrl+SECRET" });
+                put7(Widgets.Act, new[] { "a", "eteindre", "nom", "SECRET" }); put7(Widgets.Act, new[] { "a", "minuteur", "p", "20", "nom", "Soupe" });
+                put7(Widgets.Act, new[] { "a", Acts.Chain, "steps", "prog\tC:\\SECRET.exe\t\t\neteindre\t\t\t\nshot\tSECRET\t\t" });
+                put7(Widgets.Groupe, new[] { "titre", "Mon groupe", "items", Groups.Format(new List<BlockPlace> { new BlockPlace { Id = "act#z", W = 8, H = 8, Opt = new Dictionary<string, string> { { "a", "site" }, { "p", "https://SECRET" } } } }) });
+                foreach (var z9 in sh.Where(x => Blocks.IsWidget(x.Id)).ToList()) Blocks.Show(sh, z9.Id);
+                var sh2 = Share.Import(Share.Export(sh));
+                string shj = json.Serialize(sh2);
+                check(sh2.Count(x => Blocks.IsWidget(x.Id)) == 9 && !shj.Contains("SECRET") && shj.Contains("Mon groupe") && shj.Contains("Soupe"), "Partage : ni ville, ni note, ni fichier, ni raccourci, ni programme à lancer");
+                check(sh2.Any(x => Widgets.Get(x, "steps").StartsWith("shot")) && !shj.Contains("21:20") && sh2.Any(x => Widgets.Get(x, "jours") == "3"), "Partage : les réglages sans danger restent");
+                check(Share.Import(null) == null && Share.Import("bonjour") == null && Share.Import("REGIE1:abcd") == null && Share.Import("REGIE1:") == null, "Partage : un texte abîmé est refusé");
+                var ms7 = new RegieBoard(new Config { Layout = Boards.Make("Discord") }, true);
+                check(ms7.LayoutText.Contains("msgs#1") && ms7.WidgetFailures == 0 && !new Config().Welcomed, "Messages Discord en petit widget");
+
+                // ---------------- plusieurs widgets à la fois
+                var mm = Boards.Make("Essentiel"); Blocks.Remove(mm, "salon#1");
+                check(Blocks.MoveMany(mm, new[] { "heure#1", "date#1" }, 0, 4) && Blocks.Find(mm, "heure#1").Y == 4 && Blocks.Find(mm, "date#1").Y == 10 && !Blocks.Broken(mm), "Plusieurs : ils bougent ensemble, les autres se poussent");
+                check(!Blocks.MoveMany(mm, new[] { "heure#1", "date#1" }, -5, 0) && !Blocks.MoveMany(mm, new string[0], 1, 1), "Plusieurs : au bord, ils ne sortent pas");
+                var mb = new RegieBoard(new Config { Layout = Boards.Make("Bureau") }, true);
+                mb.ToggleEdit(); mb.PickOne("batteries#1"); mb.PickOne("veille#1");
+                int mbN = mb.WidgetCount;
+                check(mb.TestDrag("batteries#1", false, 8, 0) && mb.LayoutText.Contains("batteries#1:8,13,7,11") && mb.LayoutText.Contains("veille#1:15,13,9,11") && mb.WidgetCount == mbN, "Organiser : glisser un widget choisi emmène les autres (" + mb.LayoutText + ")");
+                mb.HidePicked();
+                check(mb.WidgetCount == mbN - 2 && !mb.LayoutText.Contains("veille"), "Organiser : enlever tous ceux qui sont choisis");
+
+                // ---------------- tous les serveurs, images par seconde, note
+                var sb7 = new RegieBoard(new Config(), true); sb7.TestRemove("streams");
+                check(sb7.TestAddWidget(Widgets.SrvList, null) != null && sb7.TestAddWidget(Widgets.Mesure, new Dictionary<string, string> { { "m", "fps" } }) != null && sb7.WidgetFailures == 0, "Tous mes serveurs et images par seconde en petits widgets");
+                var fr7 = new TraficApp.FrameSnapshot { Rates = new List<TraficApp.FrameRate> { new TraficApp.FrameRate { Pid = 5, Name = "RustClient", Fps = 143.6 }, new TraficApp.FrameRate { Pid = 9, Name = "brave", Fps = 60 } } };
+                check(TraficApp.Frames.Pick(fr7, "rustclient", 9) == 143.6 && TraficApp.Frames.Pick(fr7, "cs2", 9) == 60 && TraficApp.Frames.Pick(fr7, null, 1) < 0 && TraficApp.Frames.Pick(null, "x", 1) < 0, "Images par seconde : celles du jeu suivi, sinon de la fenêtre au premier plan");
+                check(!new TraficApp.Traffic.Prefs().Frames && TraficApp.EtwReader.IsFrame(new Guid("CA11C036-0102-4A2D-A6AD-F03CFED5D3C9"), 42) && !TraficApp.EtwReader.IsFrame(new Guid("CA11C036-0102-4A2D-A6AD-F03CFED5D3C9"), 43), "Images par seconde : éteintes d'origine, une image comptée une fois");
+                string nd7 = Path.Combine(Path.GetTempPath(), "regie-note-" + Guid.NewGuid().ToString("N"));
+                try
+                {
+                    NotesApp.Store.DirOverride = nd7; NotesApp.Store.Reset();
+                    var np7 = NotesApp.Store.QuickPage();
+                    string e1 = RegieBoard.AddToNote(np7.Id, "première ligne"), e2 = RegieBoard.AddToNote(np7.Id, "seconde ligne");
+                    check(e1 == null && e2 == null && np7.Preview.Contains("première ligne") && np7.Preview.Contains("seconde ligne") && RegieBoard.AddToNote("inconnue", "x") != null, "Note : une ligne s'ajoute à la fin, sans effacer l'ancienne");
+                }
+                finally { NotesApp.Store.DirOverride = null; NotesApp.Store.Reset(); try { Directory.Delete(nd7, true); } catch { } }
+
+                // ---------------- les dispositions en onglets
+                var dBase = Boards.Make("Essentiel"); var dJeux = Boards.Make("Jeu");
+                var dc = new Config { Layout = Blocks.Copy(dBase), DispoHidden = new List<string> { "Jeux" }, LayoutPresets = new List<LayoutPreset> { new LayoutPreset { Name = "LaBase", Blocks = Blocks.Copy(dBase) }, new LayoutPreset { Name = "Jeux", Blocks = Blocks.Copy(dJeux) } } };
+                var dBtn = Blocks.Add(dc.Layout, Widgets.Act, new Dictionary<string, string> { { "a", "dispo" }, { "p", "Jeux" }, { "pn", "Jeux" } });
+                dc.Layout.Remove(dBtn);
+                var dBoard = new RegieBoard(dc, true);
+                check(dc.Pages.Count == 1 && dc.Pages[0].Name == "Jeux" && Pages.Name(dc, "") == "LaBase" && Blocks.Text(dc.Pages[0].Blocks) == Blocks.Text(dJeux) && dc.DispoHidden[0] == dc.Pages[0].Id, "Onglets : les dispositions enregistrées sont reprises, sans doublon de celle affichée");
+                check(dc.LayoutPresets.Count == 2 && !Pages.TakeOver(dc) && dc.Pages.Count == 1, "Onglets : reprises une seule fois, et les anciennes restent dans les réglages");
+                string dj = dc.Pages[0].Id;
+                check(Pages.Resolve(dc, "Jeux") == dj && Pages.Resolve(dc, "LaBase") == "" && Pages.Resolve(dc, "principale") == "" && Pages.Resolve(dc, dj) == dj && Pages.Resolve(dc, "rien") == null, "Onglets : les boutons d'avant trouvent la leur");
+                dBoard.ToggleEdit(); dBoard.GoPage(dj);
+                string baseBefore = Blocks.Text(dc.Layout);
+                string added = dBoard.TestAddWidget(Widgets.Texte, null) ?? "";
+                dBoard.GoPage(""); dBoard.GoPage(dj);
+                check(dBoard.Editing && Blocks.Text(dc.Layout) == baseBefore && (added.Length == 0 || dBoard.LayoutText.Contains(added)), "Onglets : dans « Organiser », un changement reste dans l'onglet ouvert");
+                dc.Layout.Add(dBtn);
+                check(dBoard.RenamePage(dj, "  Soirée   jeux ") == null && Pages.Name(dc, dj) == "Soirée jeux" && dBtn.Opt["pn"] == "Soirée jeux" && Pages.Resolve(dc, "Jeux") == dj, "Onglets : renommer, et les boutons suivent");
+                check(dBoard.RenamePage(dj, "labase") != null && dBoard.RenamePage(dj, " ") != null && Pages.Name(dc, dj) == "Soirée jeux", "Onglets : nom vide ou déjà pris refusé");
+                string d3 = dBoard.AddPage(dJeux, "Soirée jeux"), d4 = dBoard.AddPage(null, null);
+                check(Pages.Name(dc, d3) == "Soirée jeux 2" && dBoard.PageShown == d4 && Blocks.Placed(Pages.Load(dc, d4)).Count == 0, "Onglets : dupliquer ou partir de vide, puis l'ouvrir");
+                dBoard.MoveTab(d4, dj);
+                check(string.Join(",", Pages.Keys(dc, false)) == "," + d4 + "," + dj + "," + d3 && !Pages.Move(dc, "", dj), "Onglets : on les range, la principale reste en tête");
+                Pages.AddGame(dc, d3, "*"); Pages.AddGame(dc, dj, "cs2");
+                check(Pages.Auto(dc, new[] { "rust" }, true) == d3 && Pages.Auto(dc, new[] { "cs2" }, true) == dj && Pages.Auto(dc, new[] { "rust" }, false) == null, "Onglets : une disposition pour toute partie, sauf si le jeu a la sienne");
+                dBoard.DeletePage(d3); dBoard.DeletePage("");
+                check(Pages.Keys(dc, false).Count == 2 && Pages.Name(dc, "") == "Nouvelle" && Pages.Resolve(dc, d4) == "" && dBoard.PageShown == "", "Onglets : supprimer la première, la suivante prend sa place");
+                dBoard.DeletePage("");
+                check(Pages.Keys(dc, false).Count == 2, "Onglets : il en reste toujours une sans jeu");
             }
             catch (Exception ex) { total++; log.Add("ÉCHEC exception : " + ex); }
             log.Add("");

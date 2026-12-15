@@ -58,12 +58,13 @@ namespace MyDashboard.TraficApp
         public const string DeactivateFlag = "--trafic-desactiver";
         const string TaskName = @"\MyDashboard\Trafic";
 
-        static string Dir { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MyDashboard", "trafic"); } }
+        internal static string Dir { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MyDashboard", "trafic"); } }
         public static string DataFile { get { return Path.Combine(Dir, "trafic.json"); } }
         static string PingFile { get { return Path.Combine(Dir, "trafic.ping"); } }
         static string LogFile { get { return Path.Combine(Dir, "parties.json"); } }
         static string PrefsFile { get { return Path.Combine(Dir, "reglages.json"); } }
 
+        internal static void Wake() { Sensors.RunTask(TaskName); }
         public static bool TaskReady() { return Sensors.TaskExists(TaskName); }
 
         public static int RunActivate()
@@ -84,7 +85,7 @@ namespace MyDashboard.TraficApp
             using (var m = new Mutex(true, @"Global\MyDashboard.Trafic", out created))
             {
                 if (!created) return 0;
-                return EtwReader.Loop(DataFile, PingFile, 15, -1);
+                return EtwReader.Loop(DataFile, PingFile, Frames.DataFile, Frames.PingFile, 15, -1);
             }
         }
 
@@ -94,6 +95,7 @@ namespace MyDashboard.TraficApp
         {
             public bool Enabled { get; set; }
             public bool PauseInGames { get; set; }
+            public bool Frames { get; set; }      // compter les images par seconde (widget de la Régie) ; éteint d'origine
             public Prefs() { PauseInGames = true; }
         }
         static Prefs prefs;
@@ -364,6 +366,11 @@ namespace MyDashboard.TraficApp
     {
         const string SessionName = "MyDashboard-Trafic";
         static Guid KernelNetwork = new Guid("7DD42A49-5329-4832-8DFD-43D979153A88");
+        static Guid Dxgi = new Guid("CA11C036-0102-4A2D-A6AD-F03CFED5D3C9"), D3D9 = new Guid("783ACA0A-790E-4D7F-8451-AA850511C6B9");
+        static readonly Dictionary<int, int> frames = new Dictionary<int, int>();   // images affichées par programme depuis le dernier relevé
+
+        /// <summary>« Début d'affichage d'une image » : événement 42 de DXGI (DirectX 10 à 12), 1 de Direct3D 9.</summary>
+        internal static bool IsFrame(Guid provider, int id) { return (provider == Dxgi && id == 42) || (provider == D3D9 && id == 1); }
 
         [StructLayout(LayoutKind.Sequential)]
         struct WNODE_HEADER { public uint BufferSize, ProviderId; public ulong HistoricalContext; public long TimeStamp; public Guid Guid; public uint ClientContext, Flags; }
@@ -463,8 +470,14 @@ namespace MyDashboard.TraficApp
             try
             {
                 var provider = (Guid)Marshal.PtrToStructure(r + 24, typeof(Guid));
-                if (provider != KernelNetwork) return;
                 int id = Marshal.ReadInt16(r + 40);
+                if (provider != KernelNetwork)
+                {
+                    if (!IsFrame(provider, id)) return;
+                    int who = Marshal.ReadInt32(r + 12);      // le programme qui affiche
+                    lock (frames) { int c; frames.TryGetValue(who, out c); frames[who] = c + 1; }
+                    return;
+                }
                 bool send, v6;
                 switch (id)
                 {
@@ -537,7 +550,23 @@ namespace MyDashboard.TraficApp
             return n;
         }
 
-        public static int Loop(string dataFile, string pingFile, int idleSeconds, int maxLoops)
+        static bool Fresh(string pingFile, int idleSeconds)
+        {
+            try { return (DateTime.Now - DateTime.Parse(File.ReadAllText(pingFile), null, DateTimeStyles.RoundtripKind).ToLocalTime()).TotalSeconds <= idleSeconds; }
+            catch { return false; }
+        }
+
+        static void Put(string file, string text)
+        {
+            string tmp = file + ".tmp";
+            File.WriteAllText(tmp, text, Encoding.UTF8);
+            try { if (File.Exists(file)) File.Replace(tmp, file, null); else File.Move(tmp, file); }
+            catch { try { File.Copy(tmp, file, true); File.Delete(tmp); } catch { } }
+        }
+
+        /// <summary>Deux relevés dans la même session, chacun allumé seulement si on le demande (son fichier « ping » est frais) : le réseau, et les images.
+        /// La pause du réseau pendant les jeux reste donc respectée quand seul le compteur d'images est demandé.</summary>
+        public static int Loop(string dataFile, string pingFile, string framesFile, string framesPing, int idleSeconds, int maxLoops)
         {
             var js = new JavaScriptSerializer { MaxJsonLength = 16 * 1024 * 1024 };
             ulong session = 0, trace = ulong.MaxValue;
@@ -556,8 +585,22 @@ namespace MyDashboard.TraficApp
                 int size; props = Props(out size);
                 uint rc = StartTrace(out session, SessionName, props);
                 if (rc != 0) throw new Exception("StartTrace a échoué (code " + rc + (rc == 5 ? " : droits administrateur nécessaires" : "") + ")");
-                rc = EnableTraceEx2(session, ref KernelNetwork, 1, 5, 0, 0, 0, IntPtr.Zero);   // tous les mots-clés, niveau détaillé
-                if (rc != 0) throw new Exception("EnableTraceEx2 a échoué (code " + rc + ")");
+                ulong ses = session;
+                bool netOn = false, imgOn = false;
+                Action<bool, bool> tune = (net, img) =>
+                {
+                    uint code = 0;
+                    if (net != netOn) { code = EnableTraceEx2(ses, ref KernelNetwork, net ? 1u : 0u, 5, 0, 0, 0, IntPtr.Zero); netOn = net; }   // tous les mots-clés, niveau détaillé
+                    if (code != 0) throw new Exception("EnableTraceEx2 a échoué (code " + code + ")");
+                    if (img == imgOn) return;
+                    imgOn = img;
+                    lock (frames) frames.Clear();
+                    // mot-clé 2 = « affichage d'une image » : le reste de DirectX n'est pas demandé
+                    EnableTraceEx2(ses, ref Dxgi, img ? 1u : 0u, 4, 2, 0, 0, IntPtr.Zero);
+                    EnableTraceEx2(ses, ref D3D9, img ? 1u : 0u, 4, 2, 0, 0, IntPtr.Zero);
+                };
+                bool wantImg = Fresh(framesPing, idleSeconds), wantNet = Fresh(pingFile, idleSeconds) || !wantImg;
+                tune(wantNet, wantImg);
                 callback = OnEvent;
                 var lf = new EVENT_TRACE_LOGFILE { LoggerName = SessionName, ProcessTraceMode = 0x00000100 | 0x10000000, EventCallback = callback };
                 trace = OpenTrace(ref lf);
@@ -572,6 +615,18 @@ namespace MyDashboard.TraficApp
                 {
                     Thread.Sleep(1000);
                     double dt = Math.Max(0.2, last.Elapsed.TotalSeconds); last.Restart();
+                    if (imgOn)
+                    {
+                        var fs = new FrameSnapshot { Time = DateTime.Now };
+                        lock (frames)
+                        {
+                            foreach (var kv in frames.Where(z => z.Value / dt >= 2)) fs.Rates.Add(new FrameRate { Pid = kv.Key, Name = NameOf(kv.Key)[0], Fps = Math.Round(kv.Value / dt, 1) });
+                            frames.Clear();
+                        }
+                        Put(framesFile, js.Serialize(fs));
+                    }
+                    if (netOn)
+                    {
                     var snap = new NetSnapshot { Time = DateTime.Now, Since = since };
                     lock (acc)
                     {
@@ -590,20 +645,18 @@ namespace MyDashboard.TraficApp
                             snap.Down += p.Down; snap.Up += p.Up; snap.TotDown += p.TotDown; snap.TotUp += p.TotUp;
                         }
                     }
-                    string tmp = dataFile + ".tmp";
-                    File.WriteAllText(tmp, js.Serialize(snap), Encoding.UTF8);
-                    try { if (File.Exists(dataFile)) File.Replace(tmp, dataFile, null); else File.Move(tmp, dataFile); }
-                    catch { try { File.Copy(tmp, dataFile, true); File.Delete(tmp); } catch { } }
-                    DateTime ping;
-                    try { ping = DateTime.Parse(File.ReadAllText(pingFile), null, DateTimeStyles.RoundtripKind).ToLocalTime(); }
-                    catch { ping = DateTime.MinValue; }
-                    if ((DateTime.Now - ping).TotalSeconds > idleSeconds) break;
+                    Put(dataFile, js.Serialize(snap));
+                    }
+                    wantNet = Fresh(pingFile, idleSeconds); wantImg = Fresh(framesPing, idleSeconds);
+                    if (!wantNet && !wantImg) break;
+                    tune(wantNet, wantImg);
                 }
                 return 0;
             }
             catch (Exception ex)
             {
                 try { File.WriteAllText(dataFile, js.Serialize(new NetSnapshot { Time = DateTime.Now, Error = ex.Message }), Encoding.UTF8); } catch { }
+                try { if (Fresh(framesPing, idleSeconds)) File.WriteAllText(framesFile, js.Serialize(new FrameSnapshot { Time = DateTime.Now, Error = ex.Message }), Encoding.UTF8); } catch { }
                 Program.LogError("Trafic : lecteur", ex);
                 return 1;
             }

@@ -19,7 +19,7 @@ namespace MyDashboard.RegieApp
     public partial class RegieBoard
     {
         /// <summary>Un exemplaire affiché : sa vue, ce qu'il rafraîchit chaque seconde, et ce qu'il montre en exemple dans l'éditeur.</summary>
-        class Widget { public BlockPlace Place; public FrameworkElement View; public Action Tick, Demo; }
+        class Widget { public BlockPlace Place; public FrameworkElement View; public Action Tick, Demo, Peak; public bool Voice; public FrameworkElement Screen; public Action<List<string>, List<StreamTiler.RECT>, double, double> Wall; }
 
         readonly Dictionary<string, Widget> widgets = new Dictionary<string, Widget>();
         /// <summary>Nombre de widgets qui n'ont pas pu se construire (pour les tests).</summary>
@@ -39,8 +39,8 @@ namespace MyDashboard.RegieApp
         /// <summary>Chaque seconde : les widgets visibles se mettent à jour (dans l'éditeur, ceux qui ont un exemple le gardent).</summary>
         void TickWidgets()
         {
-            if (still || widgets.Count == 0) return;
-            bool needSrv = AllWidgets().Any(w => Blocks.KindOf(w.Place.Id) == Widgets.Serveur || Widgets.Get(w.Place, "a").StartsWith("srv"));
+            if (still || widgets.Count == 0 || !Seen) return;   // pas à l'écran : rien à rafraîchir
+            bool needSrv = AllWidgets().Any(w => Blocks.KindOf(w.Place.Id) == Widgets.Serveur || Blocks.KindOf(w.Place.Id) == Widgets.SrvList || Widgets.Get(w.Place, "a").StartsWith("srv"));
             if (needSrv && !srvReading && (DateTime.Now - srvRead).TotalSeconds >= 3)
             {
                 srvReading = true;
@@ -52,6 +52,33 @@ namespace MyDashboard.RegieApp
                 if (editing && w.Demo != null) continue;
                 try { if (w.Tick != null) w.Tick(); } catch { }
             }
+        }
+
+        /// <summary>Les alarmes sonnent même si leur widget n'est pas affiché (autre disposition, « Organiser », Régie rangée).</summary>
+        void CheckAlarms()
+        {
+            if (still) return;
+            var due = Alarms.Check(config, DateTime.Now, layoutKey);
+            if (due.Count == 0) return;
+            SaveConfig();
+            PlayRing();
+            foreach (var d in due)
+            {
+                string body = "Il est " + DateTime.Now.ToString("HH:mm") + ".";
+                Toast(new DiscordNotification { Title = d.Name, Body = body });
+                if (!IsVisible) Shell.Current.Notify(d.Name, body, "regie");
+            }
+        }
+
+        /// <summary>Enregistre ce qu'un widget a changé lui-même (chrono, alarme éteinte…), y compris quand il est rangé dans un groupe.</summary>
+        void SaveWidgets()
+        {
+            foreach (var kv in groupKids)
+            {
+                Widget w;
+                if (widgets.TryGetValue(kv.Key, out w) && ReferenceEquals(w.Place, Blocks.Find(layout, kv.Key))) w.Place.Opt["items"] = Groups.Format(kv.Value.Select(k => k.Place).ToList());
+            }
+            SaveLayout();
         }
 
         void DemoWidgets()
@@ -128,7 +155,7 @@ namespace MyDashboard.RegieApp
         {
             var t = Ui.Label(text, 11.5, accent ? Brushes.White : Ui.Text, FontWeights.SemiBold);
             t.Margin = new Thickness(8, 4, 8, 4);
-            var bt = Ui.Button(t, click, accent ? Ui.Accent : Ui.Hover, accent ? (Brush)new SolidColorBrush(Ui.Rgb(0x83, 0x88, 0xFF)) : Ui.Track, 7);
+            var bt = Ui.Button(t, click, accent ? Ui.Accent : Ui.Hover, accent ? Ui.AccentHover : Ui.Track, 7);
             bt.Margin = new Thickness(0, 0, 5, 0);
             if (tip != null) bt.ToolTip = tip;
             return bt;
@@ -142,6 +169,7 @@ namespace MyDashboard.RegieApp
             try { w = BuildWidgetCore(b); }
             catch (Exception ex) { WidgetFailures++; w = new Widget { Place = b, View = Shell_(new TextBlock { Text = "Widget en panne : " + ex.Message, Foreground = Ui.Dim, FontSize = 11, TextWrapping = TextWrapping.Wrap }) }; }
             w.Place = b;
+            try { ApplyLook(w); } catch { }
             try { if (still && w.Demo != null) w.Demo(); else if (w.Tick != null) w.Tick(); } catch { }
             return w;
         }
@@ -172,12 +200,22 @@ namespace MyDashboard.RegieApp
                 case Widgets.Temoin:
                     return Simple(b, "Témoin de blocage", () => { try { return PcAJourApp.Witness.On ? "Allumé" : "Éteint"; } catch { return "—"; } }, () => "Allumé");
                 case Widgets.Serveur: return BuildServer(b);
+                case Widgets.SrvList: return BuildServerList(b);
                 case Widgets.Note: return BuildNote(b);
                 case Widgets.Veille: return BuildVeille(b);
                 case Widgets.Meteo: return BuildMeteo(b);
                 case Widgets.Poste: return BuildPoste(b);
                 case Widgets.Texte: return BuildText(b);
                 case Widgets.Image: return BuildImage(b);
+                case Widgets.Forme: return BuildShape(b);
+                case Widgets.Cadre: return BuildFrame(b);
+                case Widgets.Morceau: return BuildNowPlaying(b);
+                case Widgets.Salon: return BuildSalon(b);
+                case Widgets.Personne: return BuildPerson(b);
+                case Widgets.Stream: return BuildStream(b);
+                case Widgets.Mur: return BuildWall(b);
+                case Widgets.Msgs: return BuildMsgs(b);
+                case Widgets.Logo: return BuildLogo(b);
             }
             return new Widget { Place = b, View = Shell_(new TextBlock { Text = b.Id, Foreground = Ui.Dim }) };
         }
@@ -194,6 +232,7 @@ namespace MyDashboard.RegieApp
                     return d.Pick != null && Widgets.Get(b, "p").Length == 0;
                 case Widgets.Groupe: return Groups.Parse(Widgets.Get(b, "items")).Count == 0;
                 case Widgets.VolApp: return Widgets.Get(b, "app").Length == 0;
+                case Widgets.Personne: return Widgets.Get(b, "qui").Length == 0;
                 case Widgets.Serveur: return Widgets.Get(b, "srv").Length == 0;
                 case Widgets.Note: return Widgets.Get(b, "note").Length == 0;
                 case Widgets.Meteo: return Widgets.Get(b, "ville").Length == 0;
@@ -201,6 +240,7 @@ namespace MyDashboard.RegieApp
                 case Widgets.Alarme: return Widgets.Get(b, "h").Length == 0;
                 case Widgets.Texte: return Widgets.Get(b, "nom").Length == 0;
                 case Widgets.Image: return Widgets.Get(b, "img").Length == 0;
+                case Widgets.Logo: return Widgets.Get(b, "lklogo") == "fichier" && Widgets.Get(b, "lklogof").Length == 0;
             }
             return false;
         }
@@ -232,10 +272,10 @@ namespace MyDashboard.RegieApp
                 laps.Text = string.Join("   ", l.Take(3).Select((x, i) => "T" + (l.Count - i) + " " + Stopwatches.Format(x)));
                 laps.Visibility = l.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             };
-            go = Mini("Départ", () => { if (still || editing) return; Stopwatches.Toggle(b, DateTime.Now); SaveLayout(); paint(); }, true);
+            go = Mini("Départ", () => { if (still || editing) return; Stopwatches.Toggle(b, DateTime.Now); SaveWidgets(); paint(); }, true);
             row.Children.Add(go);
-            row.Children.Add(Mini("Tour", () => { if (still || editing || !Stopwatches.Running(b)) return; Stopwatches.Lap(b, DateTime.Now); SaveLayout(); paint(); }, false, "Note le temps du tour"));
-            row.Children.Add(Mini("Zéro", () => { if (still || editing) return; Stopwatches.Reset(b); SaveLayout(); paint(); }, false, "Remet à zéro"));
+            row.Children.Add(Mini("Tour", () => { if (still || editing || !Stopwatches.Running(b)) return; Stopwatches.Lap(b, DateTime.Now); SaveWidgets(); paint(); }, false, "Note le temps du tour"));
+            row.Children.Add(Mini("Zéro", () => { if (still || editing) return; Stopwatches.Reset(b); SaveWidgets(); paint(); }, false, "Remet à zéro"));
             var sp = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             sp.Children.Add(top); sp.Children.Add(row); sp.Children.Add(laps);
             var w = new Widget { Place = b, View = Shell_(Fit(sp, 2.5)) };
@@ -246,8 +286,8 @@ namespace MyDashboard.RegieApp
         /// <summary>Les chronos en marche avancent dix fois par seconde.</summary>
         void TickChronos()
         {
-            if (still || editing) return;
-            foreach (var w in AllWidgets()) if (Blocks.KindOf(w.Place.Id) == Widgets.Chrono && Stopwatches.Running(w.Place)) { try { w.Tick(); } catch { } }
+            if (still || editing || chronos.Count == 0 || !Seen) return;
+            foreach (var w in chronos) if (Stopwatches.Running(w.Place)) { try { w.Tick(); } catch { } }
         }
 
         Widget BuildRebours(BlockPlace b)
@@ -281,19 +321,9 @@ namespace MyDashboard.RegieApp
             {
                 if (still || editing) return;
                 b.Opt["on"] = Widgets.Get(b, "on") == "0" ? "" : "0";
-                SaveLayout(); paint();
+                SaveWidgets(); paint();
             };
-            w.Tick = () =>
-            {
-                paint();
-                int min = WidgetTime.ParseClock(Widgets.Get(b, "h"));
-                if (Widgets.Get(b, "on") == "0" || !WidgetTime.AlarmDue(min, DateTime.Now, Widgets.Get(b, "jour"))) return;
-                b.Opt["jour"] = DateTime.Now.ToString("yyyy-MM-dd");
-                SaveLayout();
-                PlayRing();
-                string nm = Widgets.Get(b, "nom");
-                Toast(new DiscordNotification { Title = nm.Length > 0 ? nm : "Alarme", Body = "Il est " + DateTime.Now.ToString("HH:mm") + "." });
-            };
+            w.Tick = paint;   // la sonnerie ne dépend pas de l'affichage : voir CheckAlarms
             w.Demo = paint;
             return w;
         }
@@ -387,22 +417,57 @@ namespace MyDashboard.RegieApp
             return w;
         }
 
+        static DateTime sensorsAsked = DateTime.MinValue, sensorsChecked = DateTime.MinValue;
+        static bool sensorsOn, sensorsBusy;
+
+        /// <summary>Garde éveillés les capteurs de « Mon PC » (température du processeur) tant qu'un widget les affiche, sans avoir à ouvrir ce module.
+        /// Ne fait rien s'ils n'ont jamais été activés dans Mon PC.</summary>
+        static void KeepSensors()
+        {
+            if (sensorsBusy || (DateTime.Now - sensorsAsked).TotalSeconds < 2) return;
+            sensorsAsked = DateTime.Now; sensorsBusy = true;
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                try
+                {
+                    if ((DateTime.Now - sensorsChecked).TotalSeconds > 60) { sensorsChecked = DateTime.Now; sensorsOn = MonPcApp.Sensors.IsActive(); }
+                    if (sensorsOn) MonPcApp.Sensors.Ping();
+                }
+                catch { }
+                finally { sensorsBusy = false; }
+            });
+        }
+
         Widget BuildMeasure(BlockPlace b)
         {
             string m = Widgets.Get(b, "m", "ping");
             TextBlock v, l;
             var sp = Big(out v, out l, Widgets.MeasureShort(m));
             var w = new Widget { Place = b, View = Scaled(sp, v, l) };
-            w.View.ToolTip = Widgets.MeasureLabel(m) + " (pendant une partie suivie)";
+            w.View.ToolTip = Widgets.MeasureLabel(m);
             w.Tick = () =>
             {
                 var g = liveGame;
                 var s = g != null ? g.Last : null;
                 string text = "—"; int level = 0;
-                if (m == "cpuc")
+                if (m == "fps")
                 {
+                    if (still) text = "144";
+                    else
+                    {
+                        TraficApp.Frames.Want();
+                        double f = TraficApp.Frames.Now(g == null ? null : g.Exe);
+                        var why = TraficApp.Frames.Why();
+                        if (f >= 0) { text = Math.Round(f).ToString(); level = f < 30 ? 2 : f < 50 ? 1 : 0; }
+                        l.Text = f >= 0 ? Widgets.MeasureShort(m) : why[0];
+                        w.View.ToolTip = f >= 0 || why[1].Length == 0 ? Widgets.MeasureLabel(m) : why[1];
+                    }
+                }
+                else if (m == "cpuc")
+                {
+                    if (!still) KeepSensors();   // les capteurs de « Mon PC » s'endorment quand personne ne les regarde
                     double c = liveCpuTemp;
-                    if (g == null) { try { var sn = MonPcApp.Sensors.Latest(); c = sn != null ? sn.CpuTemp : -1; } catch { c = -1; } }
+                    if (g == null || c <= 0) { try { var sn = MonPcApp.Sensors.Latest(); c = sn != null ? sn.CpuTemp : -1; } catch { c = -1; } }
                     text = GameText.Deg(c); level = GameText.TempLevel(c, true);
                 }
                 else if (s != null)
@@ -416,6 +481,24 @@ namespace MyDashboard.RegieApp
                         case "vram": if (s.HasGpu && s.VramTotalMo > 0) { text = GameText.Pct(s.VramPct); level = s.VramPct > 95 ? 2 : s.VramPct > 85 ? 1 : 0; } break;
                         case "cpu": text = GameText.Pct(s.CpuTotal); break;
                     }
+                if (g == null && m != "cpuc" && m != "fps" && !still)
+                {
+                    // aucune partie suivie : la Régie mesure elle-même, tant que ce widget est affiché
+                    IdleProbe.Want(m);
+                    var idle = IdleProbe.Latest;
+                    if (idle != null)
+                        switch (m)
+                        {
+                            case "ping": if (idle.HasNet) { text = idle.NetLost ? "perdu" : Math.Round(idle.NetMs) + " ms"; level = idle.NetLost || idle.NetMs >= 150 ? 2 : idle.NetMs >= 80 ? 1 : 0; } break;
+                            case "box": if (idle.HasBox) { text = idle.BoxLost ? "perdu" : Math.Round(idle.BoxMs) + " ms"; level = idle.BoxLost || idle.BoxMs >= 50 ? 2 : idle.BoxMs >= 20 ? 1 : 0; } break;
+                            case "gpu": if (idle.Gpu >= 0) text = GameText.Pct(idle.Gpu); break;
+                            case "gpuc": if (idle.GpuC > 0) { text = GameText.Deg(idle.GpuC); level = GameText.TempLevel(idle.GpuC, false); } break;
+                            case "ram": if (idle.RamFreeMo >= 0) { text = GameText.Go(idle.RamFreeMo); level = idle.RamFreeMo < 1024 ? 2 : idle.RamFreeMo < 2048 ? 1 : 0; } break;
+                            case "vram": if (idle.VramPct >= 0) { text = GameText.Pct(idle.VramPct); level = idle.VramPct > 95 ? 2 : idle.VramPct > 85 ? 1 : 0; } break;
+                            case "cpu": if (idle.Cpu >= 0) text = GameText.Pct(idle.Cpu); break;
+                        }
+                    else text = "…";
+                }
                 v.Text = text;
                 v.Foreground = level >= 2 ? Ui.Red : level == 1 ? Orange : text == "—" ? Ui.Faint : Ui.Text;
             };
@@ -425,7 +508,7 @@ namespace MyDashboard.RegieApp
                 switch (m)
                 {
                     case "ping": v.Text = "34 ms"; break; case "box": v.Text = "2 ms"; break; case "gpu": v.Text = "91 %"; break; case "gpuc": v.Text = "71 °C"; break;
-                    case "cpuc": v.Text = "83 °C"; v.Foreground = Orange; break; case "ram": v.Text = "6,2 Go"; break; case "vram": v.Text = "78 %"; break; default: v.Text = "46 %"; break;
+                    case "cpuc": v.Text = "83 °C"; v.Foreground = Orange; break; case "ram": v.Text = "6,2 Go"; break; case "vram": v.Text = "78 %"; break; case "fps": v.Text = "144"; break; default: v.Text = "46 %"; break;
                 }
             };
             return w;
@@ -475,11 +558,16 @@ namespace MyDashboard.RegieApp
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var icon = new Border { Width = 30, Height = 30, CornerRadius = new CornerRadius(8), Background = app == null ? Ui.AccentFill : Ui.Hover, Child = Ui.Glyph(app == null ? "" : "", 13, Brushes.White), Cursor = Cursors.Hand, VerticalAlignment = VerticalAlignment.Center, ToolTip = "Couper ou remettre le son" };
             g.Children.Add(icon);
-            var mid = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 8, 0) };
+            var mid = new Grid { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 8, 0) };
+            mid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            mid.ColumnDefinitions.Add(new ColumnDefinition());
+            mid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            mid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var name = Ui.Label(app == null ? "Général" : app.Length == 0 ? "Appli à choisir" : app, 12.5, Ui.Text, FontWeights.SemiBold);
             name.TextTrimming = TextTrimming.CharacterEllipsis;
-            var bar = new VolumeBar { Margin = new Thickness(0, 4, 0, 0) };
+            var bar = new VolumeBar { Margin = new Thickness(0, 4, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             mid.Children.Add(name); mid.Children.Add(bar);
+            Grid.SetColumnSpan(name, 2); Grid.SetRow(bar, 1); Grid.SetColumnSpan(bar, 2);
             Grid.SetColumn(mid, 1); g.Children.Add(mid);
             var pct = Ui.Label("", 12, Ui.Dim, FontWeights.SemiBold);
             pct.VerticalAlignment = VerticalAlignment.Center; pct.MinWidth = 38; pct.TextAlignment = TextAlignment.Right;
@@ -496,7 +584,41 @@ namespace MyDashboard.RegieApp
                 if (still || editing) return;
                 try { if (app == null) { mixer.MasterMuted = !mixer.MasterMuted; SyncMaster(); } else { var a = find(); if (a != null) a.Muted = !a.Muted; } } catch { }
             };
-            var w = new Widget { Place = b, View = Shell_(g, 12) };
+            var volBox = Shell_(g, 12);
+            // le widget s'adapte à sa taille : petit, le nom passe à gauche de la barre (ou disparaît), et tout rétrécit
+            volBox.SizeChanged += (s, e) =>
+            {
+                double bw = volBox.ActualWidth, bh = volBox.ActualHeight;
+                if (bw <= 0 || bh <= 0) return;
+                double pad = Math.Max(3, Math.Min(12, bh * 0.16));
+                volBox.Padding = new Thickness(Math.Min(12, pad * 1.4), pad, Math.Min(12, pad * 1.4), pad);
+                double inner = bh - 2 * pad - 2;
+                bool compact = inner < 40;
+                double side = Math.Max(14, Math.Min(Math.Min(34, bw * 0.24), compact ? inner : inner * 0.72));
+                icon.Width = icon.Height = side; icon.CornerRadius = new CornerRadius(side * 0.27);
+                var gl = icon.Child as TextBlock; if (gl != null) gl.FontSize = Math.Max(8, side * 0.44);
+                double f = Math.Max(9, Math.Min(14, compact ? inner * 0.55 : inner * 0.3));
+                name.FontSize = f; pct.FontSize = Math.Max(9, f * 0.95); pct.MinWidth = f * 3;
+                mid.Margin = new Thickness(Math.Min(10, side * 0.35), 0, Math.Min(8, side * 0.3), 0);
+                if (compact)
+                {
+                    Grid.SetColumnSpan(name, 1); Grid.SetRow(bar, 0); Grid.SetColumn(bar, 1); Grid.SetColumnSpan(bar, 1);
+                    bar.Margin = new Thickness(0);
+                    bool roomForName = bw > 190;
+                    name.Visibility = roomForName ? Visibility.Visible : Visibility.Collapsed;
+                    name.MaxWidth = Math.Max(30, bw * 0.3); name.Margin = new Thickness(0, 0, 8, 0); name.VerticalAlignment = VerticalAlignment.Center;
+                    pct.Visibility = bw > 110 ? Visibility.Visible : Visibility.Collapsed;
+                }
+                else
+                {
+                    Grid.SetColumnSpan(name, 2); Grid.SetRow(bar, 1); Grid.SetColumn(bar, 0); Grid.SetColumnSpan(bar, 2);
+                    bar.Margin = new Thickness(0, 4, 0, 0);
+                    name.Visibility = bw < 96 ? Visibility.Collapsed : Visibility.Visible; name.MaxWidth = double.PositiveInfinity; name.Margin = new Thickness(0);
+                    pct.Visibility = bw < 150 ? Visibility.Collapsed : Visibility.Visible;   // étroit : la barre d'abord
+                }
+                volBox.ToolTip = name.Visibility == Visibility.Visible ? null : name.Text;
+            };
+            var w = new Widget { Place = b, View = volBox };
             w.Tick = () =>
             {
                 try
@@ -512,6 +634,7 @@ namespace MyDashboard.RegieApp
                 }
                 catch { }
             };
+            w.Peak = () => { if (editing) return; if (app == null) bar.Peak = mixer.MasterPeak; else { var a = find(); bar.Peak = a == null ? 0 : a.Peak; } };
             w.Demo = () => { bar.Value = app == null ? 0.8 : 0.55; bar.Muted = false; bar.Opacity = 1; icon.Opacity = 1; pct.Text = app == null ? "80 %" : "55 %"; if (app != null && app.Length == 0) name.Text = "Discord"; };
             return w;
         }
@@ -526,28 +649,13 @@ namespace MyDashboard.RegieApp
 
         Widget BuildNetSpeed(BlockPlace b)
         {
-            long lastIn = -1, lastOut = -1;
-            DateTime at = DateTime.MinValue;
             TextBlock v, l;
             var sp = Big(out v, out l, "reçu  ·  envoyé");
             var w = new Widget { Place = b, View = Scaled(sp, v, l, 0.3) };
             w.Tick = () =>
             {
-                long i = 0, o = 0;
-                try
-                {
-                    foreach (var n in NetworkInterface.GetAllNetworkInterfaces())
-                    {
-                        if (n.OperationalStatus != OperationalStatus.Up || n.NetworkInterfaceType == NetworkInterfaceType.Loopback || n.NetworkInterfaceType == NetworkInterfaceType.Tunnel) continue;
-                        var st = n.GetIPv4Statistics();
-                        i += st.BytesReceived; o += st.BytesSent;
-                    }
-                }
-                catch { return; }
-                var now = DateTime.Now;
-                double secs = (now - at).TotalSeconds;
-                if (lastIn >= 0 && secs > 0.2 && i >= lastIn && o >= lastOut) v.Text = "↓ " + Rate((i - lastIn) / secs) + "   ↑ " + Rate((o - lastOut) / secs);
-                lastIn = i; lastOut = o; at = now;
+                NetRate.Want();
+                if (NetRate.In >= 0) v.Text = "↓ " + Rate(NetRate.In) + "   ↑ " + Rate(NetRate.Out);
             };
             w.Demo = () => v.Text = "↓ 12,4 Mb/s   ↑ 1,2 Mb/s";
             return w;
@@ -662,6 +770,64 @@ namespace MyDashboard.RegieApp
             return w;
         }
 
+        Widget BuildServerList(BlockPlace b)
+        {
+            bool onlyOn = Widgets.Get(b, "vus") == "on", buttons = Widgets.Get(b, "btn") != "0";
+            var list = new StackPanel();
+            var note = Note();
+            var dock = new DockPanel();
+            DockPanel.SetDock(note, Dock.Bottom);
+            dock.Children.Add(note);
+            dock.Children.Add(new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+            var w = new Widget { Place = b, View = Shell_(dock, 10) };
+            string armed = null, sig = null;
+            DateTime armedWhen = DateTime.MinValue;
+            Action<List<SrvRow>> show = null;
+            show = rows =>
+            {
+                if (armed != null && (DateTime.Now - armedWhen).TotalSeconds > 4) armed = null;
+                var seen = rows.Where(r => !onlyOn || !r.Off).ToList();
+                string s = armed + "|" + (int)(w.View.ActualWidth / 30) + "|" + string.Join(";", seen.Select(r => r.Id + r.Name + r.Info));
+                if (s == sig) return;      // rien de neuf : les boutons ne sont pas refaits sous la souris
+                sig = s;
+                list.Children.Clear();
+                if (seen.Count == 0) { list.Children.Add(new TextBlock { Text = onlyOn && rows.Count > 0 ? "Aucun serveur en route" : "Aucun serveur installé", Foreground = Ui.Faint, FontSize = 12, TextWrapping = TextWrapping.Wrap }); return; }
+                foreach (var row in seen)
+                {
+                    var r = row;
+                    var line = new DockPanel { Margin = new Thickness(0, 0, 0, 7) };
+                    var dot = new System.Windows.Shapes.Ellipse { Width = 8, Height = 8, Fill = r.Off ? Ui.Faint : r.Busy ? Orange : Ui.Green, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+                    line.Children.Add(dot);
+                    if (buttons && !r.Busy && (still || w.View.ActualWidth > 170))
+                    {
+                        Action<string, bool> say = (t, bad) => Say(note, r.Name + " : " + t, bad);
+                        var press = r.Off
+                            ? Mini("Démarrer", () => { if (!still && !editing) ServerAct(r.Id, "srvstart", say); }, true)
+                            : Mini(armed == r.Id ? "Confirmer ?" : "Arrêter", () =>
+                            {
+                                if (still || editing) return;
+                                if (armed != r.Id || (DateTime.Now - armedWhen).TotalSeconds > 4) { armed = r.Id; armedWhen = DateTime.Now; show(srvCache); return; }
+                                armed = null; ServerAct(r.Id, "srvstop", say); show(srvCache);
+                            }, false, "Arrêt propre, en deux clics");
+                        press.VerticalAlignment = VerticalAlignment.Center;
+                        DockPanel.SetDock(press, Dock.Right);
+                        line.Children.Add(press);
+                    }
+                    var mid = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+                    var nm = Ui.Label(r.Name, 12.5, r.Off ? Ui.Dim : Ui.Text, FontWeights.SemiBold); nm.TextTrimming = TextTrimming.CharacterEllipsis;
+                    var info = Ui.Label(r.Info, 11, Ui.Dim, FontWeights.Normal); info.TextTrimming = TextTrimming.CharacterEllipsis;
+                    mid.Children.Add(nm); mid.Children.Add(info);
+                    if (r.Players != null && r.Players.Count > 0) mid.ToolTip = string.Join(", ", r.Players.Select(p => p.Name));
+                    line.Children.Add(mid);
+                    list.Children.Add(line);
+                }
+            };
+            w.Tick = () => show(srvCache);
+            w.Demo = () => { sig = null; show(new List<SrvRow> {
+                new SrvRow { Id = "a", Name = "Valheim des potes", Info = ServerPlayers(3, 10) + "  ·  2,4 Go" }, new SrvRow { Id = "b", Name = "Zomboid B42", Info = "Démarrage…", Busy = true }, new SrvRow { Id = "c", Name = "Factorio", Info = "Éteint", Off = true } }); };
+            return w;
+        }
+
         /// <summary>Une action sur un serveur, en fond : démarrer, arrêter, redémarrer, sauvegarder, message.</summary>
         void ServerAct(string id, string act, Action<string, bool> say, string text = null)
         {
@@ -703,6 +869,24 @@ namespace MyDashboard.RegieApp
 
         // ---------------------------------------------------------------- infos
 
+        /// <summary>Ajoute une ligne à une note, comme la note rapide. Si elle est ouverte dans MyDashboard, ce qui y est tapé est d'abord enregistré. Rend le problème, ou null.</summary>
+        public static string AddToNote(string id, string line)
+        {
+            try
+            {
+                var p = NotesApp.Store.Pages.FirstOrDefault(x => x.Id == id);
+                if (p == null || p.IsBoard) return "Note introuvable.";
+                var mod = Shell.Current == null ? null : Shell.Current.AllModules.OfType<NotesApp.NotesModule>().FirstOrDefault();
+                var page = mod != null && mod.Built ? mod.View as NotesApp.NotesPage : null;
+                if (page != null) page.Flush();
+                NotesApp.NoteEditor.Append(p, line);
+                NotesApp.Store.Save();
+                if (page != null) page.Reload(p);
+                return null;
+            }
+            catch (Exception ex) { return "Ligne pas ajoutée : " + ex.Message; }
+        }
+
         Widget BuildNote(BlockPlace b)
         {
             string id = Widgets.Get(b, "note");
@@ -711,7 +895,34 @@ namespace MyDashboard.RegieApp
             var body = new TextBlock { Foreground = Ui.Dim, FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), LineHeight = 18 };
             var sp = new StackPanel();
             sp.Children.Add(title); sp.Children.Add(body);
-            var view = Shell_(new ScrollViewer { Content = sp, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, 12);
+            DateTime read = DateTime.MinValue;
+            Action refresh = null;
+            var scroll = new ScrollViewer { Content = sp, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            var dock = new DockPanel();
+            var add = SmallBox(double.NaN, "Ajoute cette ligne à la fin de la note");
+            add.Margin = new Thickness(0, 6, 0, 0);
+            var addRow = Hinted(add, "+ Ajouter une ligne, puis Entrée");
+            addRow.Cursor = Cursors.IBeam;
+            add.PreviewMouseLeftButtonDown += (s, e) => WantKeyboard();
+            addRow.MouseLeftButtonUp += (s, e) => e.Handled = true;   // écrire n'ouvre pas la note
+            add.KeyDown += (s, e) =>
+            {
+                if (e.Key != Key.Enter) return;
+                e.Handled = true;
+                string line = add.Text.Trim();
+                if (still || editing || line.Length == 0) return;
+                string problem = AddToNote(id, line);
+                if (problem != null) { Toast(new DiscordNotification { Title = "Note", Body = problem }); return; }   // le texte reste dans le champ
+                add.Text = "";
+                read = DateTime.MinValue; refresh();
+                scroll.ScrollToEnd();
+            };
+            DockPanel.SetDock(addRow, Dock.Bottom);
+            bool canAdd = id.Length > 0 && Widgets.Get(b, "ajout") != "0";
+            if (canAdd) dock.Children.Add(addRow);
+            dock.Children.Add(scroll);
+            var view = Shell_(dock, 12);
+            view.SizeChanged += (s, e) => addRow.Visibility = view.ActualHeight >= 110 ? Visibility.Visible : Visibility.Collapsed;
             view.Cursor = Cursors.Hand; view.ToolTip = "Clic : ouvrir la note dans MyDashboard";
             view.MouseLeftButtonUp += (s, e) =>
             {
@@ -727,8 +938,7 @@ namespace MyDashboard.RegieApp
                 catch { }
             };
             var w = new Widget { Place = b, View = view };
-            DateTime read = DateTime.MinValue;
-            w.Tick = () =>
+            w.Tick = refresh = () =>
             {
                 if ((DateTime.Now - read).TotalSeconds < 10) return;
                 read = DateTime.Now;
@@ -806,7 +1016,7 @@ namespace MyDashboard.RegieApp
         }
 
         /// <summary>Météo d'une ville par open-meteo.com (sans compte) : seul le nom de la ville est envoyé.</summary>
-        static string[] FetchWeather(string city)
+        static Forecast FetchWeather(string city)
         {
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
             var ser = new JavaScriptSerializer();
@@ -814,30 +1024,82 @@ namespace MyDashboard.RegieApp
             {
                 var geo = ser.Deserialize<Dictionary<string, object>>(wc.DownloadString("https://geocoding-api.open-meteo.com/v1/search?count=1&language=fr&name=" + Uri.EscapeDataString(city)));
                 object res;
-                if (!geo.TryGetValue("results", out res) || !(res is System.Collections.ArrayList) || ((System.Collections.ArrayList)res).Count == 0) return new[] { "?", "Ville introuvable", city };
+                if (!geo.TryGetValue("results", out res) || !(res is System.Collections.ArrayList) || ((System.Collections.ArrayList)res).Count == 0) return new Forecast { Now = "?", Sky = "Ville introuvable", City = city };
                 var place = (Dictionary<string, object>)((System.Collections.ArrayList)res)[0];
                 string lat = Convert.ToDouble(place["latitude"], CultureInfo.InvariantCulture).ToString("0.###", CultureInfo.InvariantCulture);
                 string lon = Convert.ToDouble(place["longitude"], CultureInfo.InvariantCulture).ToString("0.###", CultureInfo.InvariantCulture);
-                var fc = ser.Deserialize<Dictionary<string, object>>(wc.DownloadString("https://api.open-meteo.com/v1/forecast?timezone=auto&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&forecast_days=1&latitude=" + lat + "&longitude=" + lon));
-                var cur = (Dictionary<string, object>)fc["current"];
-                var day = (Dictionary<string, object>)fc["daily"];
-                double t = Convert.ToDouble(cur["temperature_2m"], CultureInfo.InvariantCulture);
-                int code = Convert.ToInt32(cur["weather_code"], CultureInfo.InvariantCulture);
-                double max = Convert.ToDouble(((System.Collections.ArrayList)day["temperature_2m_max"])[0], CultureInfo.InvariantCulture);
-                double min = Convert.ToDouble(((System.Collections.ArrayList)day["temperature_2m_min"])[0], CultureInfo.InvariantCulture);
-                return new[] { Math.Round(t) + " °C", WeatherText(code) + "  ·  " + Math.Round(min) + " / " + Math.Round(max) + " °C", Convert.ToString(place["name"]) };
+                return ParseForecast(wc.DownloadString("https://api.open-meteo.com/v1/forecast?timezone=auto&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min&forecast_days=5&latitude=" + lat + "&longitude=" + lon), Convert.ToString(place["name"]));
             }
+        }
+
+        public class WeatherDay { public DateTime Day; public int Code, Min, Max; }
+        public class Forecast { public string Now = "", Sky = "", City = ""; public int Code = -1; public List<WeatherDay> Days = new List<WeatherDay>(); }
+
+        /// <summary>La réponse d'open-meteo : le temps du moment et jusqu'à cinq jours. Un jour incomplet arrête la liste.</summary>
+        public static Forecast ParseForecast(string json, string city)
+        {
+            var fc = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(json);
+            var cur = (Dictionary<string, object>)fc["current"];
+            var day = (Dictionary<string, object>)fc["daily"];
+            Func<string, System.Collections.ArrayList> col = k => { object x; return day.TryGetValue(k, out x) ? x as System.Collections.ArrayList ?? new System.Collections.ArrayList() : new System.Collections.ArrayList(); };
+            var f = new Forecast { City = city, Code = Convert.ToInt32(cur["weather_code"], CultureInfo.InvariantCulture), Now = Math.Round(Convert.ToDouble(cur["temperature_2m"], CultureInfo.InvariantCulture)) + " °C" };
+            var dates = col("time"); var codes = col("weather_code"); var maxs = col("temperature_2m_max"); var mins = col("temperature_2m_min");
+            for (int i = 0; i < dates.Count && i < codes.Count && i < maxs.Count && i < mins.Count; i++)
+            {
+                DateTime d;
+                if (codes[i] == null || maxs[i] == null || mins[i] == null || !DateTime.TryParseExact(Convert.ToString(dates[i]), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out d)) break;
+                f.Days.Add(new WeatherDay { Day = d, Code = Convert.ToInt32(codes[i], CultureInfo.InvariantCulture), Max = (int)Math.Round(Convert.ToDouble(maxs[i], CultureInfo.InvariantCulture)), Min = (int)Math.Round(Convert.ToDouble(mins[i], CultureInfo.InvariantCulture)) });
+            }
+            f.Sky = WeatherText(f.Code) + (f.Days.Count > 0 ? "  ·  " + f.Days[0].Min + " / " + f.Days[0].Max + " °C" : "");
+            return f;
+        }
+
+        static string WeatherSign(int code)
+        {
+            if (code == 0) return "\u2600";
+            if (code >= 0 && code <= 2) return "\u26C5";
+            if (code == 3) return "\u2601";
+            if (code == 45 || code == 48) return "\U0001F32B";
+            if (code >= 95) return "\u26C8";
+            if ((code >= 71 && code <= 77) || code == 85 || code == 86) return "\u2744";
+            return code > 50 ? "\U0001F327" : "";
         }
 
         Widget BuildMeteo(BlockPlace b)
         {
             string city = Widgets.Get(b, "ville").Trim();
+            int days; int.TryParse(Widgets.Get(b, "jours"), out days);
             TextBlock v, l;
             var sp = Big(out v, out l, " ");
             var where = Ui.Label(city.Length > 0 ? city : "Météo", 10.5, Ui.Faint, FontWeights.Normal);
             where.HorizontalAlignment = HorizontalAlignment.Center;
             sp.Children.Add(where);
-            var w = new Widget { Place = b, View = Scaled(sp, v, l, 0.34) };
+            var next = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1, Margin = new Thickness(0, 8, 0, 0) };
+            FrameworkElement view;
+            if (days > 1)
+            {
+                v.FontSize = 24; l.FontSize = 11.5;
+                sp.Children.Add(next);
+                view = Shell_(Fit(sp, 2.6), 8);
+            }
+            else view = Scaled(sp, v, l, 0.34);
+            Action<Forecast> show = f =>
+            {
+                v.Text = f.Now; l.Text = f.Sky; where.Text = f.City;
+                next.Children.Clear();
+                if (days < 2) return;
+                foreach (var d in f.Days.Take(days))
+                {
+                    var one = new StackPanel { Margin = new Thickness(7, 0, 7, 0), ToolTip = WeatherText(d.Code) };
+                    var name = Ui.Label(d.Day.Date == DateTime.Today ? "auj." : d.Day.ToString("ddd", FrC), 10.5, Ui.Dim, FontWeights.SemiBold); name.HorizontalAlignment = HorizontalAlignment.Center;
+                    var sign = new TextBlock { Text = WeatherSign(d.Code), FontFamily = new FontFamily("Segoe UI Emoji"), FontSize = 17, Foreground = Ui.Text, HorizontalAlignment = HorizontalAlignment.Center };
+                    var temp = Ui.Label(d.Max + "°", 12, Ui.Text, FontWeights.SemiBold); temp.HorizontalAlignment = HorizontalAlignment.Center;
+                    var low = Ui.Label(d.Min + "°", 10.5, Ui.Faint, FontWeights.Normal); low.HorizontalAlignment = HorizontalAlignment.Center;
+                    one.Children.Add(name); one.Children.Add(sign); one.Children.Add(temp); one.Children.Add(low);
+                    next.Children.Add(one);
+                }
+            };
+            var w = new Widget { Place = b, View = view };
             DateTime read = DateTime.MinValue;
             bool busy = false;
             w.Tick = () =>
@@ -849,10 +1111,16 @@ namespace MyDashboard.RegieApp
                 {
                     busy = false; read = DateTime.Now;
                     if (t.Result == null) { if (v.Text == "—") l.Text = "Météo injoignable"; read = DateTime.Now.AddMinutes(-25); return; }
-                    v.Text = t.Result[0]; l.Text = t.Result[1]; where.Text = t.Result[2];
+                    show(t.Result);
                 }));
             };
-            w.Demo = () => { v.Text = "7 °C"; l.Text = "Peu nuageux  ·  3 / 9 °C"; if (city.Length == 0) where.Text = "Lille"; };
+            w.Demo = () =>
+            {
+                var f = new Forecast { Now = "7 °C", Sky = "Peu nuageux  ·  3 / 9 °C", City = city.Length == 0 ? "Lille" : city };
+                int[] sky = { 2, 61, 0, 3, 71 };
+                for (int i = 0; i < sky.Length; i++) f.Days.Add(new WeatherDay { Day = DateTime.Today.AddDays(i), Code = sky[i], Min = 3 - i, Max = 9 - i });
+                show(f);
+            };
             return w;
         }
 
@@ -863,9 +1131,9 @@ namespace MyDashboard.RegieApp
             var w = new Widget { Place = b, View = Scaled(sp, v, l, 0.38) };
             w.Tick = () =>
             {
+                if (WidgetTime.ShiftRef(b) == null && !still) { WidgetTime.Rebase(b, DateTime.Today); SaveWidgets(); }   // posé sans passer par les réglages
                 int shift; int.TryParse(Widgets.Get(b, "cette", "0"), out shift);
-                DateTime refDay;
-                if (!DateTime.TryParseExact(Widgets.Get(b, "ref"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out refDay)) refDay = DateTime.Today;
+                DateTime refDay = WidgetTime.ShiftRef(b) ?? DateTime.Today;
                 bool rev = Widgets.Get(b, "sens") == "1";
                 v.Text = WidgetTime.Shift(shift, refDay, rev, DateTime.Today);
                 l.Text = "Ensuite : " + WidgetTime.Shift(shift, refDay, rev, DateTime.Today.AddDays(7)).ToLower();
@@ -876,36 +1144,16 @@ namespace MyDashboard.RegieApp
         Widget BuildText(BlockPlace b)
         {
             string t = Widgets.Get(b, "nom");
-            string size = Widgets.Get(b, "taille");
-            var tb = new TextBlock
-            {
-                Text = t.Length > 0 ? t : "Texte libre", Foreground = t.Length > 0 ? Ui.Text : Ui.Faint, FontSize = 14, FontWeight = FontWeights.SemiBold,
-                TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, MaxWidth = 320
-            };
-            return new Widget { Place = b, View = Shell_(Fit(tb, size == "g" ? 6 : size == "p" ? 1.2 : 2.5)) };
+            var tb = FreeText(b, t.Length > 0 ? t : "Texte libre");
+            if (t.Length == 0) tb.Foreground = Ui.Faint;
+            return new Widget { Place = b, View = Shell_(Fit(tb, TextScale(b))) };
         }
 
+        /// <summary>L'image elle-même est dessinée par LookPlate (forme, cadre, opacité).</summary>
         Widget BuildImage(BlockPlace b)
         {
             string path = Widgets.Get(b, "img");
-            var view = Shell_(Hint(path.Length == 0 ? "Roue dentée : choisis une image" : "Image introuvable"), 0);
-            try
-            {
-                if (path.Length > 0 && File.Exists(path) && new FileInfo(path).Length < 40 * 1024 * 1024)
-                {
-                    var bmp = new BitmapImage();
-                    bmp.BeginInit();
-                    bmp.CacheOption = BitmapCacheOption.OnLoad;   // le fichier n'est pas gardé ouvert
-                    bmp.DecodePixelWidth = 900;
-                    bmp.UriSource = new Uri(path);
-                    bmp.EndInit();
-                    bmp.Freeze();
-                    view.Background = new ImageBrush(bmp) { Stretch = Stretch.UniformToFill };
-                    view.Child = null;
-                }
-            }
-            catch { }
-            return new Widget { Place = b, View = view };
+            return new Widget { Place = b, View = Shell_(Look.Picture(path) != null ? null : Hint(path.Length == 0 ? "Roue dentée : choisis une image" : "Image introuvable"), 0) };
         }
     }
 }

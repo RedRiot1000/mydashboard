@@ -133,6 +133,7 @@ namespace MyDashboard
                 new ServeursApp.ServeursModule(),
                 new GarageApp.GarageModule(),
                 new RegieApp.RegieModule(),
+                new AutomateApp.AutomateModule(),
                 new RustDiagApp.RustDiagModule(),
                 new SuggestionsApp.SuggestionsModule(),
             };

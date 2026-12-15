@@ -25,6 +25,18 @@ namespace MyDashboard.RegieApp
         const string StopWatchLabel = "Arrêter de regarder";
         const string PopoutLabel = "Passer en lecteur réduit";
         const string ExitFullscreenLabel = "Quitter le mode plein écran";
+        const string HideMembersLabel = "Masquer les membres";
+
+        /// <summary>Vrai = dans la fenêtre du stream, masquer la rangée de vignettes des membres sous l'image.</summary>
+        public Func<bool> HideMembers;
+
+        /// <summary>Vrai = la Régie montre tous les lives à la fois : la fenêtre de l'appel doit rester en grille, pas sur un seul live.</summary>
+        public Func<bool> Mosaic;
+        /// <summary>Où est le live de quelqu'un dans la fenêtre de l'appel (pixels, depuis le coin de l'image), et la taille qu'avait cette fenêtre.</summary>
+        public class Part { public IntPtr Hwnd; public string User; public int X, Y, W, H, WinW, WinH; }
+        /// <summary>Les lives regardés des autres, relus à chaque passage.</summary>
+        public volatile List<Part> Parts = new List<Part>();
+        string gridFor = "", partsLogged = ""; int gridTries;
 
         readonly Func<string> selfName;
         readonly Func<bool> enabled;
@@ -68,7 +80,7 @@ namespace MyDashboard.RegieApp
                 try
                 {
                     if (Pace.ShouldScan(open, known, voice)) Tick();
-                    else Publish(new List<string>());
+                    else { Parts = new List<Part>(); Publish(new List<string>()); }
                 }
                 catch (Exception ex) { Log("erreur : " + ex.Message); }
                 int wait = Pace.WatchDelay(open, known, voice, auto);
@@ -82,14 +94,19 @@ namespace MyDashboard.RegieApp
         {
             IntPtr main; List<IntPtr> popouts;
             FindWindows(out main, out popouts);
-            if (main == IntPtr.Zero) { Publish(new List<string>()); return; }
+            if (main == IntPtr.Zero) { Parts = new List<Part>(); Publish(new List<string>()); return; }
 
             // pas encore connecté : impossible d'écarter mon propre live, inutile de parcourir Discord (ça le ralentit)
             string self = selfName();
             if (string.IsNullOrEmpty(self)) return;
 
             var mainBtns = Buttons(main);
-            var popBtns = popouts.SelectMany(Buttons).ToList();
+            var popBtns = new List<Btn>();
+            var parts = new List<Part>();
+            foreach (var h in popouts) { var mine = Buttons(h); popBtns.AddRange(mine); parts.AddRange(PartsOf(h, mine, self)); }
+            Parts = parts;
+            var seen = string.Join(", ", parts.Select(x => x.User).OrderBy(x => x));
+            if (seen != partsLogged) { partsLogged = seen; Log("lives visibles dans la fenêtre : " + (seen.Length == 0 ? "aucun" : string.Join(", ", parts.Select(x => x.User + " " + x.W + "x" + x.H)))); }
             var all = mainBtns.Concat(popBtns).ToList();
             var tiles = all.Where(b => b.Name.StartsWith(TilePrefix)).ToList();
             var live = tiles.Select(b => b.Name.Substring(TilePrefix.Length).Trim())
@@ -115,12 +132,63 @@ namespace MyDashboard.RegieApp
             }
 
             // 2. Sortir le lecteur dans sa propre fenêtre (une fois ; si tu la fermes, elle ne revient pas avant le prochain live)
-            if (popouts.Count > 0) { popoutDone = true; return; }
+            if (popouts.Count > 0)
+            {
+                popoutDone = true;
+                var mos = Mosaic;
+                if (live.Count >= 2 && mos != null && mos())
+                {
+                    // plusieurs lives : s'il y en a un en grand, cliquer dessus ramène Discord à la grille (deux essais par série de lives)
+                    var key = string.Join("|", live.OrderBy(x => x));
+                    if (key != gridFor) { gridFor = key; gridTries = 0; }
+                    var shown = popBtns.Where(b => b.Name.StartsWith(TilePrefix) && b.Box.Width > 0 && b.Box.Height > 0).OrderByDescending(b => b.Box.Width * b.Box.Height).ToList();
+                    int others = shown.Select(b => b.Name.Substring(TilePrefix.Length).Trim()).Where(n => live.Contains(n, StringComparer.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+                    bool need = others < live.Count || StreamWall.NeedsGrid(live.Count, shown.Select(b => b.Box.Width * b.Box.Height).ToList());
+                    if (need && shown.Count > 0 && gridTries < 2) { gridTries++; Invoke(shown[0], "revenir à la grille pour voir les " + live.Count + " lives"); }
+                    return;
+                }
+                gridFor = "";
+                // dans la fenêtre du stream : mon propre partage ne doit jamais être celui affiché en grand
+                var big = popBtns.Where(b => b.Name.StartsWith(TilePrefix)).OrderByDescending(b => b.Box.Width * b.Box.Height).ToList();
+                if (big.Count > 0 && big[0].Name.Substring(TilePrefix.Length).Trim().Equals(self, StringComparison.OrdinalIgnoreCase))
+                {
+                    var other = big.FirstOrDefault(b => !b.Name.Substring(TilePrefix.Length).Trim().Equals(self, StringComparison.OrdinalIgnoreCase));
+                    if (other != null) { Invoke(other, "afficher le live d'un autre plutôt que le mien"); return; }
+                }
+                // … et pas de rangée de vignettes sous l'image
+                var hm = HideMembers;
+                if (hm != null && hm())
+                {
+                    var hide = popBtns.FirstOrDefault(b => b.Name == HideMembersLabel);
+                    if (hide != null) Invoke(hide, "masquer les vignettes des membres");
+                }
+                return;
+            }
             if (popoutDone || !mainBtns.Any(b => b.Name == StopWatchLabel)) return;
             var exitFs = mainBtns.FirstOrDefault(b => b.Name == ExitFullscreenLabel);
             if (exitFs != null) { Invoke(exitFs, "quitter le plein écran de Discord"); return; }
             var pop = mainBtns.FirstOrDefault(b => b.Name == PopoutLabel);
             if (pop != null) { Invoke(pop, "sortir le lecteur dans une fenêtre"); popoutDone = true; }
+        }
+
+        /// <summary>Les lives des autres dans une fenêtre de l'appel. Ceux qui attendent encore « Regarder le stream » n'ont pas d'image.</summary>
+        static List<Part> PartsOf(IntPtr h, List<Btn> btns, string self)
+        {
+            var res = new List<Part>();
+            RECT c; var o = new POINT();
+            if (!GetClientRect(h, out c) || !ClientToScreen(h, ref o)) return res;
+            int cw = c.Right - c.Left, ch = c.Bottom - c.Top;
+            foreach (var t in btns.Where(b => b.Name.StartsWith(TilePrefix)).OrderByDescending(b => b.Box.Width * b.Box.Height))
+            {
+                var user = t.Name.Substring(TilePrefix.Length).Trim();
+                if (user.Length == 0 || user.Equals(self, StringComparison.OrdinalIgnoreCase) || res.Any(x => x.User.Equals(user, StringComparison.OrdinalIgnoreCase))) continue;
+                if (btns.Any(b => b.Name == WatchLabel && Inside(b.Box, new[] { t }))) continue;
+                int x0 = (int)Math.Max(0, t.Box.X - o.X), y0 = (int)Math.Max(0, t.Box.Y - o.Y);
+                int x1 = (int)Math.Min(cw, t.Box.Right - o.X), y1 = (int)Math.Min(ch, t.Box.Bottom - o.Y);
+                if (t.Box.IsEmpty || x1 - x0 < 60 || y1 - y0 < 34) continue;
+                res.Add(new Part { Hwnd = h, User = user, X = x0, Y = y0, W = x1 - x0, H = y1 - y0, WinW = cw, WinH = ch });
+            }
+            return res;
         }
 
         static bool Inside(Rect r, IEnumerable<Btn> tiles)
@@ -158,7 +226,7 @@ namespace MyDashboard.RegieApp
                     {
                         var n = e.Current.Name;
                         if (string.IsNullOrEmpty(n)) continue;
-                        if (n.StartsWith(TilePrefix) || n == WatchLabel || n == StopWatchLabel || n == PopoutLabel || n == ExitFullscreenLabel)
+                        if (n.StartsWith(TilePrefix) || n == WatchLabel || n == StopWatchLabel || n == PopoutLabel || n == ExitFullscreenLabel || n == HideMembersLabel)
                             res.Add(new Btn { Name = n, Box = e.Current.BoundingRectangle, El = e });
                     }
                     catch { }
@@ -214,6 +282,9 @@ namespace MyDashboard.RegieApp
         }
 
         [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
+        [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
+        [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h, out RECT r);
+        [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr h, ref POINT p);
         delegate bool EnumProc(IntPtr h, IntPtr l);
         [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc p, IntPtr l);
         [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);

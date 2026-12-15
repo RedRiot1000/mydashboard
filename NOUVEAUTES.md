@@ -3,6 +3,25 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.7.1 — 15 décembre 2026
+- **Nouveau module : Automate.** Clics et touches automatiques (dont « tant que je garde le bouton enfoncé »), macros enregistrées et modifiables, remplacement de touches, profils par jeu. Arrêt d'urgence : Ctrl+F12. D'origine, il se retire quand un jeu protégé par un anti-triche est au premier plan.
+- **Régie : personnalise tout.** « Organiser » a maintenant trois onglets : Widgets, Personnaliser, Disposition.
+  - **Styles** : 42 styles prêts, les tiens à garder, « Au hasard », et copier / coller l'apparence d'un widget à l'autre (Ctrl+C, Ctrl+V).
+  - **Détails** : couleurs au nuancier, dégradés, images, motifs, cadres, formes, polices, effets et animations. 14 palettes colorent tout le tableau d'un clic.
+  - **Décor** : images, logos, textes, formes, et cadres qui entourent plusieurs widgets et les emmènent avec eux.
+  - **18 thèmes** pour l'ensemble du tableau.
+- **Régie : plusieurs dispositions en onglets.** Chacune peut s'ouvrir toute seule pour un jeu. Quatre tableaux tout prêts pour commencer, et partage d'un tableau par texte, sans tes données personnelles.
+- **Régie : les streams Discord.**
+  - **Tous les streams** : un widget qui range tout seul les partages d'écran de l'appel, le plus grand possible. Un clic sur l'un l'agrandit.
+  - Les streams sont maintenant recopiés en direct dans la Régie, sans la fenêtre de Discord par-dessus.
+- **Régie : des boutons de volumes.** « Régler les volumes » se règle dans le bouton : jeu, Discord, Spotify, navigateur et chaque appli ouverte. Deux modèles prêts : « InGame » et « Low Spotify ».
+- **Régie : autres widgets.** Musique en cours avec pochette, qui est en vocal, une personne du vocal, derniers messages Discord, tous mes serveurs, images par seconde (à activer), météo sur 3 ou 5 jours, logo.
+- **Régie : plus simple et plus sûre.**
+  - Annuler / rétablir, dupliquer, plusieurs widgets à la fois (Ctrl + clic), recherche, et « ✓ Enregistré » quand c'est gardé.
+  - Les alarmes sonnent même si leur widget n'est pas affiché, et un fichier de réglages illisible n'est plus écrasé.
+  - Elle travaille moins quand on ne la voit pas. Une case la laisse rangée au démarrage de Windows.
+- Pas encore vérifié en vrai : le découpage de plusieurs streams à la fois, les boutons de volumes et les clics envoyés par Automate. Les tests ne contrôlent que leur logique.
+
 ## 0.7.0 — 13 décembre 2026
 - **Régie : des petits widgets, un par chose.** La grille est deux fois plus fine, et le même widget se pose autant de fois que tu veux. Dans « Organiser », la palette est rangée par familles.
   - **Temps** : heure, date, chrono (avec tours), minuteurs en cours, compte à rebours vers une date, alarme, temps de jeu du jour.

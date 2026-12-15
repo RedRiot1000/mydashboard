@@ -77,6 +77,8 @@ namespace MyDashboard
             if (tlt >= 0 && tlt + 2 < args.Length) { ColisApp.PhoneTest.Run(args[tlt + 1], args[tlt + 2]); return; }
             int bat = Array.IndexOf(args, "--batteries-test");
             if (bat >= 0 && bat + 1 < args.Length) { BatteriesApp.SelfTest.Run(args[bat + 1]); return; }
+            int autoTest = Array.IndexOf(args, "--automate-test");
+            if (autoTest >= 0 && autoTest + 1 < args.Length) { AutomateApp.AutoTest.Run(args[autoTest + 1]); return; }
             int regieTest = Array.IndexOf(args, "--regie-test");
             if (regieTest >= 0 && regieTest + 1 < args.Length) { RegieApp.RegieTest.Run(args[regieTest + 1]); return; }
             int sct = Array.IndexOf(args, "--securite-test");
@@ -273,12 +275,13 @@ namespace MyDashboard
             StartPipeServer(shell);
             shell.Loaded += (s, e) =>
             {
-                RegieApp.RegieModule.AtStartup(shell, regieFlag);
+                RegieApp.RegieModule.AtStartup(shell, regieFlag, argList.Contains(Shell.BackgroundFlag));
                 RustDiagApp.RustDiagModule.AtStartup(shell);
                 ColisApp.Capture.AtStartup(shell);
                 CaptureApp.Capturer.AtStartup(shell);
                 SanteApp.SanteModule.AtStartup(shell);
                 BatteriesApp.BatteriesModule.AtStartup(shell);
+                AutomateApp.AutomateModule.AtStartup(shell);
                 NotesApp.NotesModule.AtStartup(shell);
                 SuggestionsApp.SuggestionsModule.AtStartup(shell);
                 CoffreApp.CoffreModule.AtStartup(shell);

@@ -20,7 +20,9 @@ namespace MyDashboard.RegieApp
         public const string Act = "act", Heure = "heure", Date = "date", Chrono = "chrono", Rebours = "rebours", Alarme = "alarme", Minuteurs = "minuteurs",
                             TempsJeu = "tempsjeu", Jeu = "jeu", Mesure = "mesure", Courbe = "courbe", VolGen = "volgen", VolApp = "volapp", Debit = "debit",
                             Disque = "disque", Batteries = "batteries", Temoin = "temoin", Serveur = "serveur", Note = "note", Veille = "veille",
-                            Meteo = "meteo", Poste = "poste", Texte = "texte", Image = "image", Groupe = "groupe";
+                            Meteo = "meteo", Poste = "poste", Texte = "texte", Image = "image", Groupe = "groupe", Morceau = "morceau", Logo = "logo",
+                            Salon = "salon", Personne = "personne", Stream = "stream", Mur = "mur", Msgs = "msgs", SrvList = "srvs",
+                            Cadre = "cadre", Forme = "forme";
 
         static WDef D(string kind, string title, string family, int w, int h) { return new WDef { Kind = kind, Title = title, Family = family, W = w, H = h }; }
 
@@ -33,14 +35,18 @@ namespace MyDashboard.RegieApp
             D(Jeu, "Jeu en cours", "Jeu", 6, 3), D(Mesure, "Mesure", "Jeu", 3, 3), D(Courbe, "Courbe", "Jeu", 6, 3),
             D(VolGen, "Volume général", "Son", 8, 3), D(VolApp, "Volume d'une appli", "Son", 8, 3),
             D(Debit, "Débit internet", "PC", 5, 3), D(Disque, "Espace libre", "PC", 5, 3), D(Batteries, "Batteries", "PC", 6, 5), D(Temoin, "Témoin de blocage", "PC", 6, 3),
-            D(Serveur, "Un serveur", "Serveurs", 6, 5),
+            D(Serveur, "Un serveur", "Serveurs", 6, 5), D(SrvList, "Tous mes serveurs", "Serveurs", 7, 6),
             D(Note, "Note épinglée", "Infos", 6, 6), D(Veille, "Veille de sites", "Infos", 8, 6), D(Meteo, "Météo", "Infos", 5, 4), D(Poste, "Poste de la semaine", "Infos", 5, 3),
-            D(Texte, "Texte libre", "Infos", 6, 2), D(Image, "Image", "Infos", 6, 6),
+            D(Texte, "Texte libre", "Décor", 6, 2), D(Image, "Image", "Décor", 6, 6), D(Forme, "Forme", "Décor", 3, 4), D(Cadre, "Cadre", "Décor", 8, 8),
+            D(Morceau, "Musique en cours", "Son", 8, 5), D(Logo, "Logo", "Décor", 2, 3),
+            D(Salon, "Qui est en vocal", "Discord", 6, 6), D(Personne, "Une personne du vocal", "Discord", 7, 3), D(Mur, "Tous les streams", "Discord", 14, 12), D(Stream, "Un stream", "Discord", 10, 9), D(Msgs, "Derniers messages", "Discord", 7, 6),
         };
+
+        static string OneLine(string s) { return s.Replace("\r", "").Replace('\n', ' '); }
 
         public static WDef Def(string kind) { return All.FirstOrDefault(d => d.Kind == kind); }
 
-        public static readonly string[] Families = { "Blocs", "Groupes", "Temps", "Jeu", "Son", "PC", "Serveurs", "Infos" };
+        public static readonly string[] Families = { "Blocs", "Groupes", "Temps", "Jeu", "Son", "Discord", "PC", "Serveurs", "Infos", "Décor" };
 
         public static string Get(BlockPlace b, string key, string def = "")
         {
@@ -51,7 +57,7 @@ namespace MyDashboard.RegieApp
         static readonly string[][] Measures =
         {
             new[] { "ping", "Ping Internet" }, new[] { "box", "Ping de la box" }, new[] { "gpu", "Charge de la carte graphique" }, new[] { "gpuc", "Température carte graphique" },
-            new[] { "cpuc", "Température processeur" }, new[] { "ram", "Mémoire libre" }, new[] { "vram", "Mémoire graphique" }, new[] { "cpu", "Charge du processeur" },
+            new[] { "cpuc", "Température processeur" }, new[] { "ram", "Mémoire libre" }, new[] { "vram", "Mémoire graphique" }, new[] { "cpu", "Charge du processeur" }, new[] { "fps", "Images par seconde" },
         };
         public static string MeasureLabel(string m) { var x = Measures.FirstOrDefault(z => z[0] == m); return x == null ? "Mesure" : x[1]; }
         public static string MeasureShort(string m)
@@ -59,7 +65,7 @@ namespace MyDashboard.RegieApp
             switch (m)
             {
                 case "ping": return "Internet"; case "box": return "Box"; case "gpu": return "Graphique"; case "gpuc": return "T° graph.";
-                case "cpuc": return "T° proc."; case "ram": return "RAM libre"; case "vram": return "VRAM"; case "cpu": return "Processeur";
+                case "cpuc": return "T° proc."; case "ram": return "RAM libre"; case "vram": return "VRAM"; case "cpu": return "Processeur"; case "fps": return "Images/s";
             }
             return "";
         }
@@ -74,10 +80,14 @@ namespace MyDashboard.RegieApp
                 case Mesure: return MeasureLabel(Get(b, "m", "ping"));
                 case Courbe: return Get(b, "m") == "temp" ? "Courbe de température" : "Courbe du ping";
                 case VolApp: return Get(b, "app").Length > 0 ? "Volume : " + Get(b, "app") : "Volume d'une appli";
+                case Salon: return Get(b, "vus") == "parle" ? "Qui parle" : "Qui est en vocal";
+                case Personne: return Get(b, "pn").Length > 0 ? "Vocal : " + Get(b, "pn") : "Une personne du vocal";
                 case Disque: return "Espace libre " + Get(b, "d", "C") + ":";
                 case Groupe: return Get(b, "titre").Length > 0 ? "Groupe : " + Get(b, "titre") : "Groupe";
+                case Cadre: return Get(b, "lktit").Length > 0 ? "Cadre : " + Get(b, "lktit") : "Cadre";
+                case Forme: return Get(b, "nom").Length > 0 ? OneLine(Get(b, "nom")) : (Look.Shapes.FirstOrDefault(s => s.Split('|')[0] == Get(b, "f", "rond")) ?? "|Forme").Split('|')[1];
                 case Rebours: case Alarme: case Chrono: case Texte:
-                    return Get(b, "nom").Length > 0 ? Get(b, "nom") : Def(kind).Title;
+                    return Get(b, "nom").Length > 0 ? OneLine(Get(b, "nom")) : Def(kind).Title;
             }
             var d = Def(kind);
             return d == null ? b.Id : d.Title;
@@ -112,27 +122,63 @@ namespace MyDashboard.RegieApp
             l.Add(P(Courbe, "Courbe de température", "Jeu", "Carte graphique, 60 dernières mesures", "m", "temp"));
             l.Add(P(VolGen, "Volume général", "Son", "Le volume de la sortie, avec sa sourdine"));
             l.Add(P(VolApp, "Volume d'une appli", "Son", "Le volume d'une seule appli (Discord, le jeu, le navigateur…)"));
+            l.Add(P(Salon, "Qui est en vocal", "Discord", "Les gens de ton salon, avec un contour vert quand ils parlent"));
+            l.Add(P(Salon, "Ronds des gens en vocal", "Discord", "Seulement les photos, pour prendre peu de place", "style", "rond", "titre", "0"));
+            l.Add(P(Salon, "Qui parle", "Discord", "Seulement ceux qui parlent en ce moment", "vus", "parle", "titre", "0"));
+            l.Add(P(Personne, "Une personne du vocal", "Discord", "Une personne au choix : si elle parle, et son volume chez toi"));
+            l.Add(P(Mur, "Tous les streams", "Discord", "Tous les partages d'écran de l'appel, rangés tout seuls le plus grand possible. Un clic sur l'un l'agrandit"));
+            l.Add(P(Stream, "Un stream", "Discord", "Un seul stream, avec des flèches pour en changer. Pose-en plusieurs pour les ranger à ton idée"));
+            l.Add(P(Msgs, "Derniers messages", "Discord", "Les notifications Discord reçues depuis l'ouverture"));
+            l.Add(P(Msgs, "Le dernier message", "Discord", "Une seule notification, pour prendre peu de place", "nb", "1"));
             l.Add(P(Debit, "Débit internet", "PC", "Ce que le PC reçoit et envoie en ce moment"));
             l.Add(P(Disque, "Espace libre", "PC", "L'espace libre d'un disque", "d", "C"));
             l.Add(P(Batteries, "Batteries", "PC", "Casque, manette, souris : ce que le module Batteries a relevé"));
             l.Add(P(Temoin, "Témoin de blocage", "PC", "Allumé ou éteint (PC à Jour)"));
             l.Add(P(Serveur, "Un serveur", "Serveurs", "Un de tes serveurs : état, joueurs, démarrer, arrêter"));
+            l.Add(P(SrvList, "Tous mes serveurs", "Serveurs", "Une ligne par serveur : état, joueurs, démarrer ou arrêter"));
             l.Add(P(Note, "Note épinglée", "Infos", "Le texte d'une de tes notes"));
             l.Add(P(Veille, "Veille de sites", "Infos", "Les derniers changements trouvés"));
             l.Add(P(Meteo, "Météo", "Infos", "Le temps qu'il fait dans ta ville (open-meteo.com)"));
+            l.Add(P(Meteo, "Météo sur cinq jours", "Infos", "Le temps qu'il fait, et les prochains jours (open-meteo.com)", "jours", "5"));
             l.Add(P(Poste, "Poste de la semaine", "Infos", "Matin, après-midi ou nuit, selon ta rotation"));
-            l.Add(P(Texte, "Texte libre", "Infos", "Un titre, un pense-bête"));
-            l.Add(P(Image, "Image", "Infos", "Une image de ton PC"));
+            l.Add(P(Texte, "Texte libre", "Décor", "Un titre, un pense-bête"));
+            l.Add(P(Image, "Image", "Décor", "Une image de ton PC"));
+            l.Add(P(Logo, "Logo Discord", "Décor", "Un logo seul, à poser entre les widgets", "lklogo", "discord"));
+            l.Add(P(Logo, "Logo Spotify", "Décor", "Un logo seul, à poser entre les widgets", "lklogo", "spotify"));
+            l.Add(P(Logo, "Logo au choix", "Décor", "Une image ou l'icône d'un programme", "lklogo", "fichier"));
+            l.Add(P(Cadre, "Cadre", "Décor", "Un cadre posé derrière les widgets. Le déplacer emmène ce qu'il entoure."));
+            foreach (var sh in Look.Shapes) l.Add(P(Forme, sh.Split('|')[1], "Décor", "Une forme, avec un texte dedans si tu veux", "f", sh.Split('|')[0]));
+            l.Add(P(Morceau, "Musique en cours", "Son", "Titre, artiste et avancement de ce qui joue : Spotify, navigateur, VLC…"));
             return l;
         }
 
         static OptDef O(string key, string label, string type, string hint = null, params string[] choices) { return new OptDef { Key = key, Label = label, Type = type, Hint = hint, Choices = choices }; }
 
-        /// <summary>Les réglages d'un exemplaire.</summary>
+        /// <summary>Les réglages d'un exemplaire : les siens, puis l'apparence (fond, cadre, logo), commune à tous.</summary>
         public static List<OptDef> Options(BlockPlace b)
+        {
+            var l = OptionsCore(b);
+            l.AddRange(Look.Options(Blocks.KindOf(b.Id)));
+            return l;
+        }
+
+        static List<OptDef> OptionsCore(BlockPlace b)
         {
             switch (Blocks.KindOf(b.Id))
             {
+                case Morceau: return new List<OptDef>
+                {
+                    O("src", "Source", "choice", null, "|Ce qui joue (Spotify, navigateur, VLC…)", "spotify|Spotify seulement"),
+                    O("poch", "Pochette", "choice", "Si l'appli en donne une, et si le widget est assez large.", "|Affichée", "0|Cachée"),
+                    O("art", "Artiste", "choice", null, "|Affiché", "0|Caché"),
+                    O("barre", "Barre d'avancement", "choice", null, "|Affichée", "0|Cachée"),
+                    O("temps", "Temps écoulé et durée", "choice", null, "|Affichés", "0|Cachés"),
+                    O("btn", "Boutons précédent, pause, suivant", "choice", null, "|Cachés", "1|Affichés"),
+                    O("app", "Nom de l'appli", "choice", null, "|Caché", "1|Affiché"),
+                    O("al", "Alignement", "choice", null, "|Centré", "g|À gauche"),
+                    O("cb", "Couleur de la barre", "choice", null, new[] { "|Vert Spotify" }.Concat(Look.Named).ToArray()),
+                    O("cbx", "Barre : couleur précise", "text", "Code couleur, par exemple #FF8800."),
+                };
                 case Act: return Acts.Options(b);
                 case Heure: return new List<OptDef> { O("sec", "Secondes", "choice", null, "|Sans", "1|Avec") };
                 case Chrono: return new List<OptDef> { O("nom", "Nom", "text") };
@@ -140,17 +186,44 @@ namespace MyDashboard.RegieApp
                 case Alarme: return new List<OptDef> { O("nom", "Nom", "text"), O("h", "Heure", "text", "Exemple : 21:20"), O("on", "État", "choice", null, "|Allumée", "0|Éteinte") };
                 case Mesure: return new List<OptDef> { O("m", "Mesure", "choice", null, Measures.Select(m => m[0] + "|" + m[1]).ToArray()) };
                 case Courbe: return new List<OptDef> { O("m", "Courbe", "choice", null, "ping|Ping", "temp|Température de la carte graphique") };
+                case Salon: return new List<OptDef>
+                {
+                    O("vus", "Afficher", "choice", null, "|Tout le monde", "parle|Seulement ceux qui parlent"),
+                    O("style", "Présentation", "choice", null, "|Photo et nom", "rond|Photos seulement", "nom|Noms seulement"),
+                    O("titre", "Nom du salon", "choice", null, "|Affiché", "0|Caché"),
+                    O("moi", "Toi", "choice", null, "|Affiché", "0|Caché"),
+                };
+                case Personne: return new List<OptDef> { O("qui", "Personne", "pick:membre", "Les gens de ton salon en ce moment. Elle reste choisie quand elle n'est plus là.") };
+                case Mur: return new List<OptDef>
+                {
+                    O("style", "Rangement", "choice", "Dans tous les cas, un clic sur une image la met en grand ; un deuxième clic revient au rangement normal.", "|Automatique (le plus grand possible)", "grand|Un grand, les autres en petit", "cote|Côte à côte", "pile|L'un sous l'autre"),
+                    O("noms", "Nom sous chaque image", "choice", null, "|Affiché", "0|Caché"),
+                };
+                case Stream: return new List<OptDef>
+                {
+                    O("n", "Stream affiché", "choice", "Dans l'ordre où ils se sont ouverts. Les flèches du widget en changent jusqu'à ce que le stream se ferme.", "|Le premier libre", "1|Toujours le 1er", "2|Toujours le 2e", "3|Toujours le 3e", "4|Toujours le 4e"),
+                    O("barre", "Barre sous l'image (nom et flèches)", "choice", null, "|Affichée", "0|Cachée"),
+                };
+                case Msgs: return new List<OptDef>
+                {
+                    O("nb", "Nombre de messages", "choice", null, "|Les dix derniers", "1|Le dernier", "3|Les trois derniers", "5|Les cinq derniers"),
+                    O("aff", "Afficher", "choice", "Le nom seul évite de montrer le texte pendant un partage d'écran.", "|Nom et message", "nom|Nom seulement"),
+                };
                 case VolApp: return new List<OptDef> { O("app", "Appli", "pick:app", "Les applis qui font du son en ce moment") };
                 case Disque: return new List<OptDef> { O("d", "Disque", "pick:drive") };
+                case SrvList: return new List<OptDef> { O("vus", "Afficher", "choice", null, "|Tous", "on|Seulement ceux qui tournent"), O("btn", "Boutons démarrer et arrêter", "choice", null, "|Affichés", "0|Cachés") };
                 case Serveur: return new List<OptDef> { O("srv", "Serveur", "pick:server") };
-                case Note: return new List<OptDef> { O("note", "Note", "pick:note") };
-                case Meteo: return new List<OptDef> { O("ville", "Ville", "text", "La ville est envoyée à open-meteo.com pour avoir la météo") };
+                case Note: return new List<OptDef> { O("note", "Note", "pick:note"), O("ajout", "Champ pour ajouter une ligne", "choice", null, "|Affiché", "0|Caché") };
+                case Meteo: return new List<OptDef> { O("ville", "Ville", "text", "La ville est envoyée à open-meteo.com pour avoir la météo"), O("jours", "Prévisions", "choice", null, "|Aujourd'hui seulement", "3|Trois jours", "5|Cinq jours") };
                 case Poste: return new List<OptDef>
                 {
                     O("cette", "Cette semaine, je suis de", "choice", null, "0|Matin", "1|Après-midi", "2|Nuit"),
                     O("sens", "La semaine suivante", "choice", null, "|Matin → Après-midi → Nuit", "1|Matin → Nuit → Après-midi"),
                 };
-                case Texte: return new List<OptDef> { O("nom", "Texte", "text"), O("taille", "Taille", "choice", null, "|Normale", "g|Grande", "p|Petite") };
+                case Texte: return new List<OptDef> { O("nom", "Texte", "text"), O("taille", "Taille", "choice", null, "|Normale", "g|Grande", "p|Petite"), O("al", "Alignement", "choice", null, "|Au centre", "g|À gauche", "d|À droite") };
+                case Forme: return new List<OptDef> { O("f", "Forme", "choice", null, Look.Shapes), O("ico", "Icône", "choice", null, new[] { "|Aucune" }.Concat(Look.Icons).ToArray()), O("nom", "Texte", "text"), O("taille", "Taille", "choice", null, "|Normale", "g|Grande", "p|Petite"),
+                                                      O("al", "Alignement", "choice", null, "|Au centre", "g|À gauche", "d|À droite"), O("rot", "Tourner", "choice", null, "|0°", "45|45°", "90|90°", "135|135°", "180|180°", "270|270°") };
+                case Cadre: return new List<OptDef> { O("mob", "Quand on le déplace", "choice", null, "|Il emmène ce qu'il entoure", "0|Il bouge seul") };
                 case Image: return new List<OptDef> { O("img", "Image", "file") };
             }
             return new List<OptDef>();
@@ -186,12 +259,14 @@ namespace MyDashboard.RegieApp
             A("lastclip", "Ouvrir le dernier clip", "Dernier clip", "", "Capture"), A("lastshot", "Ouvrir la dernière capture", "Dern. capture", "", "Capture"),
             A("dossierclips", "Ouvrir le dossier des clips", "Clips", "", "Capture"), A("dossiershots", "Ouvrir le dossier des captures", "Captures", "", "Capture"),
             A("lienshot", "Envoyer la dernière capture et copier le lien", "Lien capture", "", "Capture", "L'image part sur l'hébergeur de Colis : le lien est public."),
+            A("lienclip", "Envoyer le dernier clip et copier le lien", "Lien clip", "\uE71B", "Capture", "La vidéo part sur l'hébergeur de Colis (1 Go au plus, gardée 3 jours) : le lien est public.", null, null, true),
             // ---- son et Discord
             A("micro", "Couper / remettre mon micro", "Micro", "", "Son et Discord"), A("casque", "Couper / remettre mon casque", "Casque", "", "Son et Discord"),
             A("tous100", "Tout le vocal à 100 %", "Tous 100 %", "", "Son et Discord"),
             A("mutegen", "Sourdine générale", "Sourdine", "", "Son et Discord"),
             A("volplus", "Volume général +", "Vol +", "", "Son et Discord"), A("volmoins", "Volume général −", "Vol −", "", "Son et Discord"),
             A("muteapp", "Couper / remettre le son d'une appli", "Couper", "", "Son et Discord", null, "pick:app", "Appli"),
+            A(Mix.Id, "Régler les volumes (jeu, Discord, Spotify…)", "Volumes", "\uE9E9", "Son et Discord", "Décoche une ligne pour ne pas toucher à cette appli. Une appli ouverte après coup prend aussi son volume.", "mix", "Volumes mis par ce bouton"),
             A("preset", "Appliquer un préréglage de volume", "Préréglage", "", "Son et Discord", null, "pick:preset", "Préréglage"),
             A("seul", "Couper tout sauf le jeu", "Jeu seul", "", "Son et Discord"),
             A("sortie", "Changer de sortie audio", "Sortie", "", "Son et Discord", "Passe à la sortie suivante (casque, enceintes, écran)."),
@@ -225,7 +300,12 @@ namespace MyDashboard.RegieApp
             A("toutreduire", "Tout réduire sauf la fenêtre active", "Réduire", "", "Fenêtres", "Sur l'écran principal seulement."),
             // ---- MyDashboard
             A("outil", "Ouvrir un outil de MyDashboard", "Outil", "", "MyDashboard", null, "pick:tool", "Outil"),
+            A("autoregle", "Lancer / arrêter une règle d'Automate", "Automate", "\uE962", "MyDashboard", "Clic automatique, touches ou macro du module Automate. Lancée depuis MyDashboard, elle part après 3 secondes.", "pick:autorule", "Règle"),
+            A("autostop", "Tout arrêter (Automate)", "Stop auto", "\uE71A", "MyDashboard"),
+            A("veillesites", "Vérifier tous les sites de la Veille", "Vérif. sites", "\uE72C", "MyDashboard"),
+            A("analysepc", "Ouvrir PC à Jour et relancer l'analyse", "Analyse PC", "\uE9D9", "MyDashboard", "Rien n'est installé sans ton clic."),
             A("note", "Nouvelle note rapide", "Note", "", "MyDashboard"),
+            A("page", "Ouvrir une disposition", "Disposition", "\uE7C3", "MyDashboard", null, "pick:page", "Disposition"), A("pagesuiv", "Disposition suivante", "Suivante", "\uE72A", "MyDashboard"),
             A("dispo", "Changer de disposition", "Disposition", "", "MyDashboard", null, "pick:dispo", "Disposition"),
             A("minuteur", "Lancer un minuteur", "Minuteur", "", "MyDashboard", "Durée : 20 (minutes), 2:30, 1h15, 90s.", "text", "Durée", false, false, "Nom (facultatif)"),
             // ---- ouvrir et lancer
@@ -242,7 +322,13 @@ namespace MyDashboard.RegieApp
 
         public static List<PalItem> Palette()
         {
-            return All.Select(a => new PalItem { Kind = Widgets.Act, Title = a.Title, Family = a.Family, Tip = a.Tip, Opt = new Dictionary<string, string> { { "a", a.Id } } }).ToList();
+            return All.Where(a => a.Id != "dispo").Select(a => new PalItem { Kind = Widgets.Act, Title = a.Title, Family = a.Family, Tip = a.Tip, Opt = new Dictionary<string, string> { { "a", a.Id } } })
+                .Concat(new[] { Volumes("InGame", "Jeu et Discord à fond, Spotify et navigateur à 0", Mix.InGame), Volumes("Low Spotify", "Jeu et Discord à fond, Spotify à 20 %, navigateur à 0", Mix.LowMusic) }).ToList();
+        }
+
+        static PalItem Volumes(string name, string tip, string mix)
+        {
+            return new PalItem { Kind = Widgets.Act, Title = "Volumes « " + name + " »", Family = "Son et Discord", Tip = tip, Opt = new Dictionary<string, string> { { "a", Mix.Id }, { "p", mix }, { "pn", Mix.Text(mix) }, { "nom", name } } };
         }
 
         /// <summary>Le texte du bouton : celui choisi, sinon celui de l'action (avec ce qu'elle vise quand c'est court).</summary>
@@ -255,7 +341,7 @@ namespace MyDashboard.RegieApp
             string p = Widgets.Get(b, "pn", Widgets.Get(b, "p"));   // pn = nom lisible de ce qui est choisi (serveur, préréglage…)
             if (d.Id == "minuteur" && p.Length > 0) return Widgets.Get(b, "p2").Length > 0 ? Widgets.Get(b, "p2") : "Min. " + p;
             if (d.Id == "eteindredans" && p.Length > 0) return "Éteindre " + p + " min";
-            if ((d.Id == "preset" || d.Id == "dispo" || d.Id == "outil" || d.Id == "muteapp") && p.Length > 0) return p;
+            if ((d.Id == "preset" || d.Id == "dispo" || d.Id == "page" || d.Id == "outil" || d.Id == "muteapp") && p.Length > 0) return p;
             return d.Short;
         }
 
@@ -410,6 +496,54 @@ namespace MyDashboard.RegieApp
         }
     }
 
+    /// <summary>Les alarmes posées sur le tableau, affichées ou non : celles des dispositions « au repos » et « en jeu », et celles rangées dans un groupe.</summary>
+    public static class Alarms
+    {
+        public class Due { public string Name; public int Minutes; }
+
+        static IEnumerable<BlockPlace> Of(List<BlockPlace> list)
+        {
+            foreach (var b in list ?? new List<BlockPlace>())
+            {
+                if (b == null || b.Hidden) continue;
+                string kind = Blocks.KindOf(b.Id);
+                if (kind == Widgets.Alarme) yield return b;
+                else if (kind == Widgets.Groupe)
+                {
+                    string items = Widgets.Get(b, "items");
+                    if (items.IndexOf(Widgets.Alarme + "#", StringComparison.Ordinal) < 0) continue;
+                    foreach (var k in Groups.Parse(items)) if (Blocks.KindOf(k.Id) == Widgets.Alarme) yield return k;
+                }
+            }
+        }
+
+        /// <summary>Les alarmes à faire sonner maintenant, notées comme sonnées (à l'appelant d'enregistrer). La même alarme posée dans les deux
+        /// dispositions ne sonne qu'une fois, et c'est celle du tableau affiché (« gameFirst ») qui dit si elle est allumée.</summary>
+        public static List<Due> Check(Config c, DateTime now, bool gameFirst) { return Check(c, now, gameFirst ? Pages.Game : Pages.Rest(c)); }
+
+        /// <summary>« shown » : la page affichée ; les alarmes des autres pages sonnent aussi.</summary>
+        public static List<Due> Check(Config c, DateTime now, string shown)
+        {
+            var res = new List<Due>();
+            var lists = Pages.Keys(c, true).OrderBy(k => k == shown ? 0 : 1).Select(k => k == Pages.Main ? c.Layout : k == Pages.Game ? c.LayoutGame : Pages.Find(c, k).Blocks).ToList();
+            if (c.AlarmRang == null) c.AlarmRang = new Dictionary<string, string>();
+            var seen = new HashSet<string>();
+            string today = now.ToString("yyyy-MM-dd");
+            foreach (var b in lists.SelectMany(Of))
+            {
+                int min = WidgetTime.ParseClock(Widgets.Get(b, "h"));
+                string name = Widgets.Get(b, "nom"), key = min + "|" + name.Trim().ToLowerInvariant(), last;
+                if (min < 0 || !seen.Add(key) || Widgets.Get(b, "on") == "0") continue;
+                c.AlarmRang.TryGetValue(key, out last);
+                if (!WidgetTime.AlarmDue(min, now, last ?? "")) continue;
+                foreach (var old in c.AlarmRang.Where(x => x.Value != today).Select(x => x.Key).ToList()) c.AlarmRang.Remove(old);
+                c.AlarmRang[key] = today;
+                res.Add(new Due { Name = name.Length > 0 ? name : "Alarme", Minutes = min });
+            }
+            return res;
+        }
+    }
+
     /// <summary>Dates des widgets : compte à rebours, alarme, poste de la semaine.</summary>
     public static class WidgetTime
     {
@@ -461,11 +595,29 @@ namespace MyDashboard.RegieApp
         static readonly string[] Shifts = { "Matin", "Après-midi", "Nuit" };
 
         /// <summary>Le poste d'une semaine : celui choisi pour la semaine de référence, puis la rotation (0 : matin → après-midi → nuit ; 1 : l'inverse).</summary>
-        public static string Shift(int refShift, DateTime refMonday, bool reverse, DateTime day)
+        public static string Shift(int refShift, DateTime refMonday, bool reverse, DateTime day) { return Shifts[ShiftIndex(refShift, refMonday, reverse, day)]; }
+
+        public static int ShiftIndex(int refShift, DateTime refMonday, bool reverse, DateTime day)
         {
             int weeks = (int)Math.Round((Monday(day) - Monday(refMonday)).TotalDays / 7.0);
-            int i = ((refShift + (reverse ? -weeks : weeks)) % 3 + 3) % 3;
-            return Shifts[i];
+            return ((refShift + (reverse ? -weeks : weeks)) % 3 + 3) % 3;
+        }
+
+        /// <summary>La semaine de référence du widget « poste », ou null si elle n'a jamais été notée.</summary>
+        public static DateTime? ShiftRef(BlockPlace b)
+        {
+            DateTime d;
+            return DateTime.TryParseExact(Widgets.Get(b, "ref"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out d) ? (DateTime?)d : null;
+        }
+
+        /// <summary>Ramène le réglage du poste à la semaine en cours, sans changer la rotation : « cette semaine » dit alors vrai dans les réglages,
+        /// et les enregistrer (même pour une couleur) ne décale plus rien. Jamais réglé : la semaine en cours devient la référence.</summary>
+        public static void Rebase(BlockPlace b, DateTime today)
+        {
+            int shift; int.TryParse(Widgets.Get(b, "cette", "0"), out shift);
+            var at = ShiftRef(b);
+            if (at != null) b.Opt["cette"] = ShiftIndex(shift, at.Value, Widgets.Get(b, "sens") == "1", today).ToString(CultureInfo.InvariantCulture);
+            b.Opt["ref"] = Monday(today).ToString("yyyy-MM-dd");
         }
     }
 }

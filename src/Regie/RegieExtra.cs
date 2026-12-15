@@ -91,8 +91,14 @@ namespace MyDashboard.RegieApp
 
         void PlayRing()
         {
-            if (still || config.TimerSound == 2) return;
-            if (config.TimerSound == 1) { try { System.Media.SystemSounds.Exclamation.Play(); } catch { } return; }
+            if (!still) PlaySound(config.TimerSound);
+        }
+
+        /// <summary>La sonnerie choisie : 0 = trois bips, 1 = son de Windows, 2 = aucun son.</summary>
+        public static void PlaySound(int kind)
+        {
+            if (kind == 2) return;
+            if (kind == 1) { try { System.Media.SystemSounds.Exclamation.Play(); } catch { } return; }
             Task.Run(() => { try { for (int i = 0; i < 3; i++) { Console.Beep(988, 180); Thread.Sleep(90); } } catch { } });
         }
 

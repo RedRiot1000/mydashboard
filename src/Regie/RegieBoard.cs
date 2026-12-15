@@ -48,6 +48,9 @@ namespace MyDashboard.RegieApp
         TextBlock streamsEmpty, streamsTitle, streamsHint;
         Grid streamArea;
         readonly StreamTiler tiler = new StreamTiler();
+        readonly StreamMirror mirror = new StreamMirror();
+        volatile bool streamsShown;   // le bloc Streams est sur le tableau (lu aussi par le fil qui surveille Discord)
+        bool mirrorRefused;   // Windows a refusé la copie : on revient à la fenêtre collée
         DiscordWatcher watcher;
         readonly HashSet<string> liveUsers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         // volume
@@ -61,7 +64,7 @@ namespace MyDashboard.RegieApp
         Grid overlay;
         readonly List<DispatcherTimer> timers = new List<DispatcherTimer>();
 
-        class MemberRow { public VoiceMember Data; public Grid Row; public Ellipse Ring; public StackPanel Badges; public TextBlock Name; public FrameworkElement Box, Extra; public VolumeBar Vol; public TextBlock VolPct; public bool LocalMute; }
+        class MemberRow { public VoiceMember Data; public Grid Row; public Ellipse Ring; public StackPanel Badges; public TextBlock Name; public FrameworkElement Box, Extra; public VolumeBar Vol; public TextBlock VolPct, Cut; public bool LocalMute; }
         class AppRow { public AppAudio Data; public Grid Row; public VolumeBar Bar; public TextBlock Pct; public FrameworkElement Icon; public TextBlock MuteMark; }
 
         public RegieBoard(Config config, bool still)
@@ -71,6 +74,10 @@ namespace MyDashboard.RegieApp
             if (config.UserVolumes == null) config.UserVolumes = new Dictionary<string, int>();
             if (config.PartsOff == null) config.PartsOff = new List<string>();
             if (config.LayoutPresets == null) config.LayoutPresets = new List<LayoutPreset>();
+            Color known;
+            config.LastColors = (config.LastColors ?? new List<string>()).Where(x => Look.Hex(x, out known)).Distinct().Take(10).ToList();
+            config.Looks = (config.Looks ?? new List<LookPreset>()).Where(x => x != null && x.Opt != null && !string.IsNullOrEmpty(x.Name)).ToList();
+            Pages.Clean(config);
             if (config.DispoHidden == null) config.DispoHidden = new List<string>();
             if (config.Grid < 2)
             {
@@ -80,13 +87,28 @@ namespace MyDashboard.RegieApp
                 config.Grid = 2;
                 if (!still) config.Save();
             }
+            if (Pages.TakeOver(config) && !still) config.Save();
             TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
             TextElement.SetFontFamily(this, Ui.Font);
+            ThinBars();
             BuildAll();
             SetOnScreen(false);
             clock.Text = DateTime.Now.ToString("HH:mm");
             RefreshApps();
             if (still) { LoadDemo(); LoadDemoBlocks(); }
+        }
+
+        /// <summary>Barres de défilement fines partout dans la Régie (les verticales : le modèle ne sait pas faire les autres).</summary>
+        void ThinBars()
+        {
+            var thin = Application.Current == null ? null : Application.Current.TryFindResource("ThinScroll") as Style;
+            if (thin == null) return;
+            var st = new Style(typeof(System.Windows.Controls.Primitives.ScrollBar));
+            var up = new Trigger { Property = System.Windows.Controls.Primitives.ScrollBar.OrientationProperty, Value = Orientation.Vertical };
+            foreach (var s in thin.Setters.OfType<Setter>()) up.Setters.Add(new Setter(s.Property, s.Value));
+            up.Setters.Add(new Setter(MinWidthProperty, 0.0));
+            st.Triggers.Add(up);
+            Resources[typeof(System.Windows.Controls.Primitives.ScrollBar)] = st;
         }
 
         /// <summary>Lance le volume, l'horloge, Discord et le repérage des lives (une seule fois).</summary>
@@ -97,8 +119,10 @@ namespace MyDashboard.RegieApp
 
             Every(TimeSpan.FromSeconds(5), () => clock.Text = DateTime.Now.ToString("HH:mm"));
             // Volume : liste des applis toutes les 1,5 s, jauges 25 fois par seconde (seulement quand on les voit)
-            Every(TimeSpan.FromSeconds(1.5), () => { if (IsVisible) RefreshApps(); });
-            Every(TimeSpan.FromMilliseconds(40), () => { if (IsVisible) UpdateMeters(); });
+            // Sans bloc ni widget de volume affiché : plus de jauges, et la liste des applis quatre fois moins souvent (les boutons s'en servent encore)
+            int appTurn = 0;
+            Every(TimeSpan.FromSeconds(1.5), () => { if (Seen && (volumeShown || appTurn++ % 4 == 0)) RefreshApps(); });
+            Every(TimeSpan.FromMilliseconds(40), () => { if (volumeShown && Seen) UpdateMeters(); });
             // Streams : fenêtres « pop out » de Discord rangées dans le panneau central (sur l'écran 2 seulement)
             Every(TimeSpan.FromMilliseconds(700), TileStreams);
             // Nouveaux blocs : la partie suivie, les serveurs, l'horloge et le minuteur, les alertes des autres outils
@@ -106,27 +130,80 @@ namespace MyDashboard.RegieApp
             Every(TimeSpan.FromSeconds(3), () => { FlushVolumes(); if (IsVisible) { RefreshServers(); RefreshMusic(); } });
             Every(TimeSpan.FromSeconds(1), TickClock);
             Every(TimeSpan.FromSeconds(1), TickWidgets);
+            Every(TimeSpan.FromSeconds(5), CheckAlarms);
             Every(TimeSpan.FromMilliseconds(100), TickChronos);
             Every(TimeSpan.FromSeconds(30), () => { if (IsVisible) { RefreshAlerts(); RenderMessages(); } });
             RefreshGame(); RefreshServers(); RefreshAlerts(); RefreshMusic();
 
             // Discord n'est fouillé (lives) que dans un salon vocal : hors vocal, on ne lui demande rien
-            watcher = new DiscordWatcher(() => discord != null ? discord.SelfUsername : null, () => config.AutoWatch && onScreen, () => discord != null && discord.InVoice);
+            watcher = new DiscordWatcher(() => discord != null ? discord.SelfUsername : null, () => config.AutoWatch && onScreen && streamsShown, () => discord != null && discord.InVoice);
+            watcher.HideMembers = () => config.HideStreamMembers;
+            watcher.Mosaic = () => wallOn;
             watcher.LiveChanged += users => Ui_(() => OnLiveChanged(users));
             watcher.Start();
             StartDiscord();
+            if (!config.Welcomed)
+            {
+                config.Welcomed = true; config.Save();
+                if (!config.DiscordConfigured && config.Pages.Count == 0 && Blocks.Text(Pages.Load(config, "")) == Blocks.Text(Blocks.Normalize(null))) ShowWelcome();   // jamais par-dessus un tableau déjà rangé
+            }
             SyncActKeys();
+            if (!wokenHooked) { wokenHooked = true; IsVisibleChanged += (s, e) => { if (started && IsVisible) { RefreshApps(); TickWidgets(); } }; }   // de retour à l'écran : à jour tout de suite
         }
 
         public void Stop()
         {
             FlushVolumes();
-            RemoveActKeys(); actKeySig = null;
+            RemoveActKeys(); actKeySig = null; MediaWatch.Stop();
             foreach (var t in timers) t.Stop();
             timers.Clear();
             if (discord != null) discord.Stop();
             if (watcher != null) watcher.Stop();
+            mirror.Clear(); tiler.ReleaseAll();
             discord = null; watcher = null; started = false;
+        }
+
+        /// <summary>Le tableau est-il vraiment à l'écran ? (page affichée, ou écran 2 sans être réduit)</summary>
+        bool Seen
+        {
+            get
+            {
+                if (!IsVisible) return false;
+                var host = Window.GetWindow(this);
+                return host == null || host.WindowState != WindowState.Minimized;
+            }
+        }
+
+        bool wokenHooked;
+        bool volumeShown = true;                              // un bloc, un widget ou un bouton de volume est sur le tableau
+        List<Widget> meters = new List<Widget>(), chronos = new List<Widget>();   // ceux qui bougent plus vite qu'une fois par seconde
+
+        /// <summary>Après un changement du tableau : ce qui demande vraiment d'être rafraîchi souvent.</summary>
+        void SortWidgets()
+        {
+            var all = AllWidgets().ToList();
+            meters = all.Where(w => w.Peak != null).ToList();
+            chronos = all.Where(w => Blocks.KindOf(w.Place.Id) == Widgets.Chrono).ToList();
+            volumeShown = NeedsVolume(layout);
+            voiceWidgets = all.Where(w => w.Voice).ToList();
+            streamWidgets = all.Where(w => w.Screen != null).ToList();
+        }
+
+        /// <summary>Le tableau montre-t-il un volume (bloc, widget, ou bouton qui coupe une appli), y compris dans un groupe ?</summary>
+        public static bool NeedsVolume(List<BlockPlace> layout)
+        {
+            foreach (var b in Blocks.Placed(layout))
+            {
+                string kind = Blocks.KindOf(b.Id);
+                if (kind == Blocks.Volume) return true;
+                var inside = kind == Widgets.Groupe ? Groups.Parse(Widgets.Get(b, "items")) : new List<BlockPlace> { b };
+                foreach (var k in inside)
+                {
+                    string n = Blocks.KindOf(k.Id), a = Widgets.Get(k, "a");
+                    if (n == Widgets.VolGen || n == Widgets.VolApp || (n == Widgets.Act && (a == "muteapp" || a == "mutegen"))) return true;
+                }
+            }
+            return false;
         }
 
         void Every(TimeSpan every, Action a)
@@ -138,6 +215,8 @@ namespace MyDashboard.RegieApp
         }
 
         public void OpenSettings() { ShowSettings(); }
+        public void OpenSettingsTab(string tab) { settingsTab = tab; ShowSettings(); }
+        string settingsTab = "";   // l'onglet des réglages, gardé d'une ouverture à l'autre
 
         /// <summary>Remet les fenêtres de stream devant (la fenêtre de l'écran 2 vient d'être activée).</summary>
         public void BringStreamsToTop() { tiler.BringStreamsToTop(); }
@@ -150,7 +229,7 @@ namespace MyDashboard.RegieApp
             screenGlyph.Text = on ? "" : "";
             minimizeButton.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
             Margin = on ? new Thickness(16, 10, 16, 16) : new Thickness(28, 22, 28, 20);
-            overlay.Margin = new Thickness(-Margin.Left, -Margin.Top, -Margin.Right, -Margin.Bottom);
+            overlay.Margin = backdrop.Margin = new Thickness(-Margin.Left, -Margin.Top, -Margin.Right, -Margin.Bottom);
             streamsHint.Text = on
                 ? "Quand quelqu'un de ton appel lance un live, Régie le regarde et le range ici tout seul.\nGarde la conversation de l'appel ouverte dans Discord pour qu'elle le repère."
                 : "Mets Régie sur ton 2e écran : les lives de ton appel s'y ouvrent et se rangent ici tout seuls.";
@@ -164,6 +243,9 @@ namespace MyDashboard.RegieApp
             RowDefinitions.Add(new RowDefinition());
             RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });   // alertes des autres outils
 
+            backdrop = new Border { Background = Ui.Bg, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+            Grid.SetRowSpan(backdrop, 3);
+            Children.Add(backdrop);
             Children.Add(BuildHeader());
             BuildBody();   // blocs rangés selon les réglages (RegieBlocks.cs)
 
@@ -175,6 +257,8 @@ namespace MyDashboard.RegieApp
             overlay = new Grid { Visibility = Visibility.Collapsed, Background = new SolidColorBrush(Color.FromArgb(0xB0, 0x05, 0x07, 0x0B)), Margin = new Thickness(-28, -22, -28, -20) };
             Grid.SetRowSpan(overlay, 3);
             Children.Add(overlay);
+            ApplyTheme();
+            RenderTabs();
         }
 
         UIElement BuildHeader()
@@ -189,7 +273,7 @@ namespace MyDashboard.RegieApp
             var logo = new Border
             {
                 Width = 42, Height = 42, CornerRadius = new CornerRadius(13), Background = Ui.AccentFill, Child = Ui.Glyph("", 19, Brushes.White),
-                Effect = new System.Windows.Media.Effects.DropShadowEffect { Color = Color.FromRgb(0x6C, 0x72, 0xF7), BlurRadius = 22, ShadowDepth = 0, Opacity = 0.55 },
+                Effect = logoGlow = new System.Windows.Media.Effects.DropShadowEffect { Color = Color.FromRgb(0x6C, 0x72, 0xF7), BlurRadius = 22, ShadowDepth = 0, Opacity = 0.55 },
             };
             left.Children.Add(logo);
             var titles = new StackPanel { Margin = new Thickness(13, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
@@ -206,6 +290,11 @@ namespace MyDashboard.RegieApp
             titles.Children.Add(status);
             left.Children.Add(titles);
             g.Children.Add(left);
+
+            // les pages, au milieu
+            pageTabs = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 16, 0) };
+            Grid.SetColumn(pageTabs, 1);
+            g.Children.Add(pageTabs);
 
             // boutons
             var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
@@ -228,20 +317,78 @@ namespace MyDashboard.RegieApp
         void TileStreams()
         {
             var host = Window.GetWindow(this);
-            if (!onScreen || host == null || host.WindowState == WindowState.Minimized || streamArea.ActualWidth < 50 || !IsVisible) return;
-            var src = PresentationSource.FromVisual(streamArea);
-            if (src == null) return;
-            var m = src.CompositionTarget.TransformToDevice;
-            var topLeft = streamArea.PointToScreen(new Point(0, 0)); // déjà en pixels physiques
-            var area = new StreamTiler.RECT
+            bool block = Blocks.Shown(layout, Blocks.Streams) && streamArea.IsVisible && streamArea.ActualWidth >= 50;
+            // « Tous les streams » prend tout ; sinon les petits widgets d'abord, puis le grand bloc
+            var wall = streamWidgets.FirstOrDefault(w => w.Wall != null && w.Screen.IsVisible && w.Screen.ActualWidth >= 50 && w.Screen.ActualHeight >= 40);
+            bool big = block;
+            if (wall != null) block = true;
+            var screens = wall != null ? new List<Widget>() : streamWidgets.Where(w => w.Wall == null && w.Screen.IsVisible && w.Screen.ActualWidth >= 50 && w.Screen.ActualHeight >= 40).ToList();
+            var src = !onScreen || !streamsShown || host == null || host.WindowState == WindowState.Minimized || !IsVisible || (!block && screens.Count == 0) ? null : PresentationSource.FromVisual(this);
+            wallOn = src != null && block;
+            if (src == null)
             {
-                Left = (int)topLeft.X, Top = (int)topLeft.Y,
-                Right = (int)(topLeft.X + streamArea.ActualWidth * m.M11), Bottom = (int)(topLeft.Y + streamArea.ActualHeight * m.M22)
+                mirror.Clear(); tiler.ReleaseAll();   // les fenêtres cachées redeviennent de vraies fenêtres de Discord
+                if (streamSlots.Count > 0) { streamSlots.Clear(); PaintStreams(); }
+                return;
+            }
+            var m = src.CompositionTarget.TransformToDevice;
+            Func<FrameworkElement, StreamTiler.RECT> place = z =>
+            {
+                Point p0 = z.PointToScreen(new Point(0, 0)), p1 = z.PointToScreen(new Point(z.ActualWidth, z.ActualHeight)); // déjà en pixels physiques
+                return new StreamTiler.RECT { Left = (int)p0.X, Top = (int)p0.Y, Right = (int)p1.X, Bottom = (int)p1.Y };
             };
-            try { tiler.Update(area, new WindowInteropHelper(host).Handle); } catch { }
+            var area = wall != null ? place(wall.Screen) : block ? place(streamArea) : new StreamTiler.RECT();
+            streamSlots.Clear();
+            foreach (var w in screens)
+            {
+                int rank; int.TryParse(Widgets.Get(w.Place, "n"), out rank);
+                IntPtr picked; streamPicks.TryGetValue(w.Place.Id, out picked);
+                streamSlots[w.Place.Id] = new StreamTiler.Slot { Id = w.Place.Id, Area = place(w.Screen), Want = rank, Pick = picked };
+            }
+            var hwnd = new WindowInteropHelper(host).Handle;
+            var crop = StreamMirror.ParseCrop(config.StreamCrop);
+            int mode = mirrorRefused || config.StreamMode == 2 ? 0 : config.StreamMode == 1 ? 2 : 1;
+            var corner = host.PointToScreen(new Point(0, 0));
+            tiler.Big = !block || liveUsers.Count < 2 ? new StreamTiler.RECT() : new StreamTiler.RECT { Left = (int)corner.X, Top = (int)corner.Y, Right = (int)(corner.X + host.ActualWidth * m.M11), Bottom = (int)(corner.Y + host.ActualHeight * m.M22) };
+            tiler.Mode = mode; tiler.ExtraHeight = crop[0] + crop[1];
+            try { tiler.Update(area, block, streamSlots.Values.ToList(), hwnd); } catch { }
+            PaintStreams();
+            // collée (pas de copie possible), une fenêtre ne peut pas être découpée : elle garde la case donnée par tiler
+            var inWall = tiler.Managed.Where(p => block && p.Assigned.Width > 0 && !p.Parked && !streamSlots.Values.Any(x => x.Shown == p.Hwnd)).ToList();
+            var shots = Shots(inWall.Select(p => p.Hwnd), mode != 0);
+            if (mode == 0 && wall != null) wall.Wall(new List<string>(), new List<StreamTiler.RECT>(), 1, 1);
+            var cells = mode == 0 ? new List<StreamTiler.RECT>() : WallCells(wall, area, shots, m.M11, m.M22);
+            if (mode == 0) mirror.Clear();
+            else
+            {
+                // la copie se dessine par-dessus tout : on l'éteint pendant « Organiser » et sous une fenêtre de réglages
+                bool show = !editing && overlay.Visibility != Visibility.Visible;
+                var origin = host.PointToScreen(new Point(0, 0));
+                var items = tiler.Managed.Where(p => p.Assigned.Width > 0 && !p.Parked && !inWall.Contains(p)).Select(p => new StreamMirror.Item { Source = p.Hwnd, Cell = p.Assigned }).ToList();
+                for (int i = 0; i < cells.Count && i < shots.Count; i++) items.Add(new StreamMirror.Item { Source = shots[i].Source, Part = shots[i].User, Crop = shots[i].Crop, Cell = cells[i] });
+                bool ok = false;
+                try { ok = mirror.Sync(hwnd, items, (int)origin.X, (int)origin.Y, crop, show, ToastArea(m)); } catch { }
+                if (!ok) { mirrorRefused = true; mirror.Clear(); }
+            }
             int n = tiler.Managed.Count;
+            if (n == 0) mirrorRefused = false;   // plus de stream : la copie sera retentée au prochain
+            n = wall != null ? 0 : big ? shots.Count : n - streamSlots.Values.Count(x => x.Shown != IntPtr.Zero);   // ceux des petits widgets ne sont pas dans le grand bloc
             streamsTitle.Text = n == 0 ? "STREAMS" : "STREAMS · " + n;
             streamArea.Children[0].Visibility = n == 0 ? Visibility.Visible : Visibility.Hidden;
+        }
+
+        /// <summary>La place prise par les notifications, en pixels d'écran (vide s'il n'y en a pas) : la copie du stream s'arrête à son bord.</summary>
+        StreamTiler.RECT ToastArea(Matrix m)
+        {
+            if (toasts.Children.Count == 0 || toasts.ActualHeight < 4 || !toasts.IsVisible) return new StreamTiler.RECT();
+            var p = toasts.PointToScreen(new Point(0, 0));
+            return new StreamTiler.RECT { Left = (int)p.X - 8, Top = (int)p.Y - 4, Right = (int)(p.X + toasts.ActualWidth * m.M11) + 8, Bottom = (int)(p.Y + toasts.ActualHeight * m.M22) + 8 };
+        }
+
+        /// <summary>Une notification arrive ou part : la copie du stream lui laisse la place tout de suite.</summary>
+        void StreamsSoon()
+        {
+            if (started && !still && mirror.Count > 0) Dispatcher.BeginInvoke(new Action(() => { if (started) TileStreams(); }), DispatcherPriority.Loaded);
         }
 
         void SetStatus(string text, bool ok)
@@ -266,7 +413,7 @@ namespace MyDashboard.RegieApp
             var sc = new StackPanel();
             var st = new TextBlock { Text = "Relie Régie à Discord pour voir qui est en vocal et recevoir tes messages ici.", TextWrapping = TextWrapping.Wrap, Foreground = Ui.Dim, FontSize = 12.5, Margin = new Thickness(0, 0, 0, 12) };
             sc.Children.Add(st);
-            sc.Children.Add(Ui.TextButton("Connecter Discord", ShowSettings, true));
+            sc.Children.Add(Ui.TextButton("Connecter Discord", () => OpenSettingsTab("Discord"), true));
             setupCard.Child = sc;
             setupCard.Visibility = config.DiscordConfigured || still ? Visibility.Collapsed : Visibility.Visible;
             inner.Children.Add(setupCard);
@@ -358,7 +505,7 @@ namespace MyDashboard.RegieApp
             {
                 seen.Add(a.Key);
                 AppRow row;
-                if (!apps.TryGetValue(a.Key, out row)) { row = MakeAppRow(a); apps[a.Key] = row; }
+                if (!apps.TryGetValue(a.Key, out row)) { row = MakeAppRow(a); apps[a.Key] = row; UnmuteReturned(a); }
                 row.Data = a;
                 if (appList.Children.IndexOf(row.Row) != index)
                 {
@@ -373,6 +520,7 @@ namespace MyDashboard.RegieApp
                 appList.Children.Remove(apps[key].Row);
                 apps.Remove(key);
             }
+            MixNewcomers();
         }
 
         void SyncMaster()
@@ -435,6 +583,8 @@ namespace MyDashboard.RegieApp
 
         void UpdateMeters()
         {
+            foreach (var w in meters) { try { w.Peak(); } catch { } }
+            if (!Blocks.Shown(layout, Blocks.Volume)) return;
             try { masterBar.Peak = mixer.MasterPeak; } catch { }
             foreach (var r in apps.Values) { try { r.Bar.Peak = r.Data.Peak; } catch { } }
         }
@@ -466,6 +616,7 @@ namespace MyDashboard.RegieApp
             if (discord != null) discord.Stop();
             members.Clear(); memberList.Children.Clear(); RefreshLive();
             channelName.Text = "Pas en vocal";
+            VoiceChanged();
             setupCard.Visibility = config.DiscordConfigured ? Visibility.Collapsed : Visibility.Visible;
             if (!config.DiscordConfigured) { SetStatus("Discord à configurer", false); return; }
 
@@ -490,6 +641,7 @@ namespace MyDashboard.RegieApp
             memberList.Children.Clear();
             foreach (var m in list) Upsert(m);
             RefreshLive();
+            VoiceChanged();
         }
 
         void Upsert(VoiceMember m)
@@ -547,13 +699,16 @@ namespace MyDashboard.RegieApp
             memberList.Children.Remove(row.Box);
             members.Remove(id);
             RefreshLive();
+            VoiceChanged();
         }
 
         void SetSpeaking(string id, bool on)
         {
             MemberRow row;
             if (id == null || !members.TryGetValue(id, out row)) return;
+            if (on || row.Data.Speaking) spokeAt[id] = DateTime.Now;   // pas quand il arrive ou se coupe sans avoir parlé
             row.Data.Speaking = on;
+            VoiceChanged();
             row.Ring.BeginAnimation(OpacityProperty, new DoubleAnimation(on ? 1 : 0, TimeSpan.FromMilliseconds(on ? 80 : 250)));
         }
 
@@ -600,7 +755,7 @@ namespace MyDashboard.RegieApp
 
             var card = new Border
             {
-                Background = new SolidColorBrush(Ui.Rgb(0x1B, 0x21, 0x2E)), BorderBrush = Ui.Accent, BorderThickness = new Thickness(3, 0, 0, 0),
+                Background = Ui.Raised, BorderBrush = Ui.Accent, BorderThickness = new Thickness(3, 0, 0, 0),
                 CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 10, 14, 10), Margin = new Thickness(0, 8, 0, 0), Child = g,
                 Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 18, ShadowDepth = 4, Opacity = 0.45 },
                 RenderTransform = ToastStart(), Opacity = 0, Cursor = System.Windows.Input.Cursors.Hand,
@@ -608,6 +763,7 @@ namespace MyDashboard.RegieApp
             toasts.Children.Add(card);
             if (still) { card.Opacity = 1; ((TranslateTransform)card.RenderTransform).X = 0; ((TranslateTransform)card.RenderTransform).Y = 0; }
             while (toasts.Children.Count > 4) toasts.Children.RemoveAt(0);
+            StreamsSoon();
 
             if (!still) card.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(220)));
             if (!still) ((TranslateTransform)card.RenderTransform).BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(260)) { EasingFunction = new CubicEase() });
@@ -616,7 +772,7 @@ namespace MyDashboard.RegieApp
             Action dismiss = () =>
             {
                 var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(300));
-                fade.Completed += (s, e) => toasts.Children.Remove(card);
+                fade.Completed += (s, e) => { toasts.Children.Remove(card); StreamsSoon(); };
                 card.BeginAnimation(OpacityProperty, fade);
             };
             card.MouseLeftButtonUp += (s, e) => dismiss();
@@ -633,14 +789,29 @@ namespace MyDashboard.RegieApp
         void ShowSettings()
         {
             overlay.Children.Clear();
-            var p = new StackPanel { Width = 520 };
-            p.Children.Add(Ui.Label("Réglages", 20, Ui.Text, FontWeights.SemiBold));
+            // un onglet par sujet ; les réglages de tous les onglets sont enregistrés ensemble
+            var tabs = new List<KeyValuePair<string, StackPanel>>();
+            Func<string, StackPanel> tab = title => { var t = new StackPanel { Visibility = Visibility.Collapsed }; tabs.Add(new KeyValuePair<string, StackPanel>(title, t)); return t; };
+            StackPanel boardTab = tab("Tableau"), discordTab = tab("Discord"), streamTab = tab("Streams"), screenTab = tab("Écran"), soundTab = tab("Minuteurs"), noteTab = tab("Notifications");
+            var p = discordTab;
             Func<bool> chosenAuto;
             Func<int> chosenPlace, chosenFrom;
-            var blockSettings = BuildBlockSettings(out chosenAuto, out chosenPlace, out chosenFrom);
+            var blockSettings = BuildBlockSettings(noteTab, out chosenAuto, out chosenPlace, out chosenFrom);
+
+            boardTab.Children.Add(blockSettings);
+            var fTitle = Ui.SectionTitle("IMAGES PAR SECONDE"); fTitle.Margin = new Thickness(0, 18, 0, 4);
+            boardTab.Children.Add(fTitle);
+            bool framesWere = !still && TraficApp.Traffic.Settings.Frames;
+            var countFrames = Toggle(boardTab, "Compter les images par seconde de mes jeux", framesWere);
+            boardTab.Children.Add(new TextBlock
+            {
+                Text = "Pour le widget « Images par seconde » (famille « Jeu »). Windows signale chaque image affichée, MyDashboard les compte : rien n'entre dans le jeu. " +
+                       "Aucun outil ne peut garantir l'avis de tous les anti-triche : laisse éteint si tu préfères zéro risque. Il faut avoir activé la surveillance dans « Trafic réseau ».",
+                TextWrapping = TextWrapping.Wrap, Foreground = Ui.Faint, FontSize = 11.5, Margin = new Thickness(0, 4, 0, 0)
+            });
 
             // --- Discord ---
-            var dTitle = Ui.SectionTitle("CONNEXION DISCORD"); dTitle.Margin = new Thickness(0, 18, 0, 8);
+            var dTitle = Ui.SectionTitle("CONNEXION DISCORD"); dTitle.Margin = new Thickness(0, 0, 0, 8);
             p.Children.Add(dTitle);
             p.Children.Add(new TextBlock
             {
@@ -661,7 +832,7 @@ namespace MyDashboard.RegieApp
             p.Children.Add(Ui.Label(config.ClientSecret.Length > 0 ? "Un secret est déjà enregistré — laisse vide pour le garder." : "Le secret est chiffré avec ta session Windows.", 11, Ui.Faint, FontWeights.Normal));
 
             // --- Écran ---
-            var sTitle = Ui.SectionTitle("ÉCRAN"); sTitle.Margin = new Thickness(0, 20, 0, 8);
+            var sTitle = Ui.SectionTitle("ÉCRAN"); sTitle.Margin = new Thickness(0, 0, 0, 8); p = screenTab;
             p.Children.Add(sTitle);
             var screens = System.Windows.Forms.Screen.AllScreens;
             string chosenScreen = Screens.Pick(config.Screen).DeviceName;
@@ -682,11 +853,19 @@ namespace MyDashboard.RegieApp
             p.Children.Add(screenRow);
 
             var autoStart = Toggle(p, "Ouvrir MyDashboard avec Windows, Régie sur cet écran", config.AutoStart);
+            var noBoot = Toggle(p, "Au démarrage de Windows, laisser la Régie rangée dans MyDashboard", config.NoScreenAtBoot);
             var noFocus = Toggle(p, "Sur l'écran 2, cliquer sans quitter le jeu", config.NoFocus);
-            var oTitle = Ui.SectionTitle("STREAMS"); oTitle.Margin = new Thickness(0, 20, 0, 8);
+            var oTitle = Ui.SectionTitle("STREAMS"); oTitle.Margin = new Thickness(0, 0, 0, 8); p = streamTab;
             p.Children.Add(oTitle);
             var autoWatch = Toggle(p, "Regarder les lives automatiquement et les ranger ici", config.AutoWatch);
-            var mTitle = Ui.SectionTitle("MINUTEURS"); mTitle.Margin = new Thickness(0, 20, 0, 8);
+            var hideMembers = Toggle(p, "Masquer les vignettes des membres sous le stream", config.HideStreamMembers);
+            p.Children.Add(Ui.Label("Comment le stream s'affiche", 12, Ui.Dim, FontWeights.Normal));
+            var streamMode = Choice(p, new[] { "Copie dans le widget", "Copie (fenêtre Discord derrière)", "Fenêtre Discord collée" }, config.StreamMode);
+            var modeHelp = new TextBlock { Text = "« Copie » : la fenêtre de Discord est cachée et son image apparaît dans le widget. Si l'image reste noire ou figée, essaie le deuxième choix, puis le troisième (l'ancienne méthode).", TextWrapping = TextWrapping.Wrap, Foreground = Ui.Faint, FontSize = 12, Margin = new Thickness(0, 2, 0, 10), MaxWidth = 520, HorizontalAlignment = HorizontalAlignment.Left };
+            p.Children.Add(modeHelp);
+            var cropBox = Field(p, "Rogner la copie, en pixels : haut, bas, gauche, droite (le haut enlève la barre de titre de Discord)");
+            cropBox.Text = StreamMirror.CropText(StreamMirror.ParseCrop(config.StreamCrop)); cropBox.Width = 160; cropBox.HorizontalAlignment = HorizontalAlignment.Left;
+            var mTitle = Ui.SectionTitle("MINUTEURS"); mTitle.Margin = new Thickness(0, 0, 0, 8); p = soundTab;
             p.Children.Add(mTitle);
             var timerSound = Choice(p, SoundNames, config.TimerSound);
             var timerInsist = Toggle(p, "Refaire sonner toutes les 30 s tant que je n'ai pas cliqué « Vu »", config.TimerInsist);
@@ -703,9 +882,15 @@ namespace MyDashboard.RegieApp
                 if (secretBox.Password.Length > 0) config.ClientSecret = secretBox.Password.Trim();
                 if (discordChanged) config.RefreshToken = "";
                 config.Screen = chosenScreen;
-                config.AutoStart = autoStart();
+                config.NoScreenAtBoot = noBoot();
+                config.AutoStart = autoStart() && !config.NoScreenAtBoot;   // les deux se contredisent : « rangée » l'emporte
                 config.AutoWatch = autoWatch();
+                config.HideStreamMembers = hideMembers();
+                if (config.StreamMode != streamMode()) mirrorRefused = false;
+                config.StreamMode = streamMode();
+                config.StreamCrop = StreamMirror.CropText(StreamMirror.ParseCrop(cropBox.Text));
                 config.NoFocus = noFocus();
+                if (!still && countFrames() != framesWere) { TraficApp.Traffic.Settings.Frames = countFrames(); TraficApp.Traffic.SaveSettings(); }
                 config.TimerSound = timerSound();
                 config.TimerInsist = timerInsist();
                 config.AutoLayout = chosenAuto();
@@ -714,27 +899,33 @@ namespace MyDashboard.RegieApp
                 ApplyToastPlace();
                 if (toastMoved) Toast(new DiscordNotification { Title = "Régie", Body = "Les notifications apparaissent ici." });
                 config.Save();
-                if (editing) ToggleEdit(); else LoadLayout(gameLayout);
+                if (editing) ToggleEdit(); else LoadLayout();
                 RefreshGame(); RefreshServers(); RefreshAlerts(); RefreshMusic(); RenderMessages();
                 config.ApplyAutoStart();
                 overlay.Visibility = Visibility.Collapsed;
                 if (ScreenChanged != null) ScreenChanged();
                 if (discordChanged || discord == null) StartDiscord();
             }, true));
-            p.Children.Add(buttons);
-
-            // deux colonnes : la connexion et l'écran à gauche, les blocs à droite
-            var both = new StackPanel { Orientation = Orientation.Horizontal };
-            both.Children.Add(p);
-            blockSettings.Margin = new Thickness(30, 46, 0, 0);
-            both.Children.Add(blockSettings);
-            var card = Ui.Card(new ScrollViewer { Content = both, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto });
-            card.Margin = new Thickness(20);
-            card.Padding = new Thickness(26);
-            card.Background = new SolidColorBrush(Ui.Rgb(0x14, 0x19, 0x23));
-            card.HorizontalAlignment = HorizontalAlignment.Center; card.VerticalAlignment = VerticalAlignment.Center;
-            overlay.Children.Add(card);
-            overlay.Visibility = Visibility.Visible;
+            if (settingsTab.Length == 0) settingsTab = config.DiscordConfigured || still ? "Tableau" : "Discord";
+            var bar = new WrapPanel { Margin = new Thickness(0, 12, 0, 14) };
+            Action paintTabs = null;
+            paintTabs = () =>
+            {
+                bar.Children.Clear();
+                foreach (var kv in tabs)
+                {
+                    string name = kv.Key;
+                    kv.Value.Visibility = name == settingsTab ? Visibility.Visible : Visibility.Collapsed;
+                    bar.Children.Add(Chip(name, () => { settingsTab = name; paintTabs(); }, name == settingsTab));
+                }
+            };
+            paintTabs();
+            var body = new Grid { MinHeight = 330 };
+            foreach (var kv in tabs) body.Children.Add(kv.Value);
+            var all = new StackPanel { Width = 560 };
+            all.Children.Add(Ui.Label("Réglages", 20, Ui.Text, FontWeights.SemiBold));
+            all.Children.Add(bar); all.Children.Add(body); all.Children.Add(buttons);
+            ShowCard(all);
         }
 
         /// <summary>Case à cocher maison ; renvoie de quoi lire sa valeur.</summary>

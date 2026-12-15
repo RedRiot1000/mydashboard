@@ -31,6 +31,8 @@ namespace MyDashboard.PcAJourApp
         }
         /// <summary>Première visite : lance l'analyse (pas au démarrage de MyDashboard).</summary>
         public override void OnShown() { page.FirstShow(); }
+        /// <summary>Analyse demandée d'ailleurs (bouton de la Régie). Sans effet si une analyse ou une installation tourne déjà.</summary>
+        public void Rescan() { if (page != null) page.StartScan(); }
         public PcAJourModule()
         {
             // les profils par jeu surveillent même si la page n'a pas été ouverte

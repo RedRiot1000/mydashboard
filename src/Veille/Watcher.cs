@@ -612,13 +612,21 @@ namespace MyDashboard.VeilleApp
         static void Round()
         {
             if (Interlocked.Exchange(ref busy, 1) == 1) return;
+            List<Watch> todo; lock (All) todo = All.Where(w => Due(w, DateTime.Now)).ToList();
+            Run(todo);
+        }
+
+        /// <summary>Vérifie les sites donnés, un par un, puis libère la place (« busy » est déjà pris). Rend combien ont changé.</summary>
+        static int Run(List<Watch> todo)
+        {
+            int changed = 0;
             try
             {
-                List<Watch> todo; lock (All) todo = All.Where(w => Due(w, DateTime.Now)).ToList();
-                if (todo.Count == 0) return;
+                if (todo.Count == 0) return 0;
                 foreach (var w in todo)
                 {
                     var c = Check(w);
+                    if (c != null) changed++;
                     if (c != null && c.Alert && Changed != null) Changed(w, c);
                     Thread.Sleep(1500);
                 }
@@ -627,6 +635,17 @@ namespace MyDashboard.VeilleApp
             }
             catch { }
             finally { Interlocked.Exchange(ref busy, 0); }
+            return changed;
+        }
+
+        /// <summary>Vérifie tout de suite tous les sites qui ne sont pas en pause, en tâche de fond. Rend leur nombre (-1 : une vérification tourne déjà) ; « done » reçoit combien ont changé.</summary>
+        public static int CheckAll(Action<int> done)
+        {
+            List<Watch> todo; lock (All) todo = All.Where(w => !w.Paused).ToList();
+            if (todo.Count == 0) return 0;
+            if (Interlocked.Exchange(ref busy, 1) == 1) return -1;
+            ThreadPool.QueueUserWorkItem(_ => { int n = Run(todo); if (done != null) done(n); });
+            return todo.Count;
         }
 
         public static string NewId() { return Guid.NewGuid().ToString("N").Substring(0, 10); }

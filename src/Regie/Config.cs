@@ -16,7 +16,11 @@ namespace MyDashboard.RegieApp
         public string ClientId = "";
         public string ClientSecretEnc = "";   // DPAPI
         public string RefreshTokenEnc = "";   // DPAPI
+        public bool NoScreenAtBoot;           // lancé avec Windows : la Régie reste rangée dans MyDashboard, même si elle était sur l'écran 2
         public bool AutoStart = false;        // MyDashboard s'ouvre avec Windows, Régie sur l'écran choisi
+        public bool HideStreamMembers = true;  // dans la fenêtre du stream, masquer les vignettes des membres
+        public int StreamMode;                 // 0 = copie dans le widget (fenêtre Discord invisible), 1 = copie (fenêtre derrière la Régie), 2 = fenêtre Discord collée par-dessus
+        public string StreamCrop = "22,0,0,0";  // rognage de la copie en pixels : haut, bas, gauche, droite
         public bool AutoWatch = true;          // regarder et sortir automatiquement les lives des autres
         public string Screen = "";            // DeviceName de l'écran choisi ("" = premier écran secondaire)
         public bool OnScreen;                  // Régie était sur son écran à la fermeture : elle y revient
@@ -27,8 +31,18 @@ namespace MyDashboard.RegieApp
         public List<BlockPlace> LayoutGame = new List<BlockPlace>();   // disposition « en jeu » (vide = celle d'origine)
         public Dictionary<string, int> UserVolumes = new Dictionary<string, int>();   // volume réglé par personne du vocal (identifiant Discord)
         public List<string> PartsOff = new List<string>();          // morceaux de blocs cachés (« Personnaliser »)
-        public List<LayoutPreset> LayoutPresets = new List<LayoutPreset>();   // dispositions enregistrées
+        public List<LayoutPreset> LayoutPresets = new List<LayoutPreset>();   // dispositions enregistrées d'avant les onglets : gardées telles quelles, elles ne servent plus qu'à la reprise
+        public List<string> LastColors = new List<string>();       // couleurs choisies à la main, les dernières d'abord
+        public List<LookPreset> Looks = new List<LookPreset>();     // « Mes styles » : apparences gardées sous un nom
         public List<string> DispoHidden = new List<string>();       // dispositions que le widget « Dispositions » ne propose pas
+        public List<LayoutPage> Pages = new List<LayoutPage>();     // dispositions du tableau (une par onglet), en plus de la principale (Layout)
+        public bool DispoTabs;                                     // les anciennes dispositions enregistrées (LayoutPresets) sont devenues des onglets
+        public List<string> MainIds = new List<string>();          // anciens noms de la principale, encore visés par des boutons
+        public bool TabsOff;                                       // pas d'onglets en haut hors de « Organiser »
+        public string PageAt = "", MainPage = "";                    // page affichée hors partie ; nom donné à la principale
+        public Dictionary<string, string> GamesSeen = new Dictionary<string, string>();   // jeux déjà suivis : programme -> nom
+        public string Theme = "", ThemeAccent = "", ThemeBg = "";    // thème, et couleurs précises par-dessus
+        public int ThemeCards;                 // cartes : 0 normales, 1 sans fond, 2 marquées
         public int ToastPlace = 4, ToastFrom;  // notifications : où elles apparaissent (4 = en bas au milieu), de quel côté elles arrivent
         public int Grid = 2;                   // 2 = grille de 24 cases ; un fichier sans ce champ date de la grille de 12
         public int TimerSound;                 // 0 = trois bips, 1 = son de Windows, 2 = aucun son
@@ -38,6 +52,10 @@ namespace MyDashboard.RegieApp
         public double LeftW, RightW;           // largeur des colonnes sur l'écran 2 (0 = d'origine)
         public double LeftWPage, RightWPage;   // … et dans la page de MyDashboard
         public List<RTimer> Timers = new List<RTimer>();
+        public Dictionary<string, string> AlarmRang = new Dictionary<string, string>();   // alarmes déjà sonnées : « minutes|nom » -> jour
+        public List<string> MutedForGame = new List<string>();     // applis coupées par « Couper tout sauf le jeu », à remettre
+        public List<string> UnmuteLater = new List<string>();      // … fermées au moment de remettre le son : remises à leur retour
+        public bool Welcomed;                  // l'accueil de la première ouverture a été montré
         public int LastTimer = 300;            // dernière durée lancée (raccourci « minuteur »)
 
         public static string Dir
@@ -68,38 +86,39 @@ namespace MyDashboard.RegieApp
             catch { }
             try
             {
-                if (File.Exists(FilePath))
+                var c = LoadFrom(FilePath);
+                if (c != null)
                 {
-                    var raw = File.ReadAllText(FilePath, Encoding.UTF8);
-                    var c = new JavaScriptSerializer().Deserialize<Config>(raw);
-                    if (c != null)
-                    {
-                        if (raw.IndexOf("\"Grid\"", StringComparison.Ordinal) < 0) c.Grid = 1;
-                        // le lancement avec Windows de l'ancienne Régie n'est pas repris : il se choisit dans la page
-                        if (migrated) { c.AutoStart = false; try { c.Save(); } catch { } }
-                        return c;
-                    }
+                    // le lancement avec Windows de l'ancienne Régie n'est pas repris : il se choisit dans la page
+                    if (migrated) { c.AutoStart = false; try { c.Save(); } catch { } }
+                    return c;
                 }
             }
             catch { }
             return new Config();
         }
 
+        /// <summary>Lit un fichier de réglages. Illisible, sa copie de secours sert à sa place ; sans copie : null, et le fichier abîmé
+        /// sera mis de côté (pas écrasé) au prochain enregistrement. Voir SafeFile.</summary>
+        public static Config LoadFrom(string path)
+        {
+            return SafeFile.Load(path, data =>
+            {
+                var raw = SafeFile.Text(data);
+                var c = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<Config>(raw);
+                if (c != null && raw.IndexOf("\"Grid\"", StringComparison.Ordinal) < 0) c.Grid = 1;
+                return c;
+            });
+        }
+
+        public bool SaveTo(string path) { return Json.Save(path, this); }
+
         static readonly object saveGate = new object();
-        public void Save()
+        /// <summary>Faux si le fichier n'a pas pu être écrit.</summary>
+        public bool Save()
         {
             // appelé aussi depuis le fil Discord (nouveau jeton) : un seul à la fois, et jamais d'exception
-            lock (saveGate)
-            {
-                try
-                {
-                    Directory.CreateDirectory(Dir);
-                    var tmp = FilePath + ".tmp";
-                    File.WriteAllText(tmp, new JavaScriptSerializer().Serialize(this), Encoding.UTF8);
-                    if (File.Exists(FilePath)) File.Replace(tmp, FilePath, null); else File.Move(tmp, FilePath);
-                }
-                catch { }
-            }
+            lock (saveGate) return SaveTo(FilePath);
         }
 
         [ScriptIgnore]
@@ -133,6 +152,7 @@ namespace MyDashboard.RegieApp
                 using (var k = Registry.CurrentUser.OpenSubKey(RunKey, true))
                 {
                     if (k == null) return;
+                    if (AutoStart && System.Reflection.Assembly.GetExecutingAssembly().Location.StartsWith(Path.GetTempPath(), StringComparison.OrdinalIgnoreCase)) return;   // version d'essai
                     if (AutoStart)
                     {
                         k.SetValue(RunName, "\"" + System.Reflection.Assembly.GetExecutingAssembly().Location + "\" " + RegieModule.ScreenFlag);

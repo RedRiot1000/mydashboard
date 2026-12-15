@@ -50,7 +50,7 @@ namespace MyDashboard.RegieApp
                 case Vocal: return "En vocal";
                 case Partie: return "Partie en cours";
                 case Serveurs: return "Mes serveurs";
-                case Streams: return "Streams";
+                case Streams: return "Partages d'écran (streams)";
                 case Actions: return "Actions";
                 case Volume: return "Volume";
                 case Minuteur: return "Horloge et minuteur";
@@ -107,6 +107,36 @@ namespace MyDashboard.RegieApp
         static bool Valid(BlockPlace b) { return b.W >= MinW && b.H >= MinH && b.X >= 0 && b.Y >= 0 && b.X + b.W <= Cols && b.Y + b.H <= Rows; }
         static bool Hit(BlockPlace a, int x, int y, int w, int h) { return a.X < x + w && x < a.X + a.W && a.Y < y + h && y < a.Y + a.H; }
 
+        /// <summary>Un décor qui peut passer derrière les widgets. Un cadre y est toujours.</summary>
+        public static bool Decor(string id) { string k = KindOf(id); return k == Widgets.Forme || k == Widgets.Image || k == Widgets.Texte || k == Widgets.Logo; }
+
+        /// <summary>Posé derrière : il ne prend pas la place des autres et peut être recouvert.</summary>
+        public static bool Back(BlockPlace b) { return b != null && (KindOf(b.Id) == Widgets.Cadre || (Decor(b.Id) && Widgets.Get(b, "der") == "1")); }
+
+        static List<BlockPlace> Front(List<BlockPlace> list) { return Placed(list).Where(b => !Back(b)).ToList(); }
+
+        /// <summary>Ce qu'un cadre emmène quand on le déplace : tout ce qui est entièrement dedans.</summary>
+        public static List<string> Carried(List<BlockPlace> list, string id)
+        {
+            var f = Find(list, id);
+            if (f == null || f.Hidden || KindOf(id) != Widgets.Cadre || Widgets.Get(f, "mob") == "0") return new List<string>();
+            return Placed(list).Where(b => b.Id != id && b.X >= f.X && b.Y >= f.Y && b.X + b.W <= f.X + f.W && b.Y + b.H <= f.Y + f.H).Select(b => b.Id).ToList();
+        }
+
+        /// <summary>Le rectangle qui entoure ces blocs, élargi d'une case de chaque côté où c'est vide. Null si aucun n'est sur la grille.</summary>
+        public static int[] Around(List<BlockPlace> list, string[] ids)
+        {
+            var all = Placed(list).Where(b => ids.Contains(b.Id)).ToList();
+            if (all.Count == 0) return null;
+            int x0 = all.Min(b => b.X), y0 = all.Min(b => b.Y), x1 = all.Max(b => b.X + b.W), y1 = all.Max(b => b.Y + b.H);
+            Func<int, int, int, int, bool> empty = (x, y, w, h) => x >= 0 && y >= 0 && x + w <= Cols && y + h <= Rows && !Front(list).Any(o => Hit(o, x, y, w, h));
+            if (empty(x0, y0 - 1, x1 - x0, 1)) y0--;
+            if (empty(x0, y1, x1 - x0, 1)) y1++;
+            if (empty(x0 - 1, y0, 1, y1 - y0)) x0--;
+            if (empty(x1, y0, 1, y1 - y0)) x1++;
+            return new[] { x0, y0, x1 - x0, Math.Max(MinH, y1 - y0) };
+        }
+
         /// <summary>Les blocs affichés sur la grille.</summary>
         public static List<BlockPlace> Placed(List<BlockPlace> list) { return list.Where(b => OnGrid(b.Id) && !b.Hidden && b.W > 0).ToList(); }
 
@@ -119,19 +149,21 @@ namespace MyDashboard.RegieApp
         public static bool Broken(List<BlockPlace> list)
         {
             var p = Placed(list);
-            return p.Any(b => !Valid(b)) || p.Any(a => p.Any(b => a != b && Hit(a, b.X, b.Y, b.W, b.H)));
+            var q = Front(list);
+            return p.Any(b => !Valid(b)) || q.Any(a => q.Any(b => a != b && Hit(a, b.X, b.Y, b.W, b.H)));
         }
 
         /// <summary>La place est-elle dans la grille et libre (sans compter le bloc « except ») ?</summary>
         public static bool Free(List<BlockPlace> list, int x, int y, int w, int h, string except)
         {
             if (w < MinW || h < MinH || x < 0 || y < 0 || x + w > Cols || y + h > Rows) return false;
-            return !Placed(list).Any(o => o.Id != except && Hit(o, x, y, w, h));
+            return (except != null && Back(Find(list, except))) || !Front(list).Any(o => o.Id != except && Hit(o, x, y, w, h));
         }
 
         /// <summary>Cherche une place libre pour le bloc, à sa taille puis de plus en plus petit. Faux s'il n'y a plus de place.</summary>
         static bool FindSpot(List<BlockPlace> taken, BlockPlace b)
         {
+            if (Back(b)) taken = new List<BlockPlace>();
             var def = DefaultRect(b.Id, false);
             int w = Math.Min(Cols, b.W >= MinW ? b.W : def[2]), h = Math.Min(Rows, b.H >= MinH ? b.H : def[3]);
             var sizes = new List<int[]>();
@@ -216,6 +248,7 @@ namespace MyDashboard.RegieApp
             foreach (var b in res)
             {
                 if (!OnGrid(b.Id) || b.Hidden) continue;
+                if (Back(b)) { if (!Valid(b) && !FindSpot(ok, b)) b.Hidden = true; continue; }
                 if ((!Valid(b) || ok.Any(o => Hit(o, b.X, b.Y, b.W, b.H))) && !FindSpot(ok, b)) { b.Hidden = true; continue; }
                 ok.Add(b);
             }
@@ -252,7 +285,7 @@ namespace MyDashboard.RegieApp
             var b = Find(list, id);
             if (b == null) return false;
             if (!OnGrid(id)) { b.Hidden = false; return true; }
-            var taken = Placed(list).Where(o => o.Id != id).ToList();
+            var taken = Back(b) ? new List<BlockPlace>() : Front(list).Where(o => o.Id != id).ToList();
             if (b.W <= 0) SetRect(b, DefaultRect(id, false));
             if ((!Valid(b) || taken.Any(o => Hit(o, b.X, b.Y, b.W, b.H))) && !FindSpot(taken, b)) return false;
             b.Hidden = false;
@@ -295,8 +328,8 @@ namespace MyDashboard.RegieApp
             var b = Find(list, id);
             if (b == null || !OnGrid(id) || b.Hidden) return 0;
             x = Math.Max(0, Math.Min(Cols - b.W, x)); y = Math.Max(0, Math.Min(Rows - b.H, y));
-            if (x == b.X && y == b.Y) return 0;
-            var hits = Placed(list).Where(o => o.Id != id && Hit(o, x, y, b.W, b.H)).ToList();
+            if ((x == b.X && y == b.Y) || Back(b)) return 0;      // un décor posé derrière ne gêne personne : Push s'en charge
+            var hits = Front(list).Where(o => o.Id != id && Hit(o, x, y, b.W, b.H)).ToList();
             if (hits.Count == 0) return 1;
             if (hits.Count > 1) return 0;
             other = hits[0].Id;
@@ -318,6 +351,56 @@ namespace MyDashboard.RegieApp
             return true;
         }
 
+        /// <summary>
+        /// Pose un bloc à cette place et pousse ceux qui gênent vers la place libre la plus proche, sans changer leur taille.
+        /// Faux (et rien ne bouge) si l'un d'eux n'a nulle part où aller.
+        /// </summary>
+        public static bool Push(List<BlockPlace> list, string id, int x, int y, int w, int h)
+        {
+            var b = Find(list, id);
+            if (b == null || !OnGrid(id) || b.Hidden) return false;
+            if (w == b.W && h == b.H && Carried(list, id).Count > 0) return MoveMany(list, new[] { id }, x - b.X, y - b.Y);
+            return PushAll(list, new List<BlockPlace> { new BlockPlace { Id = id, X = x, Y = y, W = w, H = h } });
+        }
+
+        /// <summary>Déplace plusieurs blocs ensemble, en gardant leur place les uns par rapport aux autres ; ceux qui gênent se poussent.</summary>
+        public static bool MoveMany(List<BlockPlace> list, IEnumerable<string> ids, int dx, int dy)
+        {
+            var go = new HashSet<string>(ids);
+            foreach (var id in ids) go.UnionWith(Carried(list, id));
+            var all = Placed(list).Where(b => go.Contains(b.Id)).ToList();
+            if (all.Count == 0) return false;
+            dx = Math.Max(-all.Min(b => b.X), Math.Min(Cols - all.Max(b => b.X + b.W), dx));
+            dy = Math.Max(-all.Min(b => b.Y), Math.Min(Rows - all.Max(b => b.Y + b.H), dy));
+            if (dx == 0 && dy == 0) return false;
+            return PushAll(list, all.Select(b => new BlockPlace { Id = b.Id, X = b.X + dx, Y = b.Y + dy, W = b.W, H = b.H }).ToList());
+        }
+
+        static bool PushAll(List<BlockPlace> list, List<BlockPlace> placed)
+        {
+            if (placed.Any(p => !Valid(p))) return false;
+            var rest = Front(list).Where(o => !placed.Any(p => p.Id == o.Id)).ToList();
+            var solid = placed.Where(p => !Back(Find(list, p.Id))).ToList();
+            var hits = rest.Where(o => solid.Any(p => Hit(o, p.X, p.Y, p.W, p.H))).OrderByDescending(o => o.W * o.H).ToList();
+            var taken = rest.Where(o => !hits.Contains(o)).Concat(solid).ToList();
+            var moved = new List<BlockPlace>(placed);
+            foreach (var o in hits)
+            {
+                BlockPlace best = null; int near = int.MaxValue;
+                for (int yy = 0; yy + o.H <= Rows; yy++)
+                    for (int xx = 0; xx + o.W <= Cols; xx++)
+                    {
+                        int far = Math.Abs(xx - o.X) + Math.Abs(yy - o.Y);
+                        if (far >= near || taken.Any(t => Hit(t, xx, yy, o.W, o.H))) continue;
+                        near = far; best = new BlockPlace { Id = o.Id, X = xx, Y = yy, W = o.W, H = o.H };
+                    }
+                if (best == null) return false;
+                taken.Add(best); moved.Add(best);
+            }
+            foreach (var m in moved) SetRect(Find(list, m.Id), new[] { m.X, m.Y, m.W, m.H });
+            return true;
+        }
+
         /// <summary>Change la taille d'un bloc (deux cases au moins, sans sortir de la grille). Refusé si un autre bloc est sur le chemin.</summary>
         public static bool Resize(List<BlockPlace> list, string id, int w, int h)
         {
@@ -330,7 +413,7 @@ namespace MyDashboard.RegieApp
         }
     }
 
-    /// <summary>Une disposition du tableau gardée sous un nom.</summary>
+    /// <summary>Une disposition gardée sous un nom, avant les onglets (reprise par Pages.TakeOver).</summary>
     public class LayoutPreset
     {
         public string Name = "";
@@ -340,34 +423,11 @@ namespace MyDashboard.RegieApp
     /// <summary>Dispositions enregistrées.</summary>
     public static class Layouts
     {
-        public const int Max = 12;
 
         public static string Clean(string name)
         {
             var s = Regex.Replace(name ?? "", @"\s+", " ").Trim();
             return s.Length > 24 ? s.Substring(0, 24) : s;
-        }
-
-        /// <summary>Enregistre sous ce nom (un nom déjà pris est remplacé). Null si le nom est vide ou s'il y en a déjà douze.</summary>
-        public static LayoutPreset Save(List<LayoutPreset> list, string name, List<BlockPlace> blocks)
-        {
-            name = Clean(name);
-            if (name.Length == 0 || list == null) return null;
-            var p = list.FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase));
-            if (p == null)
-            {
-                if (list.Count >= Max) return null;
-                p = new LayoutPreset { Name = name };
-                list.Add(p);
-            }
-            p.Blocks = blocks ?? new List<BlockPlace>();
-            return p;
-        }
-
-        /// <summary>Celles que le widget « Dispositions » propose (toutes, sauf celles qu'on lui a retirées).</summary>
-        public static List<LayoutPreset> Visible(List<LayoutPreset> list, List<string> hidden)
-        {
-            return (list ?? new List<LayoutPreset>()).Where(p => p != null && (hidden == null || !hidden.Contains(p.Name))).ToList();
         }
     }
 

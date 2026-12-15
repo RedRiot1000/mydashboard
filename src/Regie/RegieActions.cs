@@ -172,6 +172,30 @@ namespace MyDashboard.RegieApp
                         var clip = CaptureApp.Library.List(40).Where(x => x.Clip).OrderByDescending(x => x.When).FirstOrDefault();
                         if (clip == null) { bad("Aucun clip"); return; }
                         Shell_Open(clip.Path); ok("Ouvert"); return;
+                    case "lienclip":
+                        if (clipSending) { bad("Déjà en cours"); return; }
+                        var sendClip = CaptureApp.Library.List(40).Where(x => x.Clip).OrderByDescending(x => x.When).FirstOrDefault();
+                        if (sendClip == null) { bad("Aucun clip"); return; }
+                        if (new FileInfo(sendClip.Path).Length > 1000L * 1000 * 1000) { bad("Plus de 1 Go"); return; }
+                        clipSending = true; ok("Envoi…");
+                        ColisApp.Capture.UploadLink(sendClip.Path).ContinueWith(t => Ui_(() =>
+                        {
+                            clipSending = false;
+                            string done = "Lien copié, valable 3 jours.";
+                            if (t.IsFaulted || string.IsNullOrEmpty(t.Result)) { bad("Envoi raté"); done = "Envoi raté" + (t.Exception == null ? "." : " : " + t.Exception.GetBaseException().Message); }
+                            else { try { Clipboard.SetText(t.Result); ok("Lien copié"); } catch { done = "Le presse-papiers était occupé. Le lien est dans Colis."; bad("Copie ratée"); } }
+                            Toast(new DiscordNotification { Title = "Clip", Body = done });   // l'envoi peut durer : le bouton n'est plus sous les yeux
+                        }));
+                        return;
+                    case "veillesites":
+                        int sites = VeilleApp.Watcher.CheckAll(n => Ui_(() => Toast(new DiscordNotification { Title = "Veille de sites", Body = n == 0 ? "Rien n'a changé." : n == 1 ? "Un site a changé." : n + " sites ont changé." })));
+                        if (sites < 0) bad("Déjà en cours"); else if (sites == 0) bad("Aucun site"); else ok("Vérification…");
+                        return;
+                    case "analysepc":
+                        var pcMod = Shell.Current.VisibleModules.OfType<PcAJourApp.PcAJourModule>().FirstOrDefault();
+                        if (pcMod == null) { bad("Module caché"); return; }
+                        Shell.Current.BringToFront(); Shell.Current.Navigate(pcMod.Id);
+                        pcMod.Rescan(); ok(null); return;
                     case "lastshot": case "lienshot":
                         var shot = ColisApp.Capture.Recent(1).FirstOrDefault();
                         if (shot == null) { bad("Aucune capture"); return; }
@@ -198,6 +222,8 @@ namespace MyDashboard.RegieApp
                         AppRow row;
                         if (!apps.TryGetValue(p ?? "", out row)) { bad("Appli sans son"); return; }
                         row.Data.Muted = !row.Data.Muted; ok(row.Data.Muted ? "Coupée" : "Remise"); return;
+                    case Mix.Id:
+                        ok(ApplyMix(p) ? "Réglé" : "Réglé, mais aucun jeu ouvert"); return;
                     case "preset":
                         var pr = config.Presets.FirstOrDefault(x => x.Name == p);
                         if (pr == null) { bad("Préréglage introuvable"); return; }
@@ -264,10 +290,21 @@ namespace MyDashboard.RegieApp
                         var nm = Shell.Current.VisibleModules.OfType<NotesApp.NotesModule>().FirstOrDefault();
                         if (nm != null) nm.OpenPage(page);
                         ok(null); return;
+                    case "autostop": AutomateApp.Engine.StopAll(); ok("Arrêté"); return;
+                    case "autoregle":
+                        var autoRule = AutomateApp.Engine.Find(p ?? "");
+                        if (autoRule == null) { bad("Règle ?"); return; }
+                        if (AutomateApp.Engine.IsRunning(autoRule.Id)) { AutomateApp.Engine.Stop(autoRule.Id); ok("Arrêtée"); return; }
+                        if (AutomateApp.Engine.GuardedExe != null) { bad("Jeu protégé"); return; }
+                        bool here = AutomateApp.Engine.ForegroundExe().Equals(System.Diagnostics.Process.GetCurrentProcess().ProcessName, StringComparison.OrdinalIgnoreCase);
+                        if (!AutomateApp.Engine.Start(autoRule, autoRule.Mode == "une", here ? 3000 : 0)) { bad("Impossible"); return; }
+                        ok(here ? "Dans 3 s" : "Lancée"); return;
+                    case "page":
                     case "dispo":
-                        var lp = config.LayoutPresets.FirstOrDefault(x => x.Name == p);
-                        if (lp == null) { bad("Disposition introuvable"); return; }
-                        Ui_(() => ApplyDispo(lp)); return;   // après le clic : ce bouton lui-même peut disparaître
+                        string pageKey = Pages.Resolve(config, p);
+                        if (pageKey == null) { bad("Disposition introuvable"); return; }
+                        Ui_(() => GoPage(pageKey)); return;   // après le clic : ce bouton lui-même peut disparaître
+                    case "pagesuiv": Ui_(() => NextPage(1)); return;
                     case "minuteur":
                         int secs = Countdown.Parse(p);
                         if (secs <= 0) { bad("Durée ?"); return; }
@@ -336,6 +373,8 @@ namespace MyDashboard.RegieApp
         }
 
         /// <summary>État d'un bouton : 0 normal, 1 allumé, 2 alerte (rouge), 3 indisponible. « text » remplace le nom du bouton quand il n'est pas nul.</summary>
+        bool clipSending;
+
         int ActState(string a, string p, out string text)
         {
             text = null;
@@ -344,12 +383,16 @@ namespace MyDashboard.RegieApp
                 switch (a)
                 {
                     case "video": if (CaptureApp.Capturer.Recording) { text = "Arrêter"; return 2; } return 0;
+                    case "autoregle": return AutomateApp.Engine.IsRunning(p ?? "") ? 2 : 0;
+                    case "lienclip": return clipSending ? 1 : 0;
                     case "tampon": return CaptureApp.Capturer.BufferOn ? 1 : 0;
                     case "clip": case "clip15": case "clip30": case "clip60": case "clip300": return CaptureApp.Capturer.BufferOn ? 0 : 3;
                     case "micro": return selfMute ? 2 : 0;
                     case "casque": return selfDeaf ? 2 : 0;
+                    case "page": case "dispo": return layoutKey == Pages.Resolve(config, p) ? 1 : 0;
                     case "mutegen": return mixer.MasterMuted ? 2 : 0;
                     case "muteapp": AppRow row; return !apps.TryGetValue(p ?? "", out row) ? 3 : row.Data.Muted ? 2 : 0;
+                    case Mix.Id: return mixOn.Length > 0 && mixOn == p ? 1 : 0;
                     case "seul": return mutedForGame != null ? 1 : 0;
                     case "lag": case "fermerjeu": return liveGame == null ? 3 : 0;
                     case "srvstart": case "srvstop": case "srvrestart": case "srvsay":
@@ -385,8 +428,11 @@ namespace MyDashboard.RegieApp
             var def = Acts.Def(a);
             string glyph = Widgets.Get(b, "ico", def != null ? def.Glyph : "");
             string baseLabel = Acts.Label(b);
-            bool colored = Widgets.Get(b, "coul").Length > 0;
+            bool colored = Look.Value(b, "fond").Length > 1;
             Brush normal = ActColor(Widgets.Get(b, "coul"));
+            Color exact;
+            if (Look.Hex(Widgets.Get(b, "coulx"), out exact)) normal = new SolidColorBrush(exact);
+            if (Look.Plated(b)) normal = Brushes.Transparent;      // son fond est dessiné derrière lui (LookPlate)
 
             var icon = Ui.Glyph(glyph, 18, Ui.Text);
             icon.HorizontalAlignment = HorizontalAlignment.Center;
@@ -404,6 +450,7 @@ namespace MyDashboard.RegieApp
             var box = new Border { Background = normal, BorderBrush = Ui.PanelLine, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(5), Child = g, Cursor = Cursors.Hand };
             string tip = (def != null ? def.Title : "Action") + (Acts.Risky(a, Widgets.Get(b, "steps")) ? " (en deux clics)" : "");
             if (a == Acts.Chain) tip = "Enchaînement :\n" + string.Join("\n", Acts.ParseSteps(Widgets.Get(b, "steps")).Select((s, i) => (i + 1) + ". " + Acts.StepText(s)));
+            if (a == Mix.Id && p.Length > 0) tip = Mix.Text(p);
             box.ToolTip = tip;
 
             DateTime flashUntil = DateTime.MinValue, armed = DateTime.MinValue;
@@ -439,6 +486,8 @@ namespace MyDashboard.RegieApp
                 icon.FontSize = Math.Max(13, Math.Min(46, k * (show == "i" ? 0.44 : 0.3)));
                 label.FontSize = Math.Max(9.5, Math.Min(18, k * (show == "t" ? 0.19 : 0.15)));
                 label.MaxWidth = Math.Max(30, box.ActualWidth - 14);
+                // trop petit pour l'icône et le texte : l'icône seule, le texte passe en infobulle
+                if (show == "") label.Visibility = box.ActualHeight < 44 || box.ActualWidth < 40 ? Visibility.Collapsed : Visibility.Visible;
                 flash.FontSize = Math.Max(10, Math.Min(15, k * 0.12));
             };
             box.MouseLeftButtonUp += (s, e) => { press(); e.Handled = true; };
@@ -471,7 +520,7 @@ namespace MyDashboard.RegieApp
                 box.Background = st == 1 ? Ui.Accent : st == 2 ? Ui.Red : normal;
                 box.Opacity = st == 3 ? 0.45 : 1;
                 label.Text = text ?? baseLabel;
-                label.Foreground = st == 1 || st == 2 || colored ? Brushes.White : Ui.Dim;
+                label.Foreground = st == 1 || st == 2 ? Brushes.White : colored ? Ui.Text : Ui.Dim;
                 icon.Foreground = st == 1 || st == 2 ? Brushes.White : Ui.Text;
             };
             return w;
@@ -515,13 +564,23 @@ namespace MyDashboard.RegieApp
                         foreach (var r in still ? new List<SrvRow> { new SrvRow { Id = "a", Name = "Valheim des potes" }, new SrvRow { Id = "b", Name = "Zomboid B42" } } : ReadServers()) l.Add(new KeyValuePair<string, string>(r.Id, r.Name));
                         break;
                     case "pick:preset": foreach (var p in config.Presets) l.Add(new KeyValuePair<string, string>(p.Name, p.Name)); break;
-                    case "pick:dispo": foreach (var p in config.LayoutPresets) l.Add(new KeyValuePair<string, string>(p.Name, p.Name)); break;
+                    case "pick:page": case "pick:dispo": foreach (var k in Pages.Keys(config, false)) l.Add(new KeyValuePair<string, string>(k == Pages.Main ? "principale" : k, Pages.Name(config, k))); break;
                     case "pick:app": foreach (var a in apps.Values) l.Add(new KeyValuePair<string, string>(a.Data.Key, string.IsNullOrEmpty(a.Data.Name) ? a.Data.Key : a.Data.Name)); break;
+                    case "pick:autorule":
+                        foreach (var ap in AutomateApp.Engine.Data.Profiles) foreach (var ar in ap.Rules.Where(x => x.Kind != "remap"))
+                            l.Add(new KeyValuePair<string, string>(ar.Id, (string.IsNullOrWhiteSpace(ar.Name) ? AutomateApp.Logic.What(ar) : ar.Name) + (ap.Id == AutomateApp.Logic.Everywhere ? "" : "  (" + ap.Name + ")")));
+                        break;
                     case "pick:tool":
                         foreach (var m in Shell.Current.VisibleModules.Where(x => x.Id != "regie")) l.Add(new KeyValuePair<string, string>(m.Id, m.Title));
                         break;
                     case "pick:note":
                         if (!still) foreach (var p in NotesApp.Store.Sorted(NotesApp.Store.Pages).Where(x => !x.IsBoard).Take(40)) l.Add(new KeyValuePair<string, string>(p.Id, string.IsNullOrEmpty(p.Title) ? "Sans titre" : p.Title));
+                        break;
+                    case "pick:membre":
+                        foreach (var r in members.Values.Where(x => x.Data != null && (discord == null || x.Data.Id != discord.SelfId))) l.Add(new KeyValuePair<string, string>(r.Data.Id, r.Data.Name));
+                        // ceux déjà choisis dans un widget gardent leur nom même absents
+                        foreach (var w in AllWidgets().Where(x => Widgets.Get(x.Place, "qui").Length > 0 && Widgets.Get(x.Place, "pn").Length > 0))
+                            if (!l.Any(x => x.Key == Widgets.Get(w.Place, "qui"))) l.Add(new KeyValuePair<string, string>(Widgets.Get(w.Place, "qui"), Widgets.Get(w.Place, "pn")));
                         break;
                     case "pick:drive":
                         foreach (var d in DriveInfo.GetDrives().Where(x => x.DriveType == DriveType.Fixed)) l.Add(new KeyValuePair<string, string>(d.Name.Substring(0, 1), d.Name.Substring(0, 2)));
@@ -561,6 +620,7 @@ namespace MyDashboard.RegieApp
                     get = () => { var it = items[pick()]; return new[] { it.Key, forced ? it.Value : "" }; };
                 }
             }
+            else if (o.Type == "mix") get = MixEditor(sp, value);
             else if (o.Type == "steps") get = StepsEditor(sp, Acts.ParseSteps(value));
             else
             {
@@ -657,7 +717,7 @@ namespace MyDashboard.RegieApp
                 adder.Children.Add(fams);
                 if (family == null) return;
                 var acts = new WrapPanel();
-                foreach (var def in Acts.All.Where(x => x.Family == family && x.Id != Acts.Chain))
+                foreach (var def in Acts.All.Where(x => x.Family == family && x.Id != Acts.Chain && x.Id != "dispo"))
                 {
                     var d = def;
                     var c = Mini("+ " + d.Title, () =>
@@ -675,9 +735,10 @@ namespace MyDashboard.RegieApp
         }
 
         /// <summary>Les réglages d'un widget. « after » : pour un widget rangé dans un groupe, ce qu'il faut faire une fois fini (enregistrer le groupe, y revenir).</summary>
-        void ShowWidgetOptions(BlockPlace b, Action after = null)
+        void ShowWidgetOptions(BlockPlace b, Action after = null, bool lookOnly = false)
         {
-            if (Blocks.KindOf(b.Id) == Widgets.Groupe) { ShowGroupEditor(b); return; }
+            if (Blocks.KindOf(b.Id) == Widgets.Groupe && !lookOnly) { ShowGroupEditor(b); return; }
+            if (Blocks.KindOf(b.Id) == Widgets.Poste) WidgetTime.Rebase(b, DateTime.Today);   // « cette semaine » parle bien de la semaine en cours
             overlay.Children.Clear();
             var sp = new StackPanel();
             sp.Children.Add(Ui.Label("Réglages : " + Blocks.Title(b.Id) + (Blocks.KindOf(b.Id) == Widgets.Act && Acts.Def(Widgets.Get(b, "a")) != null ? " « " + Acts.Def(Widgets.Get(b, "a")).Title + " »" : ""), 17, Ui.Text, FontWeights.SemiBold));
@@ -686,7 +747,27 @@ namespace MyDashboard.RegieApp
                 sp.Children.Add(new TextBlock { Text = "À savoir : dans un jeu protégé par un anti-triche, des touches simulées par un programme peuvent être mal vues. À utiliser hors jeu.", Foreground = Orange, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) });
             var getters = new Dictionary<string, Func<string[]>>();
             var opts = Widgets.Options(b);
-            foreach (var o in opts) getters[o.Key] = AddField(sp, o, Widgets.Get(b, o.Key));
+            bool own = after == null && editing, logoOnly = Blocks.KindOf(b.Id) == Widgets.Logo;
+            if (own) opts = opts.Where(o => !Look.IsLookKey(o.Key) && o.Key != "coul" && o.Key != "ico" || (logoOnly && (o.Key == "lklogo" || o.Key == "lklogof"))).ToList();
+            if (!own) opts = opts.Where(o => !Look.PanelOnly.Contains(o.Key)).Concat(new[] { new OptDef { Key = "lk_style", Label = "Style tout prêt", Type = "choice", Choices = new[] { "|Garder le mien" }.Concat(Look.Ready.Select(x => x.Name + "|" + x.Name)).ToArray() } }).ToList();
+            bool lookHead = own;
+            foreach (var o in opts)
+            {
+                if (!lookHead && Look.IsLookKey(o.Key))
+                {
+                    lookHead = true;
+                    sp.Children.Add(new Border { Height = 1, Background = Ui.PanelLine, Margin = new Thickness(0, 16, 0, 0) });
+                    sp.Children.Add(Ui.Label("Apparence", 14, Ui.Text, FontWeights.SemiBold));
+                    sp.Children.Add(new TextBlock { Text = "Tout est facultatif : laissé tel quel, le widget garde son allure d'origine.", Foreground = Ui.Faint, FontSize = 11.5, Margin = new Thickness(0, 2, 0, 0) });
+                }
+                getters[o.Key] = AddField(sp, o, Widgets.Get(b, o.Key));
+            }
+            if (own)
+            {
+                var style = Ui.TextButton("Couleurs, cadre, texte, image…", () => { overlay.Visibility = Visibility.Collapsed; panelTab = 1; SelectOnly(b.Id); }, false);
+                style.HorizontalAlignment = HorizontalAlignment.Left; style.Margin = new Thickness(0, 14, 0, 0);
+                sp.Children.Add(style);
+            }
             if (opts.Count == 0) sp.Children.Add(new TextBlock { Text = "Ce widget n'a rien à régler.", Foreground = Ui.Faint, FontSize = 12.5, Margin = new Thickness(0, 10, 0, 0) });
             var note = Note();
             note.Margin = new Thickness(0, 10, 0, 0);
@@ -706,13 +787,13 @@ namespace MyDashboard.RegieApp
                     if (!Hotkeys.TryParse(norm, out mods, out kk)) { Say(note, "Raccourci non compris. Exemples : Ctrl+Alt+F1, F13.", true); return; }
                     key[0] = norm;
                 }
-                foreach (var kv in vals)
+                foreach (var kv in vals.Where(x => x.Key != "lk_style"))
                 {
                     if (kv.Value[0].Length == 0) b.Opt.Remove(kv.Key); else b.Opt[kv.Key] = kv.Value[0];
-                    if (kv.Key == "p" || kv.Key == "srv") { if (kv.Value[1].Length == 0) b.Opt.Remove("pn"); else b.Opt["pn"] = kv.Value[1]; }
+                    if (kv.Key == "p" || kv.Key == "srv" || kv.Key == "qui") { if (kv.Value[1].Length == 0) b.Opt.Remove("pn"); else b.Opt["pn"] = kv.Value[1]; }
                 }
-                if (Blocks.KindOf(b.Id) == Widgets.Poste) b.Opt["ref"] = WidgetTime.Monday(DateTime.Today).ToString("yyyy-MM-dd");
-                if (Blocks.KindOf(b.Id) == Widgets.Alarme) b.Opt.Remove("jour");
+                string[] ready;
+                if (vals.TryGetValue("lk_style", out ready) && ready[0].Length > 0) Look.Paste(b, Look.Ready.First(x => x.Name == ready[0]).Opt);
                 if (after != null) { after(); return; }
                 SaveLayout();
                 RebuildWidget(b.Id);
@@ -724,7 +805,7 @@ namespace MyDashboard.RegieApp
             sp.Children.Add(buttons);
             overlay.Children.Add(new Border
             {
-                Background = new SolidColorBrush(Ui.Rgb(0x16, 0x1A, 0x27)), BorderBrush = Ui.Accent, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(16), Padding = new Thickness(26, 22, 26, 22), Width = 540,
+                Background = Ui.Raised, BorderBrush = Ui.Accent, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(16), Padding = new Thickness(26, 22, 26, 22), Width = 540,
                 HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Child = new ScrollViewer { Content = sp, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = 640 }
             });
             overlay.Visibility = Visibility.Visible;
