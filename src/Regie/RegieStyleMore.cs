@@ -174,18 +174,19 @@ namespace MyDashboard.RegieApp
 
         // ---------------------------------------------------------------- réglages ajoutés
 
-        public static readonly OptDef Motif = Ch("lkmotif", "Motif", "|Aucun", "ray|Rayures", "lig|Lignes", "col|Colonnes", "gri|Grille", "poi|Points", "dam|Damier", "cro|Croix", "zig|Zigzag", "vag|Vagues", "eca|Écailles", "bri|Briques", "los|Losanges", "tri|Triangles", "con|Confettis", "eto|Étoiles"),
+        public static readonly OptDef Aura = Ch("lkaura", "Lumière", "|Aucune", "h|En haut", "o|En bas", "c|Dans un coin", "a|Aurore", "m|Au centre", "v|Vagues"),
+            Motif = Ch("lkmotif", "Motif", "|Aucun", "ray|Rayures", "lig|Lignes", "col|Colonnes", "gri|Grille", "poi|Points", "dam|Damier", "cro|Croix", "zig|Zigzag", "vag|Vagues", "eca|Écailles", "bri|Briques", "los|Losanges", "tri|Triangles", "con|Confettis", "eto|Étoiles"),
             MotifTaille = Ch("lkmott", "Taille du motif", "p|Petit", "|Normal", "g|Grand"), Filtre = Ch("lkfiltre", "Filtre de l'image", "|Aucun", "g|Noir et blanc", "s|Sépia", "c|Contrasté", "i|Négatif", "f|Flou", "ff|Très flou", "p|Gros pixels"),
             Voile = Ch("lkvoile", "Assombrir l'image", "|Non", "25|Un peu", "50|Moitié", "70|Beaucoup"), Miroir = Ch("lkret", "Retourner l'image", "|Non", "h|Gauche-droite", "v|Haut-bas"),
             Double = Ch("lkdouble", "Dessin du cadre", "|Simple", "1|Double", "c|Coins seulement", "b|En bas seulement", "g|À gauche seulement"),
-            TexteEffet = Ch("lkto", "Effet du texte", "|Aucun", "1|Ombre", "2|Ombre forte", "n|Lueur"), Relief = Ch("lkrel", "Matière", "|Plate", "b|Brillante", "r|En relief", "c|En creux", "v|Assombrie en bas"),
+            TexteEffet = Ch("lkto", "Effet du texte", "|Aucun", "1|Ombre", "2|Ombre forte", "n|Lueur"), Relief = Ch("lkrel", "Matière", "|Plate", "g|Verre", "b|Brillante", "r|En relief", "c|En creux", "v|Assombrie en bas"),
             Anim = Ch("lkanim", "Animation", "|Aucune", "r|Respire", "c|Clignote", "a|Arc-en-ciel", "t|Tirets qui tournent"), Vis = Ch("lkvis", "Transparence de l'élément", "|Aucune", "80|Légère", "60|Moyenne", "35|Forte"),
             Incl = Ch("lkincl", "Incliner", "|Droit", "-6|-6°", "-3|-3°", "3|3°", "6|6°"), Marge = Ch("lkmarge", "Marge autour du contenu", "|Normale", "5|Petite", "12|Moyenne", "22|Grande"),
             TitreTaille = Ch("lktitt", "Taille du titre", "p|Petite", "|Normale", "g|Grande", "gg|Très grande");
 
         static IEnumerable<OptDef> Extra2()
         {
-            return new[] { O("lkgrad3", "Troisième couleur du dégradé", "text"), Motif, O("lkmotc", "Couleur du motif", "text"), MotifTaille, Filtre, Voile, Miroir, Double, O("lkcadre2", "Cadre : seconde couleur", "text"),
+            return new[] { O("lktxt2", "Texte : seconde couleur", "text"), Aura, O("lkaurc", "Couleur du halo", "text"), O("lkaurc2", "Seconde couleur du halo", "text"), O("lkgrad3", "Troisième couleur du dégradé", "text"), Motif, O("lkmotc", "Couleur du motif", "text"), MotifTaille, Filtre, Voile, Miroir, Double, O("lkcadre2", "Cadre : seconde couleur", "text"),
                            TexteEffet, O("lkacc", "Couleur des barres et courbes", "text"), Relief, Anim, Vis, Incl, Marge, TitreTaille, O("lktitc", "Couleur du titre", "text") };
         }
 
@@ -194,36 +195,100 @@ namespace MyDashboard.RegieApp
 
         // ---------------------------------------------------------------- d'autres styles tout prêts
 
-        public static readonly string[] StyleKinds = { "Sobres", "Néons", "Dégradés", "Matières", "Ambiances" };
+        public static readonly string[] StyleKinds = { "Sobres", "Verre", "Lumières", "Dégradés", "Néons", "Sans carte", "Ambiances" };
 
         static LookPreset F(string kind, string name, params string[] kv) { var p = S(name, kv); p.Kind = kind; return p; }
 
         static void AddStyles(List<LookPreset> l)
         {
-            string[] first18 = { "Sobres", "Sobres", "Sobres", "Sobres", "Néons", "Néons", "Dégradés", "Dégradés", "Dégradés", "Dégradés", "Ambiances", "Matières", "Matières", "Ambiances", "Ambiances", "Ambiances", "Matières", "Sobres" };
-            for (int i = 0; i < l.Count; i++) l[i].Kind = first18[i];
             l.AddRange(new[]
             {
                 F("Sobres", "Ardoise", "fond", "#1E2533", "cadre", "#3A4252", "lkcoin", "6"), F("Sobres", "Craie", "fond", "#F2F4F8", "cadre", "0", "lkcoin", "22", "lkombre", "1", "lktxt", "#1E2533"),
+                F("Sobres", "Minuit", "fond", "#151A28", "lkgrad", "#0A0D15", "lkdir", "v", "cadre", "#2A3245", "lkcoin", "22", "lktxt", "#E6E9EF"), F("Sobres", "Graphite", "fond", "#2A2D34", "lkgrad", "#17191E", "lkdir", "v", "cadre", "0", "lkcoin", "22", "lktxt", "#F2F4F8", "lkombre", "1"),
                 F("Sobres", "Soulignée", "fond", "0", "cadre", "#3DA9FF", "lkep", "3", "lkdouble", "b"), F("Sobres", "Liseré", "fond", "#1E2533", "cadre", "#1DB954", "lkep", "5", "lkdouble", "g", "lkcoin", "0"),
-                F("Sobres", "Viseur", "fond", "0", "cadre", "#F2F4F8", "lkep", "2", "lkdouble", "c", "lkcoin", "0"),
+                F("Sobres", "Viseur", "fond", "0", "cadre", "#F2F4F8", "lkep", "2", "lkdouble", "c", "lkcoin", "0"), F("Sobres", "Discord", "fond", "#5865F2", "cadre", "0", "lktxt", "#FFFFFF", "lkacc", "#FFFFFF"),
+
+                F("Verre", "Verre fumé", "fond", "#08090E", "lkop", "45", "cadre", "0", "lkcoin", "22", "lkrel", "g", "lktxt", "#F2F4F8", "lkombre", "1"),
+                F("Verre", "Verre bleu", "fond", "#3DA9FF", "lkop", "25", "cadre", "0", "lkcoin", "22", "lkrel", "g", "lktxt", "#E6F4FF", "lkacc", "#7CC7FF", "lkombre", "1"),
+                F("Verre", "Verre rose", "fond", "#FF5FA8", "lkop", "25", "cadre", "0", "lkcoin", "22", "lkrel", "g", "lktxt", "#FFEAF4", "lkacc", "#FF9CCB", "lkombre", "1"),
+                F("Verre", "Verre menthe", "fond", "#2FD6A4", "lkop", "25", "cadre", "0", "lkcoin", "22", "lkrel", "g", "lktxt", "#E4FFF6", "lkacc", "#7CF0CC", "lkombre", "1"),
+                F("Verre", "Verre violet", "fond", "#8A5CFF", "lkgrad", "#3DA9FF", "lkop", "25", "cadre", "0", "lkcoin", "22", "lkrel", "g", "lktxt", "#F0EAFF", "lkacc", "#B79CFF", "lkombre", "1"),
+                F("Verre", "Verre ambre", "fond", "#FFB84D", "lkop", "25", "cadre", "0", "lkcoin", "22", "lkrel", "g", "lktxt", "#FFF4E0", "lkacc", "#FFD08A", "lkombre", "1"),
+
+                F("Lumières", "Aurore boréale", "fond", "#08111C", "cadre", "0", "lkcoin", "22", "lkaura", "a", "lkaurc", "#1FD6A0", "lkaurc2", "#7A4DFF", "lktxt", "#F0FFFA", "lkacc", "#4FE8BC"),
+                F("Lumières", "Nébuleuse", "fond", "#0B0817", "cadre", "0", "lkcoin", "22", "lkaura", "a", "lkaurc", "#E0409A", "lkaurc2", "#3A5BFF", "lktxt", "#FFFFFF", "lkacc", "#FF7CC4"),
+                F("Lumières", "Plafonnier", "fond", "#0F131D", "cadre", "0", "lkcoin", "22", "lkaura", "h", "lkaurc", "#6C8CFF", "lktxt", "#F2F4F8", "lkacc", "#8FA8FF"),
+                F("Lumières", "Feu de camp", "fond", "#140B08", "cadre", "0", "lkcoin", "22", "lkaura", "o", "lkaurc", "#FF6A2B", "lktxt", "#FFEFE2", "lkacc", "#FF9A5C"),
+                F("Lumières", "Coin doré", "fond", "#13110C", "cadre", "0", "lkcoin", "22", "lkaura", "c", "lkaurc", "#E8B04A", "lktxt", "#FFF6E2", "lkacc", "#F0C878"),
+                F("Lumières", "Lagon", "fond", "#06141A", "cadre", "0", "lkcoin", "22", "lkaura", "v", "lkaurc", "#1FB8D6", "lkaurc2", "#1F6FD6", "lktxt", "#E8FBFF", "lkacc", "#5CD8EE"),
+                F("Lumières", "Marée rose", "fond", "#170A1C", "cadre", "0", "lkcoin", "22", "lkaura", "v", "lkaurc", "#FF6FB5", "lkaurc2", "#7A4DFF", "lktxt", "#FFF0F8", "lkacc", "#FF9CD0"),
+                F("Lumières", "Cœur de plasma", "fond", "#0A0716", "cadre", "0", "lkcoin", "22", "lkaura", "m", "lkaurc", "#8A4DFF", "lktxt", "#FFFFFF", "lkacc", "#B79CFF"),
+
+                F("Dégradés", "Océan", "fond", "#1B87C9", "lkgrad", "#0B2F5E", "cadre", "0", "lktxt", "#FFFFFF", "lkacc", "#A6DCFF"), F("Dégradés", "Forêt", "fond", "#2A9258", "lkgrad", "#0F3324", "cadre", "0", "lktxt", "#EAFBF0", "lkacc", "#A6F0C4"),
+                F("Dégradés", "Aurore", "fond", "#6C4AD0", "lkgrad", "#1FA39A", "cadre", "0", "lktxt", "#FFFFFF", "lkdir", "h", "lkacc", "#C8FFF4"), F("Dégradés", "Bonbon", "fond", "#FF5FD2", "lkgrad", "#6C4AD0", "cadre", "0", "lkcoin", "22", "lktxt", "#FFFFFF", "lkacc", "#FFE0F7"),
+                F("Dégradés", "Menthe", "fond", "#22B3C4", "lkgrad", "#1F8A4C", "cadre", "0", "lktxt", "#FFFFFF", "lkacc", "#D4FFEE"), F("Dégradés", "Braise", "fond", "#E0622E", "lkgrad", "#3A0B0B", "lkdir", "r", "cadre", "0", "lktxt", "#FFF1E6", "lkacc", "#FFD0A6"),
+                F("Dégradés", "Pêche", "fond", "#FFB08A", "lkgrad", "#F2688C", "cadre", "0", "lkcoin", "22", "lktxt", "#3A0F1C", "lkacc", "#7A1F3C"), F("Dégradés", "Ultraviolet", "fond", "#4A1FB8", "lkgrad", "#12063A", "cadre", "0", "lkcoin", "22", "lktxt", "#F0E8FF", "lkacc", "#B79CFF"),
+                F("Dégradés", "Crépuscule", "fond", "#1B2A6B", "lkgrad", "#6B2A7A", "lkgrad3", "#E0705A", "lkdir", "v", "cadre", "0", "lkcoin", "22", "lktxt", "#FFFFFF", "lkacc", "#FFC2A6"),
+                F("Dégradés", "Lavande", "fond", "#D9CCFF", "lkgrad", "#A9C8FF", "cadre", "0", "lkcoin", "22", "lktxt", "#231B45", "lkacc", "#5B3FC4"),
+
                 F("Néons", "Néon vert", "fond", "#06140C", "cadre", "#4CFF7A", "lkep", "2", "lkombre", "n", "lkluc", "#4CFF7A", "lktxt", "#D6FFE2", "lkacc", "#4CFF7A"),
                 F("Néons", "Néon orange", "fond", "#1A0E06", "cadre", "#FF7A45", "lkep", "2", "lkombre", "n", "lkluc", "#FF7A45", "lktxt", "#FFE3D6", "lkacc", "#FF7A45"),
                 F("Néons", "Néon violet", "fond", "#120A20", "cadre", "#9B6CFF", "lkep", "2", "lkombre", "n", "lkluc", "#9B6CFF", "lktxt", "#E9DFFF", "lkacc", "#9B6CFF"),
-                F("Néons", "Enseigne", "fond", "0", "cadre", "#FF4D6D", "lkep", "3", "lkdouble", "1", "lkombre", "nf", "lkluc", "#FF4D6D", "lktxt", "#FFE0E6", "lkto", "n"),
-                F("Néons", "Arc-en-ciel", "fond", "#08090E", "cadre", "#FF4D6D", "lkcadre2", "#3DA9FF", "lkep", "3", "lkanim", "a", "lktxt", "#FFFFFF"),
-                F("Dégradés", "Bonbon", "fond", "#FF5FD2", "lkgrad", "#6C4AD0", "cadre", "0", "lkcoin", "22", "lktxt", "#FFFFFF"), F("Dégradés", "Menthe", "fond", "#22B3C4", "lkgrad", "#1F8A4C", "cadre", "0", "lktxt", "#FFFFFF"),
-                F("Dégradés", "Galaxie", "fond", "#0B1030", "lkgrad", "#6C1F6E", "lkgrad3", "#0B2F5E", "cadre", "0", "lkmotif", "eto", "lkmotc", "#FFFFFF", "lkmott", "p", "lktxt", "#FFFFFF"),
-                F("Dégradés", "Tropical", "fond", "#C93A5B", "lkgrad", "#C07412", "lkgrad3", "#1F8A7C", "cadre", "0", "lkdir", "h", "lktxt", "#FFFFFF"),
-                F("Dégradés", "Braise", "fond", "#E0622E", "lkgrad", "#3A0B0B", "lkdir", "r", "cadre", "0", "lktxt", "#FFF1E6"),
-                F("Matières", "Carbone", "fond", "#14171D", "lkmotif", "dam", "lkmotc", "#2A303B", "lkmott", "p", "cadre", "#3A4252", "lkrel", "b"), F("Matières", "Métal", "fond", "#8A93A6", "lkgrad", "#4A5263", "lkgrad3", "#98A2B5", "lkdir", "v", "cadre", "#C9D1DE", "lkrel", "r", "lktxt", "#FFFFFF", "lkto", "1"),
-                F("Matières", "Brique", "fond", "#8C3B2A", "lkmotif", "bri", "lkmotc", "#4A1A10", "lkmott", "g", "cadre", "#4A1A10", "lkcoin", "0", "lktxt", "#FFFFFF", "lkto", "2"),
-                F("Matières", "Bouton 3D", "fond", "#2B5FC7", "cadre", "0", "lkrel", "r", "lkombre", "1", "lktxt", "#FFFFFF", "lkgras", "1"), F("Matières", "Ticket", "fond", "#E8D9B0", "cadre", "0", "lkforme", "ticket", "lktxt", "#3A2E14", "lkpol", "Courier New", "lkgras", "1"),
-                F("Ambiances", "Plan", "fond", "#123A6B", "lkmotif", "gri", "lkmotc", "#6FA8E8", "cadre", "#CFE4FF", "lkep", "2", "lkcoin", "0", "lktxt", "#E6F1FF", "lkpol", "Consolas"),
-                F("Ambiances", "Chantier", "fond", "#E2B94B", "lkmotif", "ray", "lkmotc", "#1A1508", "lkmott", "g", "cadre", "#1A1508", "lkep", "3", "lkcoin", "0", "lktxt", "#FFFFFF", "lkpol", "Impact", "lkto", "2"),
-                F("Ambiances", "BD", "fond", "#FFE45E", "lkmotif", "poi", "lkmotc", "#FF7A45", "lkmott", "p", "cadre", "#08090E", "lkep", "3", "lkcoin", "6", "lktxt", "#08090E", "lkpol", "Comic Sans MS", "lkgras", "1"),
-                F("Ambiances", "Arcade", "fond", "#160A2E", "lkmotif", "gri", "lkmotc", "#FF5FD2", "cadre", "#22B3C4", "lkep", "3", "lkdouble", "1", "lktxt", "#FFE45E", "lkpol", "Lucida Console", "lkto", "n"),
+                F("Néons", "Fil de lumière", "fond", "#0A0C14", "cadre", "#FF5FD2", "lkcadre2", "#3DA9FF", "lkep", "2", "lkcoin", "22", "lkombre", "nd", "lkluc", "#8A6CFF", "lktxt", "#FFFFFF", "lkacc", "#C08CFF"),
+                F("Néons", "Fil d'or", "fond", "#0E0C08", "cadre", "#FFE0A0", "lkcadre2", "#A8741C", "lkep", "2", "lkcoin", "22", "lkombre", "nd", "lkluc", "#E8B04A", "lktxt", "#FFF1D0", "lkacc", "#F0C878"),
+                F("Néons", "Cyber", "fond", "#080C14", "cadre", "#22E0F0", "lkcadre2", "#FF3D9A", "lkep", "2", "lkforme", "biseau", "lktxt", "#DFFBFF", "lkpol", "Bahnschrift", "lkacc", "#22E0F0"),
+                F("Néons", "Arc-en-ciel", "fond", "#08090E", "cadre", "#FF4D6D", "lkcadre2", "#3DA9FF", "lkep", "3", "lkcoin", "22", "lkanim", "a", "lktxt", "#FFFFFF"),
+
+                F("Sans carte", "Texte lumineux", "fond", "0", "cadre", "0", "lktxt", "#BFE4FF", "lkto", "n", "lkacc", "#3DA9FF"), F("Sans carte", "Texte glacier", "fond", "0", "cadre", "0", "lktxt", "#7CE0FF", "lktxt2", "#8A6CFF", "lkgras", "1", "lkacc", "#7CC7FF"),
+                F("Sans carte", "Texte brasier", "fond", "0", "cadre", "0", "lktxt", "#FFD45C", "lktxt2", "#FF4D5E", "lkgras", "1", "lkacc", "#FF8A4D"), F("Sans carte", "Texte bonbon", "fond", "0", "cadre", "0", "lktxt", "#FF8AD0", "lktxt2", "#8A6CFF", "lkgras", "1", "lkacc", "#FF8AD0"),
+                F("Sans carte", "Texte menthe", "fond", "0", "cadre", "0", "lktxt", "#C8FF8A", "lktxt2", "#1FD6A0", "lkgras", "1", "lkacc", "#5CE8B0"), F("Sans carte", "Texte argent", "fond", "0", "cadre", "0", "lktxt", "#FFFFFF", "lktxt2", "#7F8AA0", "lkpol", "Bahnschrift", "lkacc", "#C9D1DE"),
+
+                F("Ambiances", "Or", "fond", "#2A1F0A", "lkgrad", "#120D04", "cadre", "#F0D28A", "lkcadre2", "#8A6420", "lkep", "2", "lktxt", "#FFE9B0", "lktxt2", "#E0A840", "lkacc", "#E2B94B"),
+                F("Ambiances", "Terminal", "fond", "#050A06", "cadre", "#1F6B35", "lkcoin", "0", "lktxt", "#4CFF7A", "lkpol", "Consolas", "lkacc", "#4CFF7A"),
+                F("Ambiances", "Papier", "fond", "#F4EFE2", "cadre", "0", "lkcoin", "6", "lkombre", "1", "lktxt", "#2A2620", "lkpol", "Georgia", "lkacc", "#8A5A2E"),
+                F("Ambiances", "Encre", "fond", "#F7F7F5", "cadre", "#111318", "lkep", "2", "lkcoin", "0", "lktxt", "#111318", "lkpol", "Bahnschrift", "lkacc", "#111318"),
+                F("Ambiances", "Espace", "fond", "#05060D", "lkgrad", "#10163A", "lkdir", "v", "cadre", "0", "lkcoin", "22", "lkaura", "c", "lkaurc", "#5B4DFF", "lkmotif", "eto", "lkmotc", "#FFFFFF", "lkmott", "p", "lkop", "85", "lktxt", "#E8ECFF", "lkacc", "#9CA8FF"),
+                F("Ambiances", "Alerte", "fond", "#5A1218", "lkgrad", "#26070A", "cadre", "#FF5A5E", "lkep", "2", "lkcoin", "22", "lkombre", "nd", "lkluc", "#FF3D44", "lktxt", "#FFE6E6", "lkacc", "#FF8A8C"),
             });
+        }
+
+        /// <summary>Les taches de lumière posées sur un fond : des ronds flous, ou des vagues. Rien de flouté pour de vrai, donc rien à payer pendant un jeu.</summary>
+        public static void DrawAura(DrawingContext dc, string kind, Rect r, Color a, Color b)
+        {
+            Action<double, double, double, double, Color, byte> spot = (x, y, rx, ry, c, alpha) =>
+            {
+                var g = new RadialGradientBrush(new GradientStopCollection
+                {
+                    new GradientStop(Color.FromArgb(alpha, c.R, c.G, c.B), 0), new GradientStop(Color.FromArgb((byte)(alpha * .62), c.R, c.G, c.B), .35), new GradientStop(Color.FromArgb((byte)(alpha * .2), c.R, c.G, c.B), .7), new GradientStop(Color.FromArgb(0, c.R, c.G, c.B), 1)
+                });
+                dc.DrawEllipse(g, null, new Point(r.X + r.Width * x, r.Y + r.Height * y), r.Width * rx, r.Height * ry);
+            };
+            if (kind == "h") spot(.5, -.05, .8, .85, a, 0xB0);
+            else if (kind == "o") spot(.5, 1.08, .85, .95, a, 0xC0);
+            else if (kind == "c") { spot(0, 0, .85, 1.1, a, 0xA0); spot(1, 1.05, .6, .7, b, 0x50); }
+            else if (kind == "m") { spot(.5, .5, .62, .75, a, 0xA8); spot(.5, .5, .95, 1.1, b, 0x40); }
+            else if (kind == "a") { spot(.12, .1, .75, 1.0, a, 0xB8); spot(.95, .85, .8, 1.05, b, 0xC0); spot(.6, -.1, .5, .6, b, 0x60); }
+            else if (kind == "v")
+            {
+                for (int i = 0; i < 3; i++)
+                {
+                    double top = .5 + i * .16, amp = .1 - i * .015, shift = i * .21;
+                    var fig = new StreamGeometry();
+                    using (var s = fig.Open())
+                    {
+                        s.BeginFigure(new Point(r.Left, r.Bottom), true, true);
+                        for (int k = 0; k <= 24; k++)
+                        {
+                            double u = k / 24.0;
+                            s.LineTo(new Point(r.Left + r.Width * u, r.Top + r.Height * (top + amp * Math.Sin((u * 1.25 + shift) * Math.PI * 2))), false, true);
+                        }
+                        s.LineTo(new Point(r.Right, r.Bottom), false, false);
+                    }
+                    fig.Freeze();
+                    Color c = i == 0 ? b : i == 1 ? a : b;
+                    dc.DrawGeometry(new LinearGradientBrush(Color.FromArgb((byte)(0x60 + i * 0x18), c.R, c.G, c.B), Color.FromArgb(0x20, c.R, c.G, c.B), 90), null, fig);
+                }
+            }
         }
 
         // ---------------------------------------------------------------- palettes
@@ -255,15 +320,17 @@ namespace MyDashboard.RegieApp
         /// <summary>Un style tiré au hasard, mais dont les couleurs vont ensemble et dont le texte reste lisible.</summary>
         public static Dictionary<string, string> Surprise()
         {
-            double h = dice.Next(360), h2 = (h + new[] { 30, 45, 180, 320 }[dice.Next(4)]) % 360;
-            var d = new Dictionary<string, string> { { "fond", Code(Hsv(h, .55 + dice.NextDouble() * .3, .25 + dice.NextDouble() * .35)) }, { "lktxt", "#FFFFFF" } };
-            string bright = Code(Hsv(h2, .6, 1));
-            if (dice.Next(2) == 0) { d["lkgrad"] = Code(Hsv(h2, .7, .4)); string dir = new[] { "", "h", "v", "r" }[dice.Next(4)]; if (dir.Length > 0) d["lkdir"] = dir; }
-            if (dice.Next(3) == 0) { d["lkmotif"] = Motif.Choices[1 + dice.Next(Motif.Choices.Length - 1)].Split('|')[0]; d["lkmotc"] = bright; }
-            if (dice.Next(3) == 0) d["cadre"] = "0"; else { d["cadre"] = bright; d["lkep"] = new[] { "2", "2", "3" }[dice.Next(3)]; }
-            string coin = new[] { "", "0", "6", "22" }[dice.Next(4)]; if (coin.Length > 0) d["lkcoin"] = coin;
-            string fx = new[] { "", "", "1", "n" }[dice.Next(4)]; if (fx.Length > 0) d["lkombre"] = fx;
-            if (dice.Next(3) == 0) d["lkpol"] = Fonts[1 + dice.Next(Fonts.Length - 1)].Split('|')[0];
+            // une teinte et une voisine : elles vont toujours ensemble. Pas de motif ni de police au hasard, c'est ce qui rendait le résultat laid.
+            double h = dice.Next(360), h2 = (h + new[] { 25, 40, 320, 335 }[dice.Next(4)]) % 360;
+            string deep = Code(Hsv(h, .6, .14)), strong = Code(Hsv(h, .68, .82)), near = Code(Hsv(h2, .62, .9)), soft = Code(Hsv(h2, .35, 1)), dark = Code(Hsv(h2, .75, .34));
+            var d = new Dictionary<string, string> { { "lktxt", "#FFFFFF" }, { "lkacc", soft }, { "cadre", "0" }, { "lkcoin", "22" } };
+            switch (dice.Next(4))
+            {
+                case 0: d["fond"] = strong; d["lkop"] = "25"; d["lkrel"] = "g"; d["lkombre"] = "1"; break;
+                case 1: d["fond"] = deep; d["lkaura"] = Aura.Choices[1 + dice.Next(Aura.Choices.Length - 1)].Split('|')[0]; d["lkaurc"] = strong; d["lkaurc2"] = near; break;
+                case 2: d["fond"] = Code(Hsv(h, .7, .62)); d["lkgrad"] = dark; string dir = new[] { "", "h", "v" }[dice.Next(3)]; if (dir.Length > 0) d["lkdir"] = dir; break;
+                default: d["fond"] = deep; d["cadre"] = strong; d["lkcadre2"] = near; d["lkep"] = "2"; d["lkombre"] = "nd"; d["lkluc"] = strong; break;
+            }
             return d;
         }
 

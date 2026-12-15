@@ -22,7 +22,8 @@ namespace MyDashboard.RegieApp
                             Disque = "disque", Batteries = "batteries", Temoin = "temoin", Serveur = "serveur", Note = "note", Veille = "veille",
                             Meteo = "meteo", Poste = "poste", Texte = "texte", Image = "image", Groupe = "groupe", Morceau = "morceau", Logo = "logo",
                             Salon = "salon", Personne = "personne", Stream = "stream", Mur = "mur", Msgs = "msgs", SrvList = "srvs",
-                            Cadre = "cadre", Forme = "forme";
+                            Cadre = "cadre", Forme = "forme",
+                            Onde = "onde", Anneaux = "anneaux", Mois = "mois", Progres = "progres", Compteur = "compteur", Tirage = "tirage", Ciel = "ciel", Ailleurs = "ailleurs";
 
         static WDef D(string kind, string title, string family, int w, int h) { return new WDef { Kind = kind, Title = title, Family = family, W = w, H = h }; }
 
@@ -39,8 +40,18 @@ namespace MyDashboard.RegieApp
             D(Note, "Note épinglée", "Infos", 6, 6), D(Veille, "Veille de sites", "Infos", 8, 6), D(Meteo, "Météo", "Infos", 5, 4), D(Poste, "Poste de la semaine", "Infos", 5, 3),
             D(Texte, "Texte libre", "Décor", 6, 2), D(Image, "Image", "Décor", 6, 6), D(Forme, "Forme", "Décor", 3, 4), D(Cadre, "Cadre", "Décor", 8, 8),
             D(Morceau, "Musique en cours", "Son", 8, 5), D(Logo, "Logo", "Décor", 2, 3),
+            D(Onde, "Onde du son", "Son", 8, 4), D(Anneaux, "Anneaux du PC", "PC", 8, 6), D(Mois, "Calendrier du mois", "Temps", 7, 8), D(Progres, "Progression du temps", "Temps", 7, 4), D(Ailleurs, "Heure d'ailleurs", "Temps", 5, 7),
+            D(Compteur, "Compteur", "Infos", 6, 4), D(Tirage, "Tirage au sort", "Infos", 4, 5), D(Ciel, "Fond animé", "Décor", 10, 8),
             D(Salon, "Qui est en vocal", "Discord", 6, 6), D(Personne, "Une personne du vocal", "Discord", 7, 3), D(Mur, "Tous les streams", "Discord", 14, 12), D(Stream, "Un stream", "Discord", 10, 9), D(Msgs, "Derniers messages", "Discord", 7, 6),
         };
+
+        /// <summary>Les villes proposées : le nom de Windows pour leur fuseau, puis la ville.</summary>
+        public static readonly string[] Zones = { "Eastern Standard Time|New York, Montréal", "Pacific Standard Time|Los Angeles", "Central Standard Time|Chicago", "E. South America Standard Time|São Paulo", "GMT Standard Time|Londres", "Romance Standard Time|Paris", "Russian Standard Time|Moscou",
+            "Arabian Standard Time|Dubaï", "India Standard Time|New Delhi", "China Standard Time|Pékin", "Korea Standard Time|Séoul", "Tokyo Standard Time|Tokyo", "AUS Eastern Standard Time|Sydney", "SA Western Standard Time|Guadeloupe, Martinique", "Mauritius Standard Time|La Réunion", "UTC|Heure universelle" };
+        public static string ZoneName(string id) { var z = Zones.FirstOrDefault(x => x.Split('|')[0] == id); return z == null ? "Ailleurs" : z.Split('|')[1].Split(',')[0]; }
+
+        static readonly string[] ClockLooks = { "aig|Aiguilles", "ann|Anneaux", "vol|Volets", "pile|Empilée", "let|En lettres", "geant|Géante" }, MeterLooks = { "|Carte", "ann|Anneau", "cad|Compteur", "liq|Bulle", "led|Barres", "num|Géant" };
+        static OptDef Al(params string[] choices) { return O("allure", "Présentation", "choice", "Dans « Organiser », onglet « Personnaliser », les présentations se choisissent en image.", choices); }
 
         static string OneLine(string s) { return s.Replace("\r", "").Replace('\n', ' '); }
 
@@ -82,6 +93,8 @@ namespace MyDashboard.RegieApp
                 case VolApp: return Get(b, "app").Length > 0 ? "Volume : " + Get(b, "app") : "Volume d'une appli";
                 case Salon: return Get(b, "vus") == "parle" ? "Qui parle" : "Qui est en vocal";
                 case Personne: return Get(b, "pn").Length > 0 ? "Vocal : " + Get(b, "pn") : "Une personne du vocal";
+                case Compteur: return Get(b, "nom").Length > 0 ? "Compteur : " + OneLine(Get(b, "nom")) : "Compteur";
+                case Ailleurs: return "Heure : " + ZoneName(Get(b, "z", "Eastern Standard Time"));
                 case Disque: return "Espace libre " + Get(b, "d", "C") + ":";
                 case Groupe: return Get(b, "titre").Length > 0 ? "Groupe : " + Get(b, "titre") : "Groupe";
                 case Cadre: return Get(b, "lktit").Length > 0 ? "Cadre : " + Get(b, "lktit") : "Cadre";
@@ -149,6 +162,29 @@ namespace MyDashboard.RegieApp
             l.Add(P(Cadre, "Cadre", "Décor", "Un cadre posé derrière les widgets. Le déplacer emmène ce qu'il entoure."));
             foreach (var sh in Look.Shapes) l.Add(P(Forme, sh.Split('|')[1], "Décor", "Une forme, avec un texte dedans si tu veux", "f", sh.Split('|')[0]));
             l.Add(P(Morceau, "Musique en cours", "Son", "Titre, artiste et avancement de ce qui joue : Spotify, navigateur, VLC…"));
+            l.Add(P(Heure, "Horloge à aiguilles", "Temps", "Une vraie horloge, sans carte derrière", "allure", "aig", "sec", "1"));
+            l.Add(P(Heure, "Horloge en anneaux", "Temps", "Les heures, les minutes et les secondes en anneaux", "allure", "ann", "sec", "1"));
+            l.Add(P(Heure, "Horloge à volets", "Temps", "Comme les vieux panneaux de gare", "allure", "vol"));
+            l.Add(P(Heure, "Heure en lettres", "Temps", "« vingt heures quarante-deux »", "allure", "let"));
+            l.Add(P(Date, "Feuillet du jour", "Temps", "La page d'un calendrier", "allure", "feu"));
+            l.Add(P(Mois, "Calendrier du mois", "Temps", "Le mois en cours, avec aujourd'hui en couleur"));
+            l.Add(P(Progres, "Progression de la journée", "Temps", "La part de la journée déjà passée"));
+            l.Add(P(Progres, "Progression de l'année", "Temps", "La part de l'année déjà passée", "p", "annee", "s", "pts"));
+            l.Add(P(Ailleurs, "Heure d'ailleurs", "Temps", "L'heure qu'il est dans une autre ville", "z", "Eastern Standard Time", "allure", "aig"));
+            l.Add(P(Onde, "Onde du son", "Son", "Des barres qui bougent avec le son du PC"));
+            l.Add(P(Onde, "Cercle du son", "Son", "Un cercle qui bouge avec le son du PC", "s", "cercle"));
+            l.Add(P(VolGen, "Bouton de volume rond", "Son", "Le volume général, comme sur un ampli : glisse ou tourne la molette", "allure", "rond"));
+            l.Add(P(Morceau, "Vinyle", "Son", "Le disque tourne pendant la musique, avec la pochette au milieu", "allure", "vin"));
+            l.Add(P(Morceau, "Grande pochette", "Son", "La pochette en entier, le titre par-dessus", "allure", "fond"));
+            l.Add(P(Anneaux, "Anneaux du PC", "PC", "Processeur, carte graphique et mémoire en trois anneaux"));
+            l.Add(P(Mesure, "Compteur de température", "PC", "La carte graphique, avec une aiguille", "m", "gpuc", "allure", "cad"));
+            l.Add(P(Compteur, "Compteur", "Infos", "Plus un, moins un : victoires, morts, cafés…", "nom", "Victoires"));
+            l.Add(P(Tirage, "Dé", "Infos", "Un clic lance le dé"));
+            l.Add(P(Tirage, "Pile ou face", "Infos", "Un clic lance la pièce", "quoi", "piece"));
+            l.Add(P(Tirage, "Tirage dans ma liste", "Infos", "Un nom ou un jeu au hasard dans ta liste", "quoi", "liste"));
+            l.Add(P(Meteo, "Météo dessinée", "Infos", "Soleil, nuages, pluie ou neige en dessin (open-meteo.com)", "allure", "dessin", "jours", "5"));
+            foreach (var sk in new[] { "|Étoiles", "part|Constellation", "aur|Aurore", "vag|Vagues", "bul|Bulles", "neige|Neige", "pluie|Pluie" })
+                l.Add(P(Ciel, "Fond animé : " + sk.Split('|')[1].ToLowerInvariant(), "Décor", "Un décor qui bouge doucement. Il peut passer derrière les widgets", "s", sk.Split('|')[0]));
             return l;
         }
 
@@ -168,6 +204,7 @@ namespace MyDashboard.RegieApp
             {
                 case Morceau: return new List<OptDef>
                 {
+                    Al("|Carte", "vin|Vinyle", "fond|Pochette"),
                     O("src", "Source", "choice", null, "|Ce qui joue (Spotify, navigateur, VLC…)", "spotify|Spotify seulement"),
                     O("poch", "Pochette", "choice", "Si l'appli en donne une, et si le widget est assez large.", "|Affichée", "0|Cachée"),
                     O("art", "Artiste", "choice", null, "|Affiché", "0|Caché"),
@@ -180,12 +217,21 @@ namespace MyDashboard.RegieApp
                     O("cbx", "Barre : couleur précise", "text", "Code couleur, par exemple #FF8800."),
                 };
                 case Act: return Acts.Options(b);
-                case Heure: return new List<OptDef> { O("sec", "Secondes", "choice", null, "|Sans", "1|Avec") };
+                case Heure: return new List<OptDef> { Al(new[] { "|Carte" }.Concat(ClockLooks).ToArray()), O("sec", "Secondes", "choice", null, "|Sans", "1|Avec") };
+                case Date: return new List<OptDef> { Al("|Carte", "feu|Feuillet", "num|Grand jour") };
+                case Ailleurs: return new List<OptDef> { O("z", "Ville", "choice", null, Zones), Al(ClockLooks), O("sec", "Secondes", "choice", null, "|Sans", "1|Avec") };
+                case Onde: return new List<OptDef> { O("s", "Dessin", "choice", null, "|Barres au milieu", "bas|Barres en bas", "onde|Onde", "cercle|Cercle") };
+                case Anneaux: return new List<OptDef> { O("nb", "Anneaux", "choice", null, "|Processeur, graphique, mémoire", "4|Avec la mémoire graphique"), O("leg", "Noms et valeurs", "choice", "S'il y a la place.", "|Affichés", "0|Cachés") };
+                case Progres: return new List<OptDef> { O("p", "Période", "choice", null, "|La journée", "semaine|La semaine", "mois|Le mois", "annee|L'année"), O("s", "Dessin", "choice", null, "|Segments", "pts|Points", "ann|Anneau") };
+                case Compteur: return new List<OptDef> { O("nom", "Nom", "text", "Victoires, morts, cafés…"), O("n", "Valeur", "text", "Mets 0 pour le remettre à zéro.") };
+                case Tirage: return new List<OptDef> { O("quoi", "Tirer", "choice", null, "|Un dé", "piece|Pile ou face", "liste|Dans ma liste"), O("liste", "Ma liste", "text", "Les choix, séparés par des virgules : Rust, CS2, Valheim") };
+                case Ciel: return new List<OptDef> { O("s", "Décor", "choice", "Ses couleurs : « Personnaliser », Texte, « Couleur des barres et des courbes ».", "|Étoiles", "part|Constellation", "aur|Aurore", "vag|Vagues", "bul|Bulles", "neige|Neige", "pluie|Pluie"), O("vit", "Mouvement", "choice", null, "|Doux", "v|Plus rapide", "0|Immobile") };
+                case VolGen: return new List<OptDef> { Al("|Carte", "rond|Bouton rond", "led|Barres", "plein|Remplissage") };
                 case Chrono: return new List<OptDef> { O("nom", "Nom", "text") };
-                case Rebours: return new List<OptDef> { O("nom", "Nom", "text", "Wipe, sortie du jeu…"), O("date", "Date et heure", "text", "Exemples : 25/12/2026 18:00, ou 25/12 pour minuit") };
+                case Rebours: return new List<OptDef> { Al("|Carte", "num|Grands chiffres"), O("nom", "Nom", "text", "Wipe, sortie du jeu…"), O("date", "Date et heure", "text", "Exemples : 25/12/2026 18:00, ou 25/12 pour minuit") };
                 case Alarme: return new List<OptDef> { O("nom", "Nom", "text"), O("h", "Heure", "text", "Exemple : 21:20"), O("on", "État", "choice", null, "|Allumée", "0|Éteinte") };
-                case Mesure: return new List<OptDef> { O("m", "Mesure", "choice", null, Measures.Select(m => m[0] + "|" + m[1]).ToArray()) };
-                case Courbe: return new List<OptDef> { O("m", "Courbe", "choice", null, "ping|Ping", "temp|Température de la carte graphique") };
+                case Mesure: return new List<OptDef> { Al(MeterLooks), O("m", "Mesure", "choice", null, Measures.Select(m => m[0] + "|" + m[1]).ToArray()) };
+                case Courbe: return new List<OptDef> { Al("|Carte", "aire|Lumineuse"), O("m", "Courbe", "choice", null, "ping|Ping", "temp|Température de la carte graphique") };
                 case Salon: return new List<OptDef>
                 {
                     O("vus", "Afficher", "choice", null, "|Tout le monde", "parle|Seulement ceux qui parlent"),
@@ -209,12 +255,12 @@ namespace MyDashboard.RegieApp
                     O("nb", "Nombre de messages", "choice", null, "|Les dix derniers", "1|Le dernier", "3|Les trois derniers", "5|Les cinq derniers"),
                     O("aff", "Afficher", "choice", "Le nom seul évite de montrer le texte pendant un partage d'écran.", "|Nom et message", "nom|Nom seulement"),
                 };
-                case VolApp: return new List<OptDef> { O("app", "Appli", "pick:app", "Les applis qui font du son en ce moment") };
-                case Disque: return new List<OptDef> { O("d", "Disque", "pick:drive") };
+                case VolApp: return new List<OptDef> { Al("|Carte", "rond|Bouton rond", "led|Barres", "plein|Remplissage"), O("app", "Appli", "pick:app", "Les applis qui font du son en ce moment") };
+                case Disque: return new List<OptDef> { Al(MeterLooks), O("d", "Disque", "pick:drive") };
                 case SrvList: return new List<OptDef> { O("vus", "Afficher", "choice", null, "|Tous", "on|Seulement ceux qui tournent"), O("btn", "Boutons démarrer et arrêter", "choice", null, "|Affichés", "0|Cachés") };
                 case Serveur: return new List<OptDef> { O("srv", "Serveur", "pick:server") };
                 case Note: return new List<OptDef> { O("note", "Note", "pick:note"), O("ajout", "Champ pour ajouter une ligne", "choice", null, "|Affiché", "0|Caché") };
-                case Meteo: return new List<OptDef> { O("ville", "Ville", "text", "La ville est envoyée à open-meteo.com pour avoir la météo"), O("jours", "Prévisions", "choice", null, "|Aujourd'hui seulement", "3|Trois jours", "5|Cinq jours") };
+                case Meteo: return new List<OptDef> { Al("|Carte", "dessin|Dessinée"), O("ville", "Ville", "text", "La ville est envoyée à open-meteo.com pour avoir la météo"), O("jours", "Prévisions", "choice", null, "|Aujourd'hui seulement", "3|Trois jours", "5|Cinq jours") };
                 case Poste: return new List<OptDef>
                 {
                     O("cette", "Cette semaine, je suis de", "choice", null, "0|Matin", "1|Après-midi", "2|Nuit"),

@@ -23,6 +23,8 @@ namespace MyDashboard.RegieApp
             new Def { Name = "Jeu", Tip = "La partie en cours, un stream, le vocal et les actions de capture" },
             new Def { Name = "Discord", Tip = "Un grand stream, les gens du vocal et les derniers messages" },
             new Def { Name = "Bureau", Tip = "Heure, minuteurs, musique, batteries, messages et sites suivis" },
+            new Def { Name = "Flottant", Tip = "Sans aucune carte : anneaux, vinyle, compteurs et onde du son sur un fond animé" },
+            new Def { Name = "Verre", Tip = "Des plaques de verre posées sur une aurore qui bouge" },
         };
 
         public static List<BlockPlace> Make(string name)
@@ -67,6 +69,31 @@ namespace MyDashboard.RegieApp
                     put(Widgets.VolGen, 9, 7, 15, 3, null);
                     put(Widgets.Disque, 9, 10, 5, 3, new[] { "d", "C" }); put(Widgets.Debit, 14, 10, 5, 3, null); put(Widgets.Temoin, 19, 10, 5, 3, null);
                     put(Widgets.Batteries, 0, 13, 7, 11, null); put(Widgets.Veille, 7, 13, 9, 11, null); put(Widgets.Msgs, 16, 13, 8, 11, null);
+                    break;
+                case "Flottant":
+                    put(Widgets.Heure, 0, 0, 7, 10, new[] { "allure", "ann", "sec", "1" }); put(Widgets.Date, 7, 0, 6, 5, new[] { "allure", "num" });
+                    put(Widgets.Morceau, 13, 0, 11, 8, new[] { "allure", "vin" }); put(Widgets.Onde, 7, 5, 6, 5, null);
+                    put(Widgets.Anneaux, 0, 10, 8, 8, null);
+                    put(Widgets.VolGen, 8, 10, 4, 8, new[] { "allure", "rond" }); put(Widgets.VolApp, 12, 10, 4, 8, new[] { "allure", "rond", "app", "Discord" });
+                    put(Widgets.Mesure, 16, 8, 4, 7, new[] { "m", "ping", "allure", "cad" }); put(Widgets.Mesure, 20, 8, 4, 7, new[] { "m", "gpuc", "allure", "cad" });
+                    put(Widgets.Salon, 16, 15, 8, 3, new[] { "style", "rond", "titre", "0", "lkfond", "0", "lkcadre", "0" });
+                    int ax = 0;
+                    foreach (var id in new[] { "clip", "shot", "micro", "casque", "sortie", "lag" }) { put(Widgets.Act, ax, 18, 3, 6, new[] { "a", id, "lkforme", "cercle" }); ax += 3; }
+                    put(Widgets.Progres, 18, 18, 6, 6, null);
+                    put(Widgets.Ciel, 0, 0, 24, 24, new[] { "s", "part", "der", "1" });
+                    break;
+                case "Verre":
+                    put(Widgets.Heure, 0, 0, 8, 6, new[] { "allure", "geant" }); put(Widgets.Date, 0, 6, 8, 4, new[] { "allure", "num" });
+                    put(Widgets.Morceau, 8, 0, 8, 10, new[] { "allure", "fond" }); put(Widgets.Anneaux, 16, 0, 8, 10, null);
+                    put(Widgets.VolGen, 0, 10, 3, 14, new[] { "allure", "plein" }); put(Widgets.VolApp, 3, 10, 3, 14, new[] { "allure", "plein", "app", "Discord" });
+                    put(Widgets.Salon, 6, 10, 9, 8, null); put(Widgets.Mois, 15, 10, 9, 14, null);
+                    act("clip", 6, 18, 3, 6); act("shot", 9, 18, 3, 6); act("micro", 12, 18, 3, 6);
+                    foreach (var z in l.Where(x => !x.Hidden && Blocks.IsWidget(x.Id)))
+                    {
+                        string k = Blocks.KindOf(z.Id);
+                        if (k != Widgets.VolGen && k != Widgets.VolApp && k != Widgets.Morceau) Look.Paste(z, Look.Ready.First(r => r.Name == "Verre").Opt);
+                    }
+                    put(Widgets.Ciel, 0, 0, 24, 24, new[] { "s", "aur", "der", "1" });
                     break;
                 default: return null;
             }

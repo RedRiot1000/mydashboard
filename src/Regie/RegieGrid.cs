@@ -275,6 +275,7 @@ namespace MyDashboard.RegieApp
                 layout = l; ApplyLayout();
                 return;
             }
+            if (mode >= 25) { DemoFaces(mode); return; }
             if (mode >= 16) { DemoStyles(mode); return; }
             if (mode >= 9)
             {

@@ -108,7 +108,7 @@ namespace MyDashboard.RegieApp
         static bool Hit(BlockPlace a, int x, int y, int w, int h) { return a.X < x + w && x < a.X + a.W && a.Y < y + h && y < a.Y + a.H; }
 
         /// <summary>Un décor qui peut passer derrière les widgets. Un cadre y est toujours.</summary>
-        public static bool Decor(string id) { string k = KindOf(id); return k == Widgets.Forme || k == Widgets.Image || k == Widgets.Texte || k == Widgets.Logo; }
+        public static bool Decor(string id) { string k = KindOf(id); return k == Widgets.Forme || k == Widgets.Image || k == Widgets.Texte || k == Widgets.Logo || k == Widgets.Ciel; }
 
         /// <summary>Posé derrière : il ne prend pas la place des autres et peut être recouvert.</summary>
         public static bool Back(BlockPlace b) { return b != null && (KindOf(b.Id) == Widgets.Cadre || (Decor(b.Id) && Widgets.Get(b, "der") == "1")); }

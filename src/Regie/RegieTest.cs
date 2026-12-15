@@ -296,7 +296,7 @@ namespace MyDashboard.RegieApp
                 ab.Opt["nom"] = "Mon clip";
                 var ab2 = new BlockPlace { Id = "act#2", Opt = new Dictionary<string, string> { { "a", "preset" }, { "p", "En jeu" } } };
                 check(lbl1 && Acts.Label(ab) == "Mon clip" && Acts.Label(ab2) == "En jeu" && Acts.Label(new BlockPlace { Id = "act#9" }) == "Action", "Bouton : son texte est celui de l'action, de ce qu'elle vise, ou celui qu'on a tapé");
-                check(Widgets.Title(new BlockPlace { Id = "mesure#1", Opt = new Dictionary<string, string> { { "m", "gpuc" } } }) == "Température carte graphique" && Widgets.Options(ab).Any(o => o.Key == "key") && Widgets.Options(new BlockPlace { Id = "date#1" }).All(o => Look.IsLookKey(o.Key)), "Widgets : nom et réglages selon le genre");
+                check(Widgets.Title(new BlockPlace { Id = "mesure#1", Opt = new Dictionary<string, string> { { "m", "gpuc" } } }) == "Température carte graphique" && Widgets.Options(ab).Any(o => o.Key == "key") && Widgets.Options(new BlockPlace { Id = "jeu#1" }).All(o => Look.IsLookKey(o.Key)), "Widgets : nom et réglages selon le genre");
 
                 // enchaînements
                 var steps = new List<Acts.Step> { new Acts.Step { A = "jeu", P = "steam://rungameid/252490" }, new Acts.Step { A = Acts.Wait, P = "5" }, new Acts.Step { A = "preset", P = "En jeu", Pn = "En jeu" }, new Acts.Step { A = "tampon" } };
@@ -598,7 +598,35 @@ var auto = new Config { AutoLayout = true, LayoutGame = new List<BlockPlace> { n
                 var pp = Pages.Load(pcf, "");
                 check(new[] { pa, pb, pfar }.Select(x7 => Look.Value(Blocks.Find(pp, x7), "fond")).Distinct().Count() == 3 && Look.Palettes.All(x7 => x7.Colors.Length == 5 && x7.Colors.All(c9 => Look.Hex(c9, out lc))), "Palette : une couleur différente par élément, le cadre n'en prend pas");
                 bool clear = true;
-                for (int q9 = 0; q9 < 60; q9++) { var su = Look.Surprise(); Look.Hex(su["fond"], out lc); if (Themes.Light(lc) > 0.6 || su.Keys.Any(x7 => !Look.AllKeys.Contains(x7))) clear = false; }
+                for (int q9 = 0; q9 < 60; q9++) { var su = Look.Surprise(); Look.Hex(su["fond"], out lc); if ((Themes.Light(lc) > 0.6 && !su.ContainsKey("lkop")) || su.Keys.Any(x7 => !Look.AllKeys.Contains(x7))) clear = false; }
+                // ---------------- widgets dessinés
+                string[] gone = { "Brique", "Métal", "Ticket", "Plan", "Chantier", "BD", "Arcade" };
+                check(Look.Ready.All(x9 => !gone.Contains(x9.Name)) && Look.StyleKinds.All(k9 => Look.Ready.Count(x9 => x9.Kind == k9) >= 5), "Styles : les sept refusés ont disparu, au moins cinq par famille");
+                int faces = 0, bad9 = 0;
+                foreach (var d9 in Widgets.All)
+                {
+                    var o9 = Widgets.Options(new BlockPlace { Id = d9.Kind + "#1" }).FirstOrDefault(x9 => x9.Key == "allure");
+                    if (o9 == null) continue;
+                    foreach (var c9 in o9.Choices)
+                    {
+                        var bd9 = new RegieBoard(new Config { Layout = new List<BlockPlace> { new BlockPlace { Id = d9.Kind + "#1", X = 0, Y = 0, W = 6, H = 5, Opt = new Dictionary<string, string> { { "allure", c9.Split('|')[0] } } } } }, true);
+                        bd9.Measure(new System.Windows.Size(900, 700)); bd9.Arrange(new System.Windows.Rect(0, 0, 900, 700)); bd9.UpdateLayout();
+                        faces++; if (bd9.WidgetFailures > 0 || bd9.WidgetCount != 1) bad9++;
+                    }
+                }
+                check(faces >= 35 && bad9 == 0, "Présentations : les " + faces + " se dessinent (" + bad9 + " en panne)");
+                var bd8 = new RegieBoard(new Config { Layout = new List<BlockPlace>() }, true);
+                foreach (var pl9 in Widgets.Palette()) { string m9 = bd8.TestAddWidget(pl9.Kind, pl9.Opt); bd8.Measure(new System.Windows.Size(900, 700)); bd8.Arrange(new System.Windows.Rect(0, 0, 900, 700)); bd8.UpdateLayout(); if (m9 != null) bd8.TestRemove(m9); }
+                check(bd8.WidgetFailures == 0, "Palette : chaque widget se dessine aussi à sa taille d'origine");
+                check(string.Join(" ", RegieBoard.InWords(new DateTime(2026, 1, 1, 21, 42, 0))) == "vingt et une heures quarante-deux" && string.Join(" ", RegieBoard.InWords(new DateTime(2026, 1, 1, 0, 0, 0))) == "minuit pile" && string.Join(" ", RegieBoard.InWords(new DateTime(2026, 1, 1, 1, 51, 0))) == "une heure cinquante et une" && string.Join(" ", RegieBoard.InWords(new DateTime(2026, 1, 1, 12, 17, 0))) == "midi dix-sept", "Heure en lettres");
+                check(Math.Abs(RegieBoard.Number("6,2 Go") - 6.2) < .001 && double.IsNaN(RegieBoard.Number("perdu")) && RegieBoard.Share01("gpu", 50) == .5 && RegieBoard.Share01("ping", 900) == 1 && RegieBoard.Share01("ping", double.NaN) == 0, "Jauges : la part d'une mesure sur son échelle");
+                int ce9, at9;
+                check(Math.Abs(RegieBoard.Elapsed("", new DateTime(2026, 12, 15, 12, 0, 0), out ce9, out at9) - .5) < .001 && ce9 == 24 && at9 == 12 && RegieBoard.Elapsed("semaine", new DateTime(2026, 12, 13, 23, 59, 0), out ce9, out at9) < 1 && at9 == 6 && RegieBoard.Elapsed("annee", new DateTime(2028, 12, 31, 23, 59, 59), out ce9, out at9) < 1 && at9 == 11, "Progression : jour, semaine et année bissextile");
+                check(string.Join("/", RegieBoard.LuckOf("liste", " Rust, CS2 ;; Valheim ,")) == "Rust/CS2/Valheim" && RegieBoard.LuckOf("", null).Length == 6 && RegieBoard.LuckOf("liste", null).Length == 0, "Tirage : la liste est découpée proprement");
+                check(Widgets.Zones.All(z9 => { try { return TimeZoneInfo.FindSystemTimeZoneById(z9.Split('|')[0]) != null; } catch { return false; } }), "Heure d'ailleurs : Windows connaît tous les fuseaux");
+                var dr9 = new RegieBoard(new Config { Layout = Boards.Make("Flottant") }, true);
+                dr9.DropCards();
+                check(dr9.WidgetFailures == 0 && dr9.LayoutText.Contains("ciel#1:0,0,24,24"), "Enlever toutes les cartes : le tableau reste en place");
                 check(clear, "Au hasard : le texte blanc reste lisible, réglages connus");
                 var hsvOk = new[] { "#FF0000", "#1DB954", "#102030", "#FFFFFF", "#000000", "#9B6CFF" }.All(x7 => { Color c7; double hh, hs7, hv; Look.Hex(x7, out c7); Look.ToHsv(c7, out hh, out hs7, out hv); var b9 = Look.Hsv(hh, hs7, hv); return Math.Abs(b9.R - c7.R) <= 1 && Math.Abs(b9.G - c7.G) <= 1 && Math.Abs(b9.B - c7.B) <= 1; });
                 for (int q9 = 0; q9 < 14; q9++) per.RememberColor("#0000" + q9.ToString("X2"));

@@ -181,21 +181,23 @@ namespace MyDashboard.RegieApp
                 case Widgets.Act: return BuildAct(b);
                 case Widgets.Groupe: return BuildGroup(b);
                 case Widgets.Heure:
+                    if (Allure(b).Length > 0) return FaceClock(b, () => DateTime.Now, null);
                     return Simple(b, null, () => DateTime.Now.ToString(Widgets.Get(b, "sec") == "1" ? "HH:mm:ss" : "HH:mm"));
                 case Widgets.Date:
+                    if (Allure(b).Length > 0) return FaceDate(b);
                     return Simple(b, null, () => DateText(DateTime.Now));
                 case Widgets.Chrono: return BuildChrono(b);
-                case Widgets.Rebours: return BuildRebours(b);
+                case Widgets.Rebours: return Allure(b).Length > 0 ? FaceRebours(b) : BuildRebours(b);
                 case Widgets.Alarme: return BuildAlarme(b);
                 case Widgets.Minuteurs: return BuildTimerList(b);
                 case Widgets.TempsJeu: return BuildPlayTime(b);
                 case Widgets.Jeu: return BuildGameName(b);
                 case Widgets.Mesure: return BuildMeasure(b);
-                case Widgets.Courbe: return BuildCurve(b);
-                case Widgets.VolGen: return BuildVolume(b, null);
-                case Widgets.VolApp: return BuildVolume(b, Widgets.Get(b, "app"));
+                case Widgets.Courbe: return Allure(b).Length > 0 ? FaceCurve(b) : BuildCurve(b);
+                case Widgets.VolGen: return Allure(b).Length > 0 ? FaceVolume(b, null) : BuildVolume(b, null);
+                case Widgets.VolApp: return Allure(b).Length > 0 ? FaceVolume(b, Widgets.Get(b, "app")) : BuildVolume(b, Widgets.Get(b, "app"));
                 case Widgets.Debit: return BuildNetSpeed(b);
-                case Widgets.Disque: return BuildDisk(b);
+                case Widgets.Disque: return Allure(b).Length > 0 ? FaceDisk(b) : BuildDisk(b);
                 case Widgets.Batteries: return BuildBatteries(b);
                 case Widgets.Temoin:
                     return Simple(b, "Témoin de blocage", () => { try { return PcAJourApp.Witness.On ? "Allumé" : "Éteint"; } catch { return "—"; } }, () => "Allumé");
@@ -209,13 +211,21 @@ namespace MyDashboard.RegieApp
                 case Widgets.Image: return BuildImage(b);
                 case Widgets.Forme: return BuildShape(b);
                 case Widgets.Cadre: return BuildFrame(b);
-                case Widgets.Morceau: return BuildNowPlaying(b);
+                case Widgets.Morceau: return Allure(b).Length > 0 ? FaceMusic(b) : BuildNowPlaying(b);
                 case Widgets.Salon: return BuildSalon(b);
                 case Widgets.Personne: return BuildPerson(b);
                 case Widgets.Stream: return BuildStream(b);
                 case Widgets.Mur: return BuildWall(b);
                 case Widgets.Msgs: return BuildMsgs(b);
                 case Widgets.Logo: return BuildLogo(b);
+                case Widgets.Onde: return BuildWave(b);
+                case Widgets.Anneaux: return BuildRings(b);
+                case Widgets.Mois: return BuildMonth(b);
+                case Widgets.Progres: return BuildElapsed(b);
+                case Widgets.Compteur: return BuildCounter(b);
+                case Widgets.Tirage: return BuildLuck(b);
+                case Widgets.Ciel: return BuildSky(b);
+                case Widgets.Ailleurs: return BuildElsewhere(b);
             }
             return new Widget { Place = b, View = Shell_(new TextBlock { Text = b.Id, Foreground = Ui.Dim }) };
         }
@@ -240,6 +250,7 @@ namespace MyDashboard.RegieApp
                 case Widgets.Alarme: return Widgets.Get(b, "h").Length == 0;
                 case Widgets.Texte: return Widgets.Get(b, "nom").Length == 0;
                 case Widgets.Image: return Widgets.Get(b, "img").Length == 0;
+                case Widgets.Tirage: return Widgets.Get(b, "quoi") == "liste" && Widgets.Get(b, "liste").Length == 0;
                 case Widgets.Logo: return Widgets.Get(b, "lklogo") == "fichier" && Widgets.Get(b, "lklogof").Length == 0;
             }
             return false;
@@ -511,7 +522,7 @@ namespace MyDashboard.RegieApp
                     case "cpuc": v.Text = "83 °C"; v.Foreground = Orange; break; case "ram": v.Text = "6,2 Go"; break; case "vram": v.Text = "78 %"; break; case "fps": v.Text = "144"; break; default: v.Text = "46 %"; break;
                 }
             };
-            return w;
+            return DressMeter(w, v, l, () => Share01(m, Number(v.Text)));
         }
 
         Widget BuildCurve(BlockPlace b)
@@ -1083,8 +1094,13 @@ namespace MyDashboard.RegieApp
                 view = Shell_(Fit(sp, 2.6), 8);
             }
             else view = Scaled(sp, v, l, 0.34);
+            Forecast seen = null;
+            Face skyFace = null;
+            if (Allure(b).Length > 0) { skyFace = new Face((dc, aw, ah, f0) => DrawWeather(dc, aw, ah, b, seen, l.Text)); view = skyFace; }
             Action<Forecast> show = f =>
             {
+                seen = f;
+                if (skyFace != null) skyFace.InvalidateVisual();
                 v.Text = f.Now; l.Text = f.Sky; where.Text = f.City;
                 next.Children.Clear();
                 if (days < 2) return;
@@ -1104,13 +1120,13 @@ namespace MyDashboard.RegieApp
             bool busy = false;
             w.Tick = () =>
             {
-                if (city.Length == 0) { v.Text = "—"; l.Text = "Roue dentée : choisis la ville"; return; }
+                if (city.Length == 0) { v.Text = "—"; l.Text = "Roue dentée : choisis la ville"; if (skyFace != null) skyFace.InvalidateVisual(); return; }
                 if (busy || (DateTime.Now - read).TotalMinutes < 30) return;
                 busy = true;
                 Task.Run(() => { try { return FetchWeather(city); } catch { return null; } }).ContinueWith(t => Ui_(() =>
                 {
                     busy = false; read = DateTime.Now;
-                    if (t.Result == null) { if (v.Text == "—") l.Text = "Météo injoignable"; read = DateTime.Now.AddMinutes(-25); return; }
+                    if (t.Result == null) { if (v.Text == "—") { l.Text = "Météo injoignable"; if (skyFace != null) skyFace.InvalidateVisual(); } read = DateTime.Now.AddMinutes(-25); return; }
                     show(t.Result);
                 }));
             };

@@ -23,8 +23,8 @@ namespace MyDashboard.RegieApp
     /// rangés sous d'autres noms selon le genre (un bouton a sa couleur à lui).</summary>
     public static partial class Look
     {
-        public static readonly string[] PartFond = { "fond", "lkgrad", "lkdir", "lkfimg", "lkfaj", "lkop", "lkgrad3", "lkmotif", "lkmotc", "lkmott", "lkfiltre", "lkvoile", "lkret" }, PartCadre = { "cadre", "lkep", "lktrait", "lkcoin", "lkforme", "lkdouble", "lkcadre2" },
-                                        PartTexte = { "lktxt", "lkpol", "lkgras", "lkto", "lkacc" }, PartEffet = { "lkombre", "lkluc", "lkrel", "lkanim", "lkvis", "lkincl", "lkmarge" };
+        public static readonly string[] PartFond = { "fond", "lkgrad", "lkdir", "lkfimg", "lkfaj", "lkop", "lkgrad3", "lkmotif", "lkmotc", "lkmott", "lkfiltre", "lkvoile", "lkret", "lkaura", "lkaurc", "lkaurc2" }, PartCadre = { "cadre", "lkep", "lktrait", "lkcoin", "lkforme", "lkdouble", "lkcadre2" },
+                                        PartTexte = { "lktxt", "lktxt2", "lkpol", "lkgras", "lkto", "lkacc" }, PartEffet = { "lkombre", "lkluc", "lkrel", "lkanim", "lkvis", "lkincl", "lkmarge" };
         public static readonly string[] AllKeys = PartFond.Concat(PartCadre).Concat(PartTexte).Concat(PartEffet).ToArray();
 
         public static string[] Part(string name)
@@ -81,7 +81,7 @@ namespace MyDashboard.RegieApp
             foreach (var k in Part(part)) { string v; Set(b, k, look.TryGetValue(k, out v) ? v : ""); }
         }
 
-        public static bool IsColor(string key) { return key == "cbx" || key == "coulx" || key == "lkfondx" || key == "lkcadrex" || key == "lkgrad" || key == "lktxt" || key == "lkluc" || key == "lkgrad3" || key == "lkmotc" || key == "lkcadre2" || key == "lkacc" || key == "lktitc"; }
+        public static bool IsColor(string key) { return key == "cbx" || key == "lkaurc" || key == "lkaurc2" || key == "lktxt2" || key == "coulx" || key == "lkfondx" || key == "lkcadrex" || key == "lkgrad" || key == "lktxt" || key == "lkluc" || key == "lkgrad3" || key == "lkmotc" || key == "lkcadre2" || key == "lkacc" || key == "lktitc"; }
 
         /// <summary>L'élément a-t-il besoin d'un fond dessiné (couleur, image, forme, ombre…) ?</summary>
         public static bool Plated(BlockPlace b)
@@ -104,7 +104,7 @@ namespace MyDashboard.RegieApp
 
         public static readonly string[] Fonts = { "|D'origine", "Bahnschrift|Bahnschrift", "Impact|Impact", "Arial Black|Arial Black", "Trebuchet MS|Trebuchet", "Georgia|Georgia", "Consolas|Consolas", "Courier New|Machine à écrire", "Comic Sans MS|Comic", "Segoe Print|Feutre", "Segoe Script|Manuscrite",
             "Calibri|Calibri", "Verdana|Verdana", "Candara|Candara", "Cambria|Cambria", "Times New Roman|Times", "Palatino Linotype|Palatino", "Gabriola|Gabriola", "Ink Free|Encre", "MV Boli|Marqueur", "Lucida Console|Console", "Cascadia Mono|Cascadia", "Sitka Banner|Sitka" };
-        public static readonly string[] Boxes = { "|Rectangle", "rond|Rond", "hexagone|Hexagone", "biseau|Coins coupés", "bulle|Bulle", "ecusson|Écusson", "fleche|Flèche", "losange|Losange", "onglet|Onglet", "ticket|Ticket", "ruban|Ruban", "penche|Penché", "trapeze|Trapèze", "nuage|Nuage", "coeur|Cœur", "etoile|Étoile" };
+        public static readonly string[] Boxes = { "|Rectangle", "cercle|Cercle", "rond|Ovale", "hexagone|Hexagone", "biseau|Coins coupés", "bulle|Bulle", "ecusson|Écusson", "fleche|Flèche", "losange|Losange", "onglet|Onglet", "ticket|Ticket", "ruban|Ruban", "penche|Penché", "trapeze|Trapèze", "nuage|Nuage", "coeur|Cœur", "etoile|Étoile" };
         public static readonly string[] Shapes = { "rond|Rond", "rect|Rectangle", "ligne|Ligne", "triangle|Triangle", "losange|Losange", "hexagone|Hexagone", "biseau|Coins coupés", "etoile|Étoile", "coeur|Cœur", "fleche|Flèche", "bulle|Bulle", "ecusson|Écusson", "eclair|Éclair", "croix|Croix",
             "lune|Lune", "soleil|Soleil", "nuage|Nuage", "goutte|Goutte", "flamme|Flamme", "scintille|Scintillement", "couronne|Couronne", "engrenage|Engrenage", "cible|Cible", "anneau|Anneau", "maison|Maison", "coche|Coche",
             "chevron|Chevron", "fleche2|Double flèche", "ruban|Ruban", "penche|Penché", "trapeze|Trapèze", "pentagone|Pentagone", "ticket|Ticket" };
@@ -113,7 +113,7 @@ namespace MyDashboard.RegieApp
         public static readonly OptDef Ep = Ch("lkep", "Épaisseur", "|Fine", "2|Moyenne", "3|Épaisse", "5|Très épaisse", "9|Énorme"), Trait = Ch("lktrait", "Trait", "|Plein", "t|Tirets", "p|Points"),
             Coin = Ch("lkcoin", "Coins", "|D'origine", "0|Droits", "6|Un peu ronds", "22|Ronds", "99|Pilule"), Dir = Ch("lkdir", "Sens du dégradé", "|En biais", "h|Gauche à droite", "v|Haut en bas", "r|Du centre"),
             Fit = Ch("lkfaj", "Image", "|Remplir", "e|Entière", "x|Étirée", "m|Mosaïque"), Op = Ch("lkop", "Opacité du fond", "|100 %", "85|85 %", "65|65 %", "45|45 %", "25|25 %", "10|10 %"),
-            Gras = Ch("lkgras", "Style", "|D'origine", "n|Normal", "1|Gras", "i|Italique", "gi|Gras italique"), Ombre = Ch("lkombre", "Effet", "|Aucun", "1|Ombre douce", "2|Ombre forte", "n|Lueur", "nf|Lueur forte"),
+            Gras = Ch("lkgras", "Style", "|D'origine", "n|Normal", "1|Gras", "i|Italique", "gi|Gras italique"), Ombre = Ch("lkombre", "Effet", "|Aucun", "1|Ombre douce", "2|Ombre forte", "n|Lueur", "nd|Lueur douce", "nf|Lueur forte"),
             TitrePos = Ch("lktitp", "Place du titre", "|À gauche", "c|Au centre", "d|À droite", "b|En bas à gauche", "bc|En bas au centre", "bd|En bas à droite"), Forme = O("lkforme", "Forme", "choice", null, Boxes), Police = O("lkpol", "Police", "choice", null, Fonts);
 
         /// <summary>Les réglages ajoutés à ceux d'origine : pour la fenêtre d'un widget rangé dans un groupe, et pour trier une disposition reçue.</summary>
@@ -138,16 +138,11 @@ namespace MyDashboard.RegieApp
 
         static List<LookPreset> First() { return new List<LookPreset>
         {
-            S("D'origine"), S("Sans fond", "fond", "0", "cadre", "0"), S("Contour", "fond", "0", "cadre", "#F2F4F8", "lkep", "2"),
-            S("Verre", "fond", "#FFFFFF", "lkop", "10", "cadre", "#8A93A6", "lkcoin", "22", "lktxt", "#F2F4F8", "lkombre", "1"),
-            S("Néon bleu", "fond", "#0A1020", "cadre", "#3DA9FF", "lkep", "2", "lkombre", "n", "lkluc", "#3DA9FF", "lktxt", "#CFE9FF"),
-            S("Néon rose", "fond", "#1A0A18", "cadre", "#FF5FD2", "lkep", "2", "lkombre", "n", "lkluc", "#FF5FD2", "lktxt", "#FFD9F4"),
-            S("Coucher", "fond", "#FF7A45", "lkgrad", "#8E2B86", "cadre", "0", "lktxt", "#FFFFFF"), S("Océan", "fond", "#1B87C9", "lkgrad", "#0B2F5E", "cadre", "0", "lktxt", "#FFFFFF"),
-            S("Forêt", "fond", "#2A9258", "lkgrad", "#0F3324", "cadre", "0", "lktxt", "#EAFBF0"), S("Aurore", "fond", "#6C4AD0", "lkgrad", "#1FA39A", "cadre", "0", "lktxt", "#FFFFFF", "lkdir", "h"),
-            S("Terminal", "fond", "#050A06", "cadre", "#1F6B35", "lkcoin", "0", "lktxt", "#4CFF7A", "lkpol", "Consolas"), S("Papier", "fond", "#F4EFE2", "cadre", "#C9BFA5", "lkcoin", "6", "lktxt", "#2A2620", "lkpol", "Georgia"),
-            S("Or", "fond", "#4A360C", "lkgrad", "#1E1505", "cadre", "#E2B94B", "lkep", "2", "lktxt", "#FFE9B0"), S("Rétro", "fond", "#2B1A4A", "cadre", "#FF5FD2", "lkep", "3", "lktrait", "t", "lkcoin", "0", "lktxt", "#FFE45E", "lkpol", "Courier New", "lkgras", "1"),
-            S("Militaire", "fond", "#3B4428", "cadre", "#1E2314", "lkep", "3", "lkforme", "biseau", "lktxt", "#DDE3C4", "lkpol", "Impact"), S("Alerte", "fond", "#B83235", "cadre", "#FFD2D2", "lkep", "2", "lktxt", "#FFFFFF", "lkgras", "1"),
-            S("Feutre", "fond", "#FFE45E", "cadre", "0", "lkcoin", "0", "lktxt", "#2A2620", "lkpol", "Segoe Print", "lkombre", "1"), S("Discord", "fond", "#5865F2", "cadre", "0", "lktxt", "#FFFFFF"),
+            F("Sobres", "D'origine"), F("Sans carte", "Sans fond", "fond", "0", "cadre", "0"), F("Sobres", "Contour", "fond", "0", "cadre", "#F2F4F8", "lkep", "2"),
+            F("Verre", "Verre", "fond", "#FFFFFF", "lkop", "10", "cadre", "0", "lkcoin", "22", "lktxt", "#F2F4F8", "lkrel", "g", "lkombre", "1"),
+            F("Néons", "Néon bleu", "fond", "#0A1020", "cadre", "#3DA9FF", "lkep", "2", "lkombre", "n", "lkluc", "#3DA9FF", "lktxt", "#CFE9FF", "lkacc", "#3DA9FF"),
+            F("Néons", "Néon rose", "fond", "#1A0A18", "cadre", "#FF5FD2", "lkep", "2", "lkombre", "n", "lkluc", "#FF5FD2", "lktxt", "#FFD9F4", "lkacc", "#FF5FD2"),
+            F("Dégradés", "Coucher", "fond", "#FF7A45", "lkgrad", "#8E2B86", "cadre", "0", "lktxt", "#FFFFFF", "lkacc", "#FFE3B0"),
         }; }
 
         // ---------------------------------------------------------------- formes
@@ -162,6 +157,7 @@ namespace MyDashboard.RegieApp
 
         public static Geometry Shape(string name, Rect r, double radius)
         {
+            if (name == "cercle") { double d = Math.Min(r.Width, r.Height); return new EllipseGeometry(new Point(r.X + r.Width / 2, r.Y + r.Height / 2), d / 2, d / 2); }
             double[] p;
             if (name == "biseau")
             {
@@ -202,6 +198,7 @@ namespace MyDashboard.RegieApp
         /// <summary>La place laissée au contenu pour qu'il ne sorte pas de la forme.</summary>
         public static Thickness Inset(string shape, double w, double h)
         {
+            if (shape == "cercle") { double d = Math.Min(w, h) * .707; return new Thickness((w - d) / 2, (h - d) / 2, (w - d) / 2, (h - d) / 2); }
             var more = DrawnInset(shape, w, h);
             if (more != null) return more.Value;
             switch (shape)
@@ -288,10 +285,10 @@ namespace MyDashboard.RegieApp
             string e = Widgets.Get(b, "lkombre");
             if (e == "1") return new DropShadowEffect { BlurRadius = 14, ShadowDepth = 3, Opacity = .5 };
             if (e == "2") return new DropShadowEffect { BlurRadius = 24, ShadowDepth = 7, Opacity = .85 };
-            if (e != "n" && e != "nf") return null;
+            if (e != "n" && e != "nf" && e != "nd") return null;
             Color c;
             if (!Hex(Widgets.Get(b, "lkluc"), out c) && !Hex(Value(b, "cadre"), out c)) c = ((SolidColorBrush)Ui.Accent).Color;
-            return new DropShadowEffect { Color = c, BlurRadius = e == "nf" ? 34 : 18, ShadowDepth = 0, Opacity = 1 };
+            return new DropShadowEffect { Color = c, BlurRadius = e == "nf" ? 34 : e == "nd" ? 30 : 18, ShadowDepth = 0, Opacity = e == "nd" ? .5 : 1 };
         }
     }
 
@@ -300,6 +297,9 @@ namespace MyDashboard.RegieApp
     public class LookPlate : FrameworkElement
     {
         readonly Brush fill, image, pattern, veil, gloss;
+        readonly string aura;
+        readonly Color auraA, auraB;
+        readonly double auraOp = 1;
         readonly Pen pen, inner, bevel;
         readonly string parts, anim;
         public readonly string Shape;
@@ -335,9 +335,19 @@ namespace MyDashboard.RegieApp
                 if (int.TryParse(Widgets.Get(b, "lkvoile"), out dark)) veil = new SolidColorBrush(Color.FromArgb((byte)(Math.Max(0, Math.Min(100, dark)) * 2.55), 0, 0, 0));
             }
             pattern = Look.Pattern(Widgets.Get(b, "lkmotif"), Look.Hex(Widgets.Get(b, "lkmotc"), out c) ? c : Colors.White, Widgets.Get(b, "lkmott"));
+            aura = Widgets.Get(b, "lkaura");
+            auraA = Look.Hex(Widgets.Get(b, "lkaurc"), out c) ? c : ((SolidColorBrush)Ui.Accent).Color;
+            auraB = Look.Hex(Widgets.Get(b, "lkaurc2"), out c) ? c : auraA;
+            auraOp = Math.Max(.35, Look.Opacity(b));
             string rel = Widgets.Get(b, "lkrel");
             Color w0 = Color.FromArgb(0, 255, 255, 255), w1 = Color.FromArgb(0x78, 255, 255, 255), k1 = Color.FromArgb(0x90, 0, 0, 0);
             if (rel == "b") gloss = new LinearGradientBrush(new GradientStopCollection { new GradientStop(Color.FromArgb(0x50, 255, 255, 255), 0), new GradientStop(Color.FromArgb(0x18, 255, 255, 255), .48), new GradientStop(w0, .5) }, 90);
+            if (rel == "g")
+            {
+                // le verre : un reflet en biais, et un bord qui accroche la lumière en haut
+                gloss = new LinearGradientBrush(new GradientStopCollection { new GradientStop(Color.FromArgb(0x34, 255, 255, 255), 0), new GradientStop(Color.FromArgb(0x0C, 255, 255, 255), .42), new GradientStop(Color.FromArgb(0x02, 255, 255, 255), .6), new GradientStop(Color.FromArgb(0x14, 255, 255, 255), 1) }, 60);
+                bevel = new Pen(new LinearGradientBrush(new GradientStopCollection { new GradientStop(Color.FromArgb(0xB0, 255, 255, 255), 0), new GradientStop(Color.FromArgb(0x18, 255, 255, 255), .45), new GradientStop(Color.FromArgb(0x50, 255, 255, 255), 1) }, 60), 1.2);
+            }
             if (rel == "v") gloss = new LinearGradientBrush(Color.FromArgb(0, 0, 0, 0), k1, 90);
             if (rel == "r" || rel == "c") bevel = new Pen(new LinearGradientBrush(rel == "r" ? w1 : k1, rel == "r" ? k1 : w1, 90), 3);
             double op = Look.Opacity(b);
@@ -429,9 +439,10 @@ namespace MyDashboard.RegieApp
                 if ((state ?? fill) != null) dc.DrawGeometry(state ?? fill, null, g);
                 if (image != null && state == null) dc.DrawGeometry(image, null, g);
                 if (veil != null && state == null) dc.DrawGeometry(veil, null, g);
+                if (aura.Length > 0 && state == null) { dc.PushClip(g); dc.PushOpacity(auraOp); Look.DrawAura(dc, aura, r, auraA, auraB); dc.Pop(); dc.Pop(); }
                 if (pattern != null) dc.DrawGeometry(pattern, null, g);
                 if (gloss != null) dc.DrawGeometry(gloss, null, g);
-                if (bevel != null) dc.DrawGeometry(null, bevel, Look.Shape(Shape, In(r, t / 2 + 1.5), Math.Max(0, Radius - t / 2 - 1.5)));
+                if (bevel != null) { double by = bevel.Thickness / 2 + t / 2; dc.DrawGeometry(null, bevel, Look.Shape(Shape, In(r, by), Math.Max(0, Radius - by))); }
                 if (pen != null)
                 {
                     double arm = Math.Min(26, Math.Min(rw, rh) * .3);
@@ -534,6 +545,8 @@ namespace MyDashboard.RegieApp
                     var m = plate == null ? new Thickness(0) : Look.Inset(plate.Shape, wrap.ActualWidth, wrap.ActualHeight);
                     bool under = Widgets.Get(b, "lktitp").StartsWith("b");
                     double more = Math.Min(pad, least * .3);
+                    // un dessin ne touche pas les bords de sa carte
+                    if (plate != null && kind != Widgets.Ciel && (inner is Face || (kind == Widgets.Morceau && Allure(b) == "vin")) && (Look.Value(b, "fond") != "0" || Look.Value(b, "cadre").Length > 1)) more += least * .08;
                     inner.Margin = new Thickness(m.Left + more, m.Top + more + (under ? 0 : top), m.Right + more, m.Bottom + more + (under ? top : 0));
                     if (box != null && plate != null) box.CornerRadius = new CornerRadius(Math.Max(0, Math.Min(plate.Radius, least / 2)));
                 };
@@ -555,6 +568,12 @@ namespace MyDashboard.RegieApp
             {
                 t.Main = new SolidColorBrush(c); t.Dark = Themes.Light(c) < 0.45;
                 t.Soft = new SolidColorBrush(Color.FromArgb(0xC8, c.R, c.G, c.B)); t.Faint = new SolidColorBrush(Color.FromArgb(0x90, c.R, c.G, c.B));
+            }
+            Color c2;
+            if (Look.Hex(Widgets.Get(b, "lktxt2"), out c2))
+            {
+                if (t.Main == null) c = Colors.White;
+                t.Main = new LinearGradientBrush(c, c2, new Point(0, 0), new Point(1, .6));
             }
             string font = Widgets.Get(b, "lkpol"), g = Widgets.Get(b, "lkgras");
             if (font.Length > 0 && Look.Fonts.Any(x => x.Split('|')[0] == font)) t.Font = new FontFamily(font + ", Segoe UI");
@@ -679,7 +698,7 @@ namespace MyDashboard.RegieApp
             for (int i = 0; i + 1 < opt.Length; i += 2) d[opt[i]] = opt[i + 1];
             var b = Blocks.Add(layout, kind, d);
             if (b == null) { RenderEditBar("Soixante widgets au plus : enlèves-en un d'abord."); return null; }
-            if (d.ContainsKey("der") && kind == Widgets.Image) { b.X = b.Y = 0; b.W = Blocks.Cols; b.H = Blocks.Rows; b.Hidden = false; }
+            if (d.ContainsKey("der") && (kind == Widgets.Image || kind == Widgets.Ciel)) { b.X = b.Y = 0; b.W = Blocks.Cols; b.H = Blocks.Rows; b.Hidden = false; }
             else if (!Blocks.Show(layout, b.Id)) { b.Opt["der"] = "1"; b.X = b.Y = 8; b.Hidden = false; }
             lookPart = kind == Widgets.Image || d.ContainsKey("ico") ? "image" : kind == Widgets.Texte ? "texte" : kind == Widgets.Cadre ? "cadre" : "fond";
             picked.Clear(); picked.Add(b.Id);
@@ -840,6 +859,7 @@ namespace MyDashboard.RegieApp
                 });
                 var all = new WrapPanel();
                 all.Children.Add(Chip("Tout choisir", PickAll, true, "Ctrl+A : pour donner le même style à tout le tableau"));
+                all.Children.Add(Chip("Enlever toutes les cartes", DropCards, false, "Plus de rectangle derrière les widgets : seul leur contenu reste. « Annuler » les remet"));
                 sp.Children.Add(all);
                 RenderDecorTools(sp);
                 RenderThemeTools(sp);
@@ -879,6 +899,9 @@ namespace MyDashboard.RegieApp
                 sp.Children.Add(only);
             }
 
+            if (places.Count > 0 && places.All(x => Blocks.KindOf(x.Id) == kind)) AllureRow(sp, first, v => Restyle(ids, b => Look.Set(b, "allure", v)));
+            if (one && kind == Widgets.Ciel) PickRow(sp, "Décor", new[] { "|Étoiles", "part|Constellation", "aur|Aurore", "vag|Vagues", "bul|Bulles", "neige|Neige", "pluie|Pluie" }, Widgets.Get(first, "s"), v => Restyle(ids, b => Look.Set(b, "s", v)));
+
             var parts = new List<string> { "styles|Styles", "palettes|Palettes", "fond|Fond", "cadre|Cadre et forme" };
             if (small) parts.Add("texte|Texte");
             if (small) parts.Add("image|Image et logo"); else parts.Add("image|Image");
@@ -910,6 +933,12 @@ namespace MyDashboard.RegieApp
                         ColorRow(sp, "Troisième couleur", now("lkgrad3"), v => set("lkgrad3", v), "Sans", null);
                         pick(Look.Dir);
                     }
+                    pick(Look.Aura);
+                    if (now("lkaura").Length > 0)
+                    {
+                        ColorRow(sp, "Couleur de la lumière", now("lkaurc"), v => set("lkaurc", v), "Celle du thème", null);
+                        ColorRow(sp, "Seconde couleur de la lumière", now("lkaurc2"), v => set("lkaurc2", v), "La même", null);
+                    }
                     if (small)
                     {
                         PatternRow(sp, now("lkmotif"), v => set("lkmotif", v));
@@ -938,6 +967,7 @@ namespace MyDashboard.RegieApp
                         PickRow(sp, "Alignement", new[] { "g|À gauche", "|Au centre", "d|À droite" }, Widgets.Get(first, "al"), v => set("al", v));
                     }
                     ColorRow(sp, "Couleur du texte", now("lktxt"), v => set("lktxt", v), "Automatique", null);
+                    ColorRow(sp, "Dégradé du texte vers", now("lktxt2"), v => set("lktxt2", v), "Sans", null);
                     pick(Look.Police); pick(Look.Gras); pick(Look.TexteEffet);
                     ColorRow(sp, "Couleur des barres et des courbes", now("lkacc"), v => set("lkacc", v), "Celle du thème", null);
                     if (one)
@@ -1094,6 +1124,7 @@ namespace MyDashboard.RegieApp
             row.Children.Add(Chip("+ Icône", () => AddDecor(Widgets.Forme, "f", "rect", "ico", Look.Icons[0].Split('|')[0], "lkfond", "0", "lkcadre", "0"), false, "Plus de cinquante icônes au choix"));
             row.Children.Add(Chip("+ Cadre", () => AddDecor(Widgets.Cadre), false, "Un cadre vide, posé derrière les widgets"));
             row.Children.Add(Chip("+ Image derrière tout", () => { var f = AskPicture(false); if (f != null) AddDecor(Widgets.Image, "img", f, "der", "1", "lkcoin", "0"); }, false, "Un fond d'écran pour cette disposition"));
+            row.Children.Add(Chip("+ Fond animé", () => AddDecor(Widgets.Ciel, "s", "aur", "der", "1"), false, "Aurore, étoiles, vagues, neige… derrière tous les widgets"));
             sp.Children.Add(row);
             ShapeRow(sp, null, Look.Shapes, null, v => AddDecor(Widgets.Forme, "f", v));
             var back = Blocks.Placed(layout).Where(Blocks.Back).ToList();
@@ -1229,6 +1260,44 @@ namespace MyDashboard.RegieApp
             sp.Children.Add(box);
         }
 
+        /// <summary>Rendus de vérification : toutes les présentations (25), les widgets dessinés (26), les tableaux « Flottant » (27) et « Verre » (28), le choix en image (29).</summary>
+        void DemoFaces(int mode)
+        {
+            if (mode == 27 || mode == 28) { layout = Boards.Make(mode == 27 ? "Flottant" : "Verre"); ApplyLayout(); return; }
+            var l = Blocks.Normalize(null);
+            foreach (var z in l.Where(x => Blocks.OnGrid(x.Id))) z.Hidden = true;
+            int cx = 0, cy = 0, line = 0;
+            Action<string, int, int, string> add = (kind, w, h, opt) =>
+            {
+                if (cx + w > Blocks.Cols) { cx = 0; cy += line; line = 0; }
+                var b = Blocks.Add(l, kind, null);
+                foreach (var kv in opt.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries)) Look.Set(b, kv.Split('=')[0], kv.Substring(kv.IndexOf('=') + 1));
+                b.X = cx; b.Y = cy; b.W = w; b.H = h; b.Hidden = false;
+                cx += w; line = Math.Max(line, h);
+            };
+            if (mode == 26)
+            {
+                add(Widgets.Onde, 8, 4, ""); add(Widgets.Onde, 6, 4, "s=onde;lkacc=#1FD6A0"); add(Widgets.Onde, 4, 6, "s=cercle;lkacc=#FF5FA8"); add(Widgets.Tirage, 3, 4, ""); add(Widgets.Tirage, 3, 4, "quoi=piece");
+                add(Widgets.Anneaux, 8, 5, ""); add(Widgets.Anneaux, 4, 5, "nb=4;lkacc=#FF7A45"); add(Widgets.Mois, 6, 7, ""); add(Widgets.Ailleurs, 3, 5, "allure=aig;sec=1"); add(Widgets.Ailleurs, 3, 5, "allure=ann;z=Tokyo Standard Time");
+                add(Widgets.Compteur, 6, 4, "nom=Victoires"); add(Widgets.Progres, 6, 4, ""); add(Widgets.Progres, 6, 4, "p=annee;s=pts"); add(Widgets.Progres, 3, 4, "p=mois;s=ann"); add(Widgets.Tirage, 3, 4, "quoi=liste;liste=Rust, CS2, Valheim");
+                string[] skies = { "", "part", "aur", "vag", "bul", "neige", "pluie" };
+                for (int i = 0; i < skies.Length; i++) add(Widgets.Ciel, i == 0 ? 6 : 3, 5, "s=" + skies[i]);
+            }
+            else if (mode == 25)
+            {
+                foreach (var a in "aig ann vol pile let geant".Split(' ')) add(Widgets.Heure, 4, 4, "sec=" + (a == "aig" || a == "ann" ? "1" : "") + ";allure=" + a);
+                foreach (var a in "ann cad liq led num".Split(' ')) add(Widgets.Mesure, 3, 4, "m=gpuc;allure=" + a);
+                add(Widgets.Mesure, 3, 4, "m=cpuc;allure=cad"); add(Widgets.Disque, 3, 4, "d=C;allure=ann"); add(Widgets.Date, 3, 4, "allure=feu");
+                add(Widgets.Date, 6, 4, "allure=num"); add(Widgets.Rebours, 9, 4, "allure=num;nom=Wipe"); add(Widgets.Courbe, 9, 4, "m=ping;allure=aire");
+                add(Widgets.VolGen, 4, 6, "allure=rond"); add(Widgets.VolGen, 2, 6, "allure=led;lkacc=#4CFF7A"); add(Widgets.VolApp, 2, 6, "allure=plein;app=Discord"); add(Widgets.Morceau, 10, 6, "allure=vin"); add(Widgets.Morceau, 6, 6, "allure=fond");
+                add(Widgets.VolGen, 6, 2, "allure=plein;lkacc=#FF7A45"); add(Widgets.VolApp, 6, 3, "allure=led;app=Discord"); add(Widgets.Meteo, 7, 6, "ville=Lille;allure=dessin;jours=5"); add(Widgets.Meteo, 5, 6, "ville=Lille;allure=dessin");
+            }
+            else { add(Widgets.Heure, 8, 8, "allure=aig;sec=1"); add(Widgets.Mesure, 6, 8, "m=gpuc;allure=cad;lkacc=#FF7A45"); }
+            layout = l;
+            ApplyLayout();
+            if (mode == 29) { panelTab = 1; ToggleEdit(); PickOne("mesure#1"); }
+        }
+
         /// <summary>Rendus de vérification : un tableau personnalisé et le panneau sur un bouton (16), un cadre (17), une forme (18), rien de choisi (19).</summary>
         void DemoStyles(int mode)
         {
@@ -1248,7 +1317,7 @@ namespace MyDashboard.RegieApp
             put(Widgets.Cadre, 0, 11, 13, 7, "lktit=Mes formes;lktitp=c;cadre=#E2B94B;lkep=2;lkombre=n");
             string[] sh = { "etoile", "coeur", "fleche", "bulle", "eclair", "triangle" };
             for (int i = 0; i < sh.Length; i++) put(Widgets.Forme, 1 + i * 2 - (i == 5 ? 0 : 0), 12, 2, 5, "f=" + sh[i] + ";fond=" + Swatches[5 + i * 2] + (i == 3 ? ";nom=GG" : ""));
-            put(Widgets.Texte, 0, 19, 7, 4, "nom=Soirée\ndu samedi;taille=g;al=g;" + style("Rétro")); put(Widgets.Texte, 7, 19, 6, 4, "nom=Feutre;" + style("Feutre"));
+            put(Widgets.Texte, 0, 19, 7, 4, "nom=Soirée\ndu samedi;taille=g;al=g;" + style("Nébuleuse")); put(Widgets.Texte, 7, 19, 6, 4, "nom=Feutre;" + style("Lagon"));
             put(Widgets.VolGen, 14, 11, 8, 3, style("Terminal")); put(Widgets.Morceau, 14, 14, 8, 5, style("Verre") + ";lktit=En ce moment");
             put(Widgets.Forme, 14, 19, 8, 2, "f=ligne;cadre=#FF5FD2;lktrait=p;lkep=3"); put(Widgets.Meteo, 14, 21, 8, 3, "ville=Lille;" + style("Forêt"));
             var part = Blocks.Find(l, Blocks.Partie);
@@ -1267,10 +1336,11 @@ namespace MyDashboard.RegieApp
                 // les ajouts : motifs, filtres, formes, icônes, matières
                 l.RemoveAll(x => Blocks.IsWidget(x.Id)); part.Hidden = true;
                 int n = 0;
-                foreach (var rd in Look.Ready.Skip(18)) { put(Widgets.Mesure, n % 5 * 3, n / 5 * 3, 3, 3, "m=ping;" + style(rd.Name)); n++; }
+                if (mode < 22) foreach (var rd in Look.Ready.Skip(1).Take(56)) { put(Widgets.Mesure, n % 8 * 3, n / 8 * 3, 3, 3, "m=ping;" + style(rd.Name)); n++; }
                 n = 0;
-                foreach (var ss in Look.Shapes.Skip(14)) { put(Widgets.Forme, n % 8 * 2, 15 + n / 8 * 3, 2, 3, "f=" + ss.Split('|')[0] + ";fond=" + Swatches[5 + n % 16] + (n % 4 == 0 ? ";ico=" + Look.Icons[n].Split('|')[0] : "")); n++; }
-                put(Widgets.VolGen, 15, 0, 8, 3, "lkacc=#FF7A45;lktit=Volume;lktitp=bc"); put(Widgets.Courbe, 15, 12, 8, 4, "m=ping;lkacc=#4CFF7A;lkincl=-3");
+                if (mode == 22) foreach (var ss in Look.Shapes.Skip(14)) { put(Widgets.Forme, n % 8 * 2, n / 8 * 3, 2, 3, "f=" + ss.Split('|')[0] + ";fond=" + Swatches[5 + n % 16] + (n % 4 == 0 ? ";ico=" + Look.Icons[n].Split('|')[0] : "")); n++; }
+                if (mode == 22) put(Widgets.VolGen, 15, 0, 8, 3, "lkacc=#FF7A45;lktit=Volume;lktitp=bc");
+                if (mode == 22) put(Widgets.Courbe, 15, 4, 8, 4, "m=ping;lkacc=#4CFF7A;lkincl=-3");
                 ApplyLayout();
                 openColor = mode == 20 ? "Couleur du fond" : ""; lookPart = mode == 20 ? "fond" : mode == 21 ? "palettes" : "image";
                 picked.Clear(); PickOne(mode == 22 ? "forme#1" : "mesure#13");

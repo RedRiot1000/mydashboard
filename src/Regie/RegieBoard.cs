@@ -200,7 +200,7 @@ namespace MyDashboard.RegieApp
                 foreach (var k in inside)
                 {
                     string n = Blocks.KindOf(k.Id), a = Widgets.Get(k, "a");
-                    if (n == Widgets.VolGen || n == Widgets.VolApp || (n == Widgets.Act && (a == "muteapp" || a == "mutegen"))) return true;
+                    if (n == Widgets.VolGen || n == Widgets.VolApp || n == Widgets.Onde || (n == Widgets.Act && (a == "muteapp" || a == "mutegen"))) return true;
                 }
             }
             return false;

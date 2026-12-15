@@ -3,6 +3,18 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.7.2 — 15 décembre 2026
+- **Régie : de nouveaux styles.** 58 styles tout prêts, rangés par famille : verre, lumières, dégradés, néons, sans carte… Les anciens styles à motifs (Brique, Métal, Ticket, Chantier, BD, Arcade, Plan et leurs semblables) sont retirés ; un widget qui en portait un garde son allure.
+  - Nouveaux réglages : une lumière dans le fond, une matière verre, un texte en dégradé.
+  - « Au hasard » ne tire plus de motifs ni de polices.
+- **Régie : les widgets ont leur propre forme**, à choisir en image dans « Personnaliser ».
+  - Heure : aiguilles, anneaux, volets, en lettres, géante. Date, compte à rebours, courbes et météo dessinés aussi.
+  - Mesures et espace disque : anneau, compteur à aiguille, bulle qui se remplit, barres.
+  - Volume : bouton rond, barres ou remplissage. Musique : vinyle qui tourne, ou grande pochette.
+- **Régie : huit nouveaux widgets.** Onde du son, anneaux du PC, calendrier du mois, progression de la journée ou de l'année, heure d'une autre ville, compteur, tirage au sort, fond animé.
+- **Régie : deux tableaux tout prêts**, « Flottant » et « Verre », et un bouton « Enlever toutes les cartes ».
+- Pas encore mesuré : la fluidité du fond animé et du vinyle pendant un jeu. Le fond animé peut être mis sur « Immobile ».
+
 ## 0.7.1 — 15 décembre 2026
 - **Nouveau module : Automate.** Clics et touches automatiques (dont « tant que je garde le bouton enfoncé »), macros enregistrées et modifiables, remplacement de touches, profils par jeu. Arrêt d'urgence : Ctrl+F12. D'origine, il se retire quand un jeu protégé par un anti-triche est au premier plan.
 - **Régie : personnalise tout.** « Organiser » a maintenant trois onglets : Widgets, Personnaliser, Disposition.
