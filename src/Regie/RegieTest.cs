@@ -623,6 +623,46 @@ var auto = new Config { AutoLayout = true, LayoutGame = new List<BlockPlace> { n
                 int ce9, at9;
                 check(Math.Abs(RegieBoard.Elapsed("", new DateTime(2026, 12, 15, 12, 0, 0), out ce9, out at9) - .5) < .001 && ce9 == 24 && at9 == 12 && RegieBoard.Elapsed("semaine", new DateTime(2026, 12, 13, 23, 59, 0), out ce9, out at9) < 1 && at9 == 6 && RegieBoard.Elapsed("annee", new DateTime(2028, 12, 31, 23, 59, 59), out ce9, out at9) < 1 && at9 == 11, "Progression : jour, semaine et année bissextile");
                 check(string.Join("/", RegieBoard.LuckOf("liste", " Rust, CS2 ;; Valheim ,")) == "Rust/CS2/Valheim" && RegieBoard.LuckOf("", null).Length == 6 && RegieBoard.LuckOf("liste", null).Length == 0, "Tirage : la liste est découpée proprement");
+                // ---------------- lune, soleil, listes, concentration, parties
+                Func<DateTime, string> utc9 = d8 => d8.ToString("yyyy-MM-dd");
+                check(utc9(Sky.NextMoon(new DateTime(2026, 12, 10, 0, 0, 0, DateTimeKind.Utc), 180)) == "2026-12-24" && utc9(Sky.NextMoon(new DateTime(2026, 8, 1, 0, 0, 0, DateTimeKind.Utc), 0)) == "2026-08-12" && utc9(Sky.NextMoon(new DateTime(2027, 2, 1, 0, 0, 0, DateTimeKind.Utc), 180)) == "2027-02-20", "Lune : pleine le 24/12/2026, nouvelle le 12/08/2026 (éclipse), pleine le 20/02/2027");
+                DateTime up9, dn9;
+                bool sun9 = Sky.Sun(new DateTime(2026, 6, 21), 48.85, 2.35, out up9, out dn9) && Math.Abs((up9 - new DateTime(2026, 6, 21, 3, 47, 0)).TotalMinutes) < 4 && Math.Abs((dn9 - new DateTime(2026, 6, 21, 19, 58, 0)).TotalMinutes) < 4;
+                sun9 &= Sky.Sun(new DateTime(2026, 12, 21), 48.85, 2.35, out up9, out dn9) && Math.Abs((up9 - new DateTime(2026, 12, 21, 7, 41, 0)).TotalMinutes) < 4 && Math.Abs((dn9 - new DateTime(2026, 12, 21, 15, 56, 0)).TotalMinutes) < 4;
+                check(sun9 && !Sky.Sun(new DateTime(2026, 12, 21), 75, 20, out up9, out dn9), "Soleil : lever et coucher à Paris aux deux solstices, et nuit polaire");
+                check(Widgets.Towns.All(t8 => { double a8, o8; var q8 = t8.Split('|')[0].Split(','); return double.TryParse(q8[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out a8) && double.TryParse(q8[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out o8) && a8 > 41 && a8 < 52 && o8 > -6 && o8 < 10; }), "Soleil : les villes sont bien placées");
+                var todo9 = RegieBoard.ParseTodo("1|Pain\n0|Max | Léa\n\nabc\n0|  ");
+                check(todo9.Count == 2 && todo9[0].Done && todo9[1].Text == "Max | Léa" && RegieBoard.FormatTodo(todo9) == "1|Pain\n0|Max | Léa", "Liste à cocher : relue à l'identique, les lignes abîmées sont ignorées");
+                var pm9 = new Pomo { Work = 25, Pause = 5 }; pm9.Next(); bool short9 = pm9.Rest && pm9.Minutes == 5; for (int q8 = 0; q8 < 6; q8++) pm9.Next();
+                check(short9 && pm9.Rest && pm9.Done == 4 && pm9.Minutes == 15, "Concentration : pause courte, puis pause triple après la quatrième");
+                var gs9 = new List<RustDiagApp.GameSession> { new RustDiagApp.GameSession { Game = "x", Start = new DateTime(2026, 12, 1, 23, 0, 0), End = new DateTime(2026, 12, 2, 1, 30, 0) } };
+                check(RegieBoard.MinutesIn(gs9, new DateTime(2026, 12, 1), new DateTime(2026, 12, 2)) == 60 && RegieBoard.MinutesIn(gs9, new DateTime(2026, 12, 2), new DateTime(2026, 12, 3)) == 90 && RegieBoard.Span2(186) == "3 h 06" && RegieBoard.Span2(59.6) == "1 h", "Temps de jeu : une partie à cheval sur minuit compte des deux côtés");
+                var sl9 = Blocks.Normalize(null); foreach (var q8 in sl9.Where(x8 => Blocks.OnGrid(x8.Id))) q8.Hidden = true; Blocks.Show(sl9, Blocks.Add(sl9, Widgets.Soleil, new Dictionary<string, string> { { "coin", "45.76,4.84" } }).Id); Blocks.Show(sl9, Blocks.Add(sl9, Widgets.Liste, new Dictionary<string, string> { { "li", "0|SECRET" } }).Id); Blocks.Show(sl9, Blocks.Add(sl9, Widgets.Diapo, new Dictionary<string, string> { { "dos", "C:\\SECRET" } }).Id);
+                string st9 = json.Serialize(Share.Import(Share.Export(sl9)));
+                check(st9.Contains("soleil#") && st9.Contains("liste#") && !st9.Contains("45.76") && !st9.Contains("SECRET"), "Partage : ni ta ville, ni ta liste, ni ton dossier d'images");
+
+                // ---------------- notes de mise à jour
+                var nt9 = Changelog.Parse("# x\n## 1.2.3 — 4 mai\n> En bref.\n\n### Nouveau\n- **Un.** deux\n  - détail\n## 1.2.2 — 3 mai\n- **Vieux titre.** Suite\n- autre chose\n");
+                check(nt9.Count == 2 && nt9[0].Short == "En bref." && string.Join(",", nt9[0].Lines.Select(x8 => x8.Level)) == "0,1,2" && nt9[1].Short == "Vieux titre  ·  autre chose", "Notes de mise à jour : résumé, genres et détail sont reconnus");
+                check(Changelog.All.Count > 60 && Changelog.All.All(x8 => x8.Short.Length > 5 && x8.Lines.Any(y8 => y8.Level == 1)) && Changelog.All.Take(20).All(x8 => x8.Summary.Length > 20 && x8.Summary.Length < 190), "Notes de mise à jour : toutes les versions se lisent, les récentes ont leur résumé");
+
+                // ---------------- noms des jeux
+                string gd9 = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "mydashboard-noms-" + Guid.NewGuid().ToString("N"));
+                try
+                {
+                    string jeu9 = System.IO.Path.Combine(gd9, "steamapps", "common", "Rob Run");
+                    System.IO.Directory.CreateDirectory(System.IO.Path.Combine(jeu9, "EasyAntiCheat"));
+                    System.IO.File.WriteAllText(System.IO.Path.Combine(gd9, "steamapps", "appmanifest_1.acf"), "\"AppState\"\n{\n\t\"name\"\t\t\"ROB RUN™\"\n\t\"installdir\"\t\t\"Rob Run\"\n}");
+                    System.IO.File.WriteAllText(System.IO.Path.Combine(jeu9, "EasyAntiCheat", "Settings.json"), "{ \"executable\": \"ROB RUN.exe\" }");
+                    foreach (var f8 in new[] { "start_protected_game.exe", "ROB RUN.exe" }) System.IO.File.WriteAllText(System.IO.Path.Combine(jeu9, f8), "");
+                    string la9 = System.IO.Path.Combine(jeu9, "start_protected_game.exe"), vr9 = System.IO.Path.Combine(jeu9, "ROB RUN.exe");
+                    check(GameNames.Of(la9, null) == "ROB RUN" && GameNames.SteamName(vr9) == "ROB RUN" && GameNames.RealExe(la9) == vr9 && GameNames.RealExe(vr9) == vr9, "Noms des jeux : le nom de Steam, et le vrai programme derrière l'anti-triche");
+                    check(GameNames.Label(la9, "x") == "ROB RUN (anti-triche)" && GameNames.Label(System.IO.Path.Combine(jeu9, "UnityCrashHandler64.exe"), "Unity") == "Unity" && GameNames.Label("C:\\Windows\\notepad.exe", "Bloc-notes") == "Bloc-notes", "Noms des jeux : les programmes annexes gardent le leur");
+                }
+                finally { try { System.IO.Directory.Delete(gd9, true); } catch { } }
+                check(GameNames.IsLauncher("start_protected_game.exe") && GameNames.IsLauncher("DayZ_BE") && !GameNames.IsLauncher("RustClient") && GameNames.Canon("rust") == "Rust" && GameNames.Canon("cs2.exe") == "Counter-Strike 2" && GameNames.Canon("HalfSwordUE5-Win64-Shipping") == "HalfSwordUE5" && !GameNames.Canon("start_protected_game").Contains("protected"), "Noms des jeux : noms de fichiers remis au propre");
+                var seen9 = new Config { GamesSeen = new Dictionary<string, string> { { "start_protected_game", "start_protected_game" }, { "cs2", "cs2" } } }; Pages.Clean(seen9);
+                check(seen9.GamesSeen.Count == 1 && Pages.GameName(seen9, "start_protected_game") != "start_protected_game", "Dispositions : le lanceur de l'anti-triche n'est plus proposé comme un jeu");
                 check(Widgets.Zones.All(z9 => { try { return TimeZoneInfo.FindSystemTimeZoneById(z9.Split('|')[0]) != null; } catch { return false; } }), "Heure d'ailleurs : Windows connaît tous les fuseaux");
                 var dr9 = new RegieBoard(new Config { Layout = Boards.Make("Flottant") }, true);
                 dr9.DropCards();

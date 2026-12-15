@@ -283,6 +283,7 @@ namespace MyDashboard.RegieApp
                 else if (!string.IsNullOrWhiteSpace(fvi.ProductName)) n = fvi.ProductName.Trim();
             }
             catch { }
+            n = GameNames.Label(exe, n);
             if (n.Length > 40) n = n.Substring(0, 40);
             nameCache[exe] = n;
             return n;

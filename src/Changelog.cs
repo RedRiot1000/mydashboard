@@ -4,22 +4,49 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace MyDashboard
 {
+    /// <summary>Une ligne des notes. Niveau 0 : un genre (« Nouveau », « Corrigé »…), 1 : un changement, 2 et plus : son détail.</summary>
+    public class NoteLine { public int Level; public string Text; }
+
     /// <summary>Une version de l'historique (NOUVEAUTES.md, intégré à l'exe).</summary>
     public class Release
     {
         public Version Version;
         public string Date = "";
-        public List<string> Items = new List<string>();
+        public string Summary = "";                       // la ligne « > … » : l'essentiel en une phrase
+        public List<NoteLine> Lines = new List<NoteLine>();
+
+        /// <summary>Le résumé ; pour les vieilles versions qui n'en ont pas, les titres de leurs changements.</summary>
+        public string Short
+        {
+            get
+            {
+                if (Summary.Length > 0) return Summary;
+                var titles = Lines.Where(l => l.Level == 1).Select(l =>
+                {
+                    var m = Regex.Match(l.Text, @"^\*\*(.+?)\*\*");
+                    string s = (m.Success ? m.Groups[1].Value : l.Text).Replace("**", "").Replace("`", "").Trim().TrimEnd('.', ':', ' ');
+                    if (s.Length <= 90) return s;
+                    int cut = s.LastIndexOf(' ', 88);
+                    return s.Substring(0, cut > 40 ? cut : 88).TrimEnd(',', ' ') + "…";
+                }).ToList();
+                return string.Join("  ·  ", titles.Take(4)) + (titles.Count > 4 ? "  ·  …" : "");
+            }
+        }
         public string Name { get { return Version.ToString(); } }
     }
 
     /// <summary>
     /// Historique des mises à jour. Format de NOUVEAUTES.md :
     ///   ## 1.2.3 — date
-    ///   - ce que fait la version
+    ///   > l'essentiel en une phrase
+    ///   ### Nouveau (ou Amélioré, Corrigé, Bon à savoir)
+    ///   - **un changement.** Ce que ça change pour l'utilisateur
+    ///     - un détail
+    /// Le résumé et les genres sont facultatifs (les vieilles versions n'en ont pas toutes).
     /// </summary>
     public static class Changelog
     {
@@ -68,8 +95,12 @@ namespace MyDashboard
                     cur = new Release { Version = v, Date = cut > 0 ? head.Substring(cut + 1).Trim() : "" };
                     list.Add(cur);
                 }
-                else if (cur != null && (line.StartsWith("- ") || line.StartsWith("* ")))
-                    cur.Items.Add(line.Substring(2).Replace("**", "").Trim());
+                else if (cur == null || line.Length == 0) continue;
+                else if (line.StartsWith("### ")) cur.Lines.Add(new NoteLine { Text = line.Substring(4).Trim() });
+                else if (line.StartsWith("> ")) cur.Summary = (cur.Summary + " " + line.Substring(2)).Trim();
+                else if (line.StartsWith("- ") || line.StartsWith("* "))
+                    cur.Lines.Add(new NoteLine { Level = 1 + (raw.Length - raw.TrimStart().Length) / 2, Text = line.Substring(2).Trim() });
+                else if (cur.Lines.Count == 0) cur.Summary = (cur.Summary + " " + line).Trim();   // une phrase seule sous le titre
             }
             return list;
         }

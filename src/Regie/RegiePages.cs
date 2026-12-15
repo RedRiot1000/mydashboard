@@ -31,6 +31,7 @@ namespace MyDashboard.RegieApp
             foreach (var p in c.Pages) { if (p.Blocks == null) p.Blocks = new List<BlockPlace>(); if (p.Games == null) p.Games = new List<string>(); if (string.IsNullOrEmpty(p.Name)) p.Name = "Page"; }
             if (c.MainIds == null) c.MainIds = new List<string>();
             if (c.GamesSeen == null) c.GamesSeen = new Dictionary<string, string>();
+            foreach (var k in c.GamesSeen.Keys.Where(GameNames.IsLauncher).ToList()) c.GamesSeen.Remove(k);   // le lanceur de l'anti-triche, noté comme un jeu par les versions d'avant
         }
 
         public static LayoutPage Find(Config c, string key) { return c.Pages == null || string.IsNullOrEmpty(key) ? null : c.Pages.FirstOrDefault(p => p != null && p.Id == key); }
@@ -232,7 +233,7 @@ namespace MyDashboard.RegieApp
         {
             string name;
             if (exe == AnyGame) return "N'importe quelle partie suivie";
-            return c.GamesSeen != null && c.GamesSeen.TryGetValue(exe, out name) && !string.IsNullOrEmpty(name) ? name : exe;
+            return c.GamesSeen != null && c.GamesSeen.TryGetValue(exe, out name) && !string.IsNullOrEmpty(name) ? name : GameNames.Canon(exe);
         }
     }
 

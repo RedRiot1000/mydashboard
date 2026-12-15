@@ -372,12 +372,10 @@ namespace MyDashboard.PcAJourApp
             }
             catch { }
             if (dlg.ShowDialog(Window.GetWindow(this)) != true) return;
-            var exe = Path.GetFileName(dlg.FileName);
+            string file = GameNames.RealExe(dlg.FileName);   // « start_protected_game.exe » choisi : on suit le vrai jeu
+            var exe = Path.GetFileName(file);
             if (GameWatch.Data.Profiles.Any(x => string.Equals(x.Exe, exe, StringComparison.OrdinalIgnoreCase))) return;
-            string name = null;
-            try { var v = FileVersionInfo.GetVersionInfo(dlg.FileName); name = !string.IsNullOrWhiteSpace(v.ProductName) ? v.ProductName.Trim() : v.FileDescription; } catch { }
-            if (string.IsNullOrWhiteSpace(name)) name = Path.GetFileName(Path.GetDirectoryName(dlg.FileName));
-            if (string.IsNullOrWhiteSpace(name)) name = Path.GetFileNameWithoutExtension(exe);
+            string name = GameNames.Of(file, exe);
             GameWatch.Data.Profiles.Add(new GameProfile { Name = name, Exe = exe, Priority = true, Background = true });
             if (GameWatch.Data.Profiles.Count == 1) GameWatch.Data.Watching = true;
             GameWatch.Save();

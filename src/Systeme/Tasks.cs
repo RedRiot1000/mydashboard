@@ -87,6 +87,7 @@ namespace MyDashboard.SystemeApp
                     {
                         cur.Label = name;
                         try { if (cur.Path != null) { var d = FileVersionInfo.GetVersionInfo(cur.Path).FileDescription; if (!string.IsNullOrWhiteSpace(d)) cur.Label = d.Trim(); } } catch { }
+                        cur.Label = GameNames.Label(cur.Path, cur.Label);
                     }
                     next[pid] = cur;
                     ProcRow r;

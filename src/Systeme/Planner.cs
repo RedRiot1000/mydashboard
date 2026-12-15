@@ -223,6 +223,7 @@ namespace MyDashboard.SystemeApp
                     if (p.Id == self || p.MainWindowHandle == IntPtr.Zero || string.IsNullOrWhiteSpace(p.MainWindowTitle)) continue;
                     string label = p.ProcessName;
                     try { var d = p.MainModule.FileVersionInfo.FileDescription; if (!string.IsNullOrWhiteSpace(d)) label = d.Trim(); } catch { }
+                    label = GameNames.Label(GameNames.PathOf(p.Id), label);
                     if (string.Equals(p.ProcessName, "explorer", StringComparison.OrdinalIgnoreCase) || string.Equals(p.ProcessName, "TextInputHost", StringComparison.OrdinalIgnoreCase)) continue;
                     if (!l.Any(x => string.Equals(x[0], p.ProcessName, StringComparison.OrdinalIgnoreCase))) l.Add(new[] { p.ProcessName, label, p.MainWindowTitle });
                 }

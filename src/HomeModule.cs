@@ -278,13 +278,21 @@ namespace MyDashboard
             var tt = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
             var title = Ui.Text("Nouveau dans la version " + last.Name, 16, FontWeights.SemiBold, "Text", new Thickness(0));
             tt.Children.Add(title);
-            string more = unseen.Count > 1 ? "  ·  et " + (unseen.Count - 1) + " version" + (unseen.Count > 2 ? "s" : "") + " d'avant dans l'historique" : "";
-            tt.Children.Add(Ui.Text((last.Date.Length > 0 ? last.Date : "Mise à jour installée") + more, 12, FontWeights.Normal, "FaintText", new Thickness(0, 1, 0, 0)));
+            tt.Children.Add(Ui.Text((last.Date.Length > 0 ? last.Date : "Mise à jour installée"), 12, FontWeights.Normal, "FaintText", new Thickness(0, 1, 0, 0)));
             titleRow.Children.Add(tt);
             head.Children.Add(titleRow);
             sp.Children.Add(head);
 
-            foreach (var it in last.Items) sp.Children.Add(Bullet(it));
+            sp.Children.Add(NotesView.Body(last, true, false));
+            if (unseen.Count > 1)
+            {
+                // versions sautées : leur résumé suffit, le reste est dans l'historique
+                var old = new StackPanel { Margin = new Thickness(0, 6, 0, 6) };
+                old.Children.Add(Ui.Text("Arrivé aussi depuis ta dernière visite", 12.5, FontWeights.SemiBold, "SubText", new Thickness(0, 0, 0, 6)));
+                foreach (var r in unseen.Skip(1).Take(4)) old.Children.Add(Bullet("**" + r.Name + "** : " + r.Short));
+                if (unseen.Count > 5) old.Children.Add(Bullet("Et " + (unseen.Count - 5) + " autre" + (unseen.Count > 6 ? "s" : "") + ", dans l'historique."));
+                sp.Children.Add(old);
+            }
 
             news.Child = sp;
             news.Padding = new Thickness(22, 18, 22, 12);
@@ -307,9 +315,7 @@ namespace MyDashboard
             var dot = new Border { Width = 6, Height = 6, CornerRadius = new CornerRadius(3), VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(2, 7, 0, 0) };
             dot.SetResourceReference(Border.BackgroundProperty, "AccentLight");
             g.Children.Add(dot);
-            var t = Ui.Text(text, 13, FontWeights.Normal, "SubText", new Thickness(0));
-            t.TextWrapping = TextWrapping.Wrap;
-            t.LineHeight = 19;
+            var t = NotesView.Rich(text, 13, "SubText");
             Grid.SetColumn(t, 1);
             g.Children.Add(t);
             return g;
@@ -615,10 +621,11 @@ namespace MyDashboard
             return false;
         }
 
-        /// <summary>Rendus : 1 = personnaliser (exemple de favoris et d'outils hors de la barre), 2 = accueil avec ces réglages.</summary>
+        /// <summary>Rendus : 3 = la carte « Nouveautés » après une mise à jour, 1 = personnaliser (exemple de favoris et d'outils hors de la barre), 2 = accueil avec ces réglages.</summary>
         public override void SelectTab(int i)
         {
             var v = View;
+            if (i == 3) { Shell.Current.Settings.LastSeenVersion = "0.6.8"; ShowNews(); return; }   // mode rendu : rien n'est enregistré
             if (i >= 1)
             {
                 var st = Shell.Current.Settings;

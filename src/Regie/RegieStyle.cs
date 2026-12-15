@@ -1283,6 +1283,13 @@ namespace MyDashboard.RegieApp
                 string[] skies = { "", "part", "aur", "vag", "bul", "neige", "pluie" };
                 for (int i = 0; i < skies.Length; i++) add(Widgets.Ciel, i == 0 ? 6 : 3, 5, "s=" + skies[i]);
             }
+            else if (mode == 30)
+            {
+                add(Widgets.Lune, 4, 6, ""); add(Widgets.Lune, 6, 3, "lkacc=#FFD36B"); add(Widgets.Soleil, 7, 6, "coin=50.63,3.06"); add(Widgets.Pomodoro, 7, 6, "lkacc=#FF5FA8");
+                add(Widgets.Rappel, 7, 4, ""); add(Widgets.Rappel, 4, 6, "nom=Étire-toi;lkacc=#1FD6A0"); add(Widgets.Liste, 7, 7, ""); add(Widgets.Diapo, 6, 7, "");
+                add(Widgets.SemaineJeu, 8, 6, ""); add(Widgets.TopJeux, 8, 8, "lkacc=#FF7A45"); add(Widgets.Derniere, 8, 4, "");
+                add(Widgets.SemaineJeu, 10, 3, "j=30"); add(Widgets.Lune, 3, 3, "leg=0"); add(Widgets.Soleil, 5, 3, ""); add(Widgets.Pomodoro, 3, 3, ""); add(Widgets.Rappel, 3, 3, "");
+            }
             else if (mode == 25)
             {
                 foreach (var a in "aig ann vol pile let geant".Split(' ')) add(Widgets.Heure, 4, 4, "sec=" + (a == "aig" || a == "ann" ? "1" : "") + ";allure=" + a);

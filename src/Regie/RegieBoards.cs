@@ -146,7 +146,7 @@ namespace MyDashboard.RegieApp
             foreach (var o in opts)
             {
                 string v = Widgets.Get(b, o.Key);
-                if (v.Length == 0) continue;
+                if (v.Length == 0 || o.Key == "coin") continue;   // « coin » : la ville du soleil
                 if (o.Key == "ico" && Look.IsIcon(v)) { c.Opt["ico"] = v; continue; }
                 if (o.Type == "choice") { if (v != "fichier" && o.Choices != null && o.Choices.Any(x => x.Split('|')[0] == v)) c.Opt[o.Key] = v; continue; }
                 Color col;

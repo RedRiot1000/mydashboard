@@ -21,6 +21,7 @@ namespace MyDashboard.RustDiagApp
         public string Server = "";                               // adresse du serveur de jeu, si Trafic › En partie l'a trouvée
         public List<string> Causes = new List<string>();         // sa cause principale (vide : ni le PC ni la connexion)
         public bool HasGpu, HasNet, HasCpuTotal;
+        public bool NoMain;                                      // le lanceur de l'anti-triche avait été mesuré à la place du jeu : fil principal inconnu
         // moyennes et extrêmes
         public double Gpu, GpuFull, Main, MainFull, CpuTotal, RamFreeMin, VramMax, SharedMax, GpuTempMax, NetMs, NetHigh, NetLossPct, BoxLossPct;
 
@@ -108,7 +109,21 @@ namespace MyDashboard.RustDiagApp
                 s.HasNet = s.NetMs > 0 || s.NetLost > 0 || s.BoxMs > 0;
                 res.Add(s);
             }
+            game = RealGame(game, res);
             return res;
+        }
+
+        /// <summary>
+        /// Les versions d'avant pouvaient suivre le lanceur de l'anti-triche (« start_protected_game ») au lieu du jeu. Le vrai jeu se voit alors
+        /// dans la colonne « autre programme », loin devant tous les autres : on lui rend son nom et sa charge. Le fichier n'est pas modifié.
+        /// </summary>
+        static string RealGame(string game, List<Sample> l)
+        {
+            if (!GameNames.IsLauncher(game)) return GameNames.Canon(game);
+            var top = l.Where(s => !string.IsNullOrEmpty(s.Other)).GroupBy(s => s.Other).OrderByDescending(x => x.Sum(s => s.OtherPct)).FirstOrDefault();
+            if (top == null || top.Count() < 3 || top.Sum(s => s.OtherPct) < l.Sum(s => s.OtherPct) * .6) return GameNames.Canon(game);
+            foreach (var s in top) { s.RustTotal = s.OtherPct; s.Other = ""; s.OtherPct = 0; }
+            return GameNames.Canon(top.Key);
         }
 
         /// <summary>Résumé d'une partie à partir de ses mesures (les lags signalés sont réanalysés comme pendant la partie).</summary>
@@ -174,7 +189,7 @@ namespace MyDashboard.RustDiagApp
             lock (cache)
             {
                 KeyValuePair<long, GameSession> c;
-                if (cache.TryGetValue(path, out c) && c.Key == key) return c.Value;
+                if (cache.TryGetValue(path, out c) && c.Key == key) { c.Value.Game = GameNames.Canon(c.Value.Game); return c.Value; }
             }
             string game; DateTime start;
             var l = ReadSamples(path, out game, out start);
@@ -182,6 +197,7 @@ namespace MyDashboard.RustDiagApp
             using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
             using (var r = new StreamReader(fs, Encoding.UTF8)) cpu = (r.ReadLine() ?? "").Contains("CPU_total");
             var g = Summarize(path, game, start, l, cpu);
+            g.NoMain = GameNames.IsLauncher(Regex.Replace(System.IO.Path.GetFileNameWithoutExtension(path), @"_\d{4}-\d{2}-\d{2}_.*$", ""));
             lock (cache) cache[path] = new KeyValuePair<long, GameSession>(key, g);
             return g;
         }
@@ -199,6 +215,7 @@ namespace MyDashboard.RustDiagApp
                 {
                     var g = Load(f);
                     if (g.Minutes < MinMinutes) { shortOnes++; continue; }
+                    if (g.Game == "SnippingTool") continue;   // la capture d'écran de Windows, prise pour un jeu par les versions d'avant
                     res.Add(g);
                 }
                 catch { }
@@ -268,8 +285,11 @@ namespace MyDashboard.RustDiagApp
                 rows.Add(new CompareRow { Label = label, B = b, A = a, Before = F(b, fmt), After = F(a, fmt), Unit = unit, Better = better, Threshold = thr });
             double hb = before.Sum(g => g.Minutes) / 60, ha = after.Sum(g => g.Minutes) / 60;
             add("Lags signalés (par heure de jeu)", hb > 0 ? before.Sum(g => g.Lags) / hb : 0, ha > 0 ? after.Sum(g => g.Lags) / ha : 0, "0.0", "", -1, 0.3);
-            add("Fil principal du jeu saturé", W(before, g => g.MainFull), W(after, g => g.MainFull), "0", " % du temps", -1, 3);
-            add("Fil principal du jeu (moyenne)", W(before, g => g.Main), W(after, g => g.Main), "0", " %", -1, 5);
+            if (before.Any(g => !g.NoMain) && after.Any(g => !g.NoMain))
+            {
+                add("Fil principal du jeu saturé", W(before, g => g.MainFull, g => !g.NoMain), W(after, g => g.MainFull, g => !g.NoMain), "0", " % du temps", -1, 3);
+                add("Fil principal du jeu (moyenne)", W(before, g => g.Main, g => !g.NoMain), W(after, g => g.Main, g => !g.NoMain), "0", " %", -1, 5);
+            }
             if (before.Any(g => g.HasCpuTotal) && after.Any(g => g.HasCpuTotal))
                 add("Processeur au total (moyenne)", W(before, g => g.CpuTotal, g => g.HasCpuTotal), W(after, g => g.CpuTotal, g => g.HasCpuTotal), "0", " %", -1, 5);
             if (before.Any(g => g.HasGpu) && after.Any(g => g.HasGpu))

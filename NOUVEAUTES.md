@@ -1,58 +1,110 @@
 ﻿# Historique des mises à jour
 
-Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut.
+Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut, et chacune commence par son résumé.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.7.3 — 16 décembre 2026
+> Tes jeux portent enfin leur vrai nom partout, la Régie gagne neuf widgets, et ces notes de mise à jour se lisent plus facilement.
+
+### Nouveau
+- **Régie : neuf widgets de plus.** Ils sont dans la palette de « Organiser ».
+  - **Lune** : la lune de ce soir, dessinée, avec la date de la prochaine pleine lune.
+  - **Soleil** : l'heure du lever et du coucher, et le temps de jour qu'il reste. Choisis ta ville ; tout est calculé sur ton PC.
+  - **Concentration** : 25 minutes de travail, 5 de pause, et ça recommence. Un clic démarre ou met en pause.
+  - **Rappel** : un verre qui se vide, puis un message (« Bois un coup », ou ton texte). Il peut ne compter que pendant tes parties.
+  - **Liste à cocher** : ce qu'il te reste à faire. Elle peut se décocher toute seule chaque jour.
+  - **Diaporama** : les images d'un dossier, l'une après l'autre.
+  - **Temps de jeu par jour**, **Mes jeux les plus joués** et **Dernière partie** : d'après les parties suivies par « Pourquoi ça lag ? ».
+
+### Corrigé
+- **Les jeux ont leur vrai nom.** ROB RUN s'appelait « start_protected_game », Counter-Strike 2 s'appelait « cs2 ».
+  - Pourquoi : MyDashboard lisait le nom du fichier lancé. Pour ROB RUN, ce fichier est le lanceur de l'anti-triche, le même pour beaucoup de jeux.
+  - Maintenant : il demande à Steam le nom du jeu. Ça vaut pour la Régie, « Pourquoi ça lag ? », Capture, Trafic réseau, Mon PC, Système et PC à Jour.
+  - Tes anciennes parties sont renommées à l'affichage ; les fichiers enregistrés ne sont pas modifiés.
+- **« Pourquoi ça lag ? » mesure le bon programme.** Avec ROB RUN, il surveillait souvent le lanceur au lieu du jeu : l'usage du processeur par le jeu était faux. Les chiffres des anciennes parties touchées ne servent plus aux comparaisons.
+- **L'outil Capture d'écran de Windows** n'est plus pris pour un jeu.
+
+### Amélioré
+- **Notes de mise à jour.** Un résumé en une phrase, les changements rangés par genre, et le détail à ouvrir si ça t'intéresse. L'historique complet est dans Réglages.
+
+### Bon à savoir
+- Les nouveaux widgets ont été vérifiés en image et par des tests, pas encore pendant une vraie partie.
+
 ## 0.7.2 — 15 décembre 2026
-- **Régie : de nouveaux styles.** 58 styles tout prêts, rangés par famille : verre, lumières, dégradés, néons, sans carte… Les anciens styles à motifs (Brique, Métal, Ticket, Chantier, BD, Arcade, Plan et leurs semblables) sont retirés ; un widget qui en portait un garde son allure.
+> La Régie change de look : de nouveaux styles, des widgets dessinés et huit widgets de plus.
+
+### Nouveau
+- **Huit widgets pour la Régie.** Onde du son, anneaux du PC, calendrier du mois, progression de la journée ou de l'année, heure d'une autre ville, compteur, tirage au sort et fond animé.
+- **Des widgets avec leur propre forme.** Tu la choisis en image dans « Personnaliser ».
+  - Heure : aiguilles, anneaux, volets, en lettres ou géante. La date, le compte à rebours, les courbes et la météo ont aussi leur dessin.
+  - Mesures et espace disque : anneau, compteur à aiguille, bulle qui se remplit ou barres.
+  - Volume : bouton rond, barres ou remplissage. Musique : vinyle qui tourne ou grande pochette.
+- **Deux tableaux tout prêts**, « Flottant » et « Verre », et un bouton « Enlever toutes les cartes ».
+
+### Amélioré
+- **58 styles, rangés par famille** : verre, lumières, dégradés, néons, sans carte…
+  - Les styles à motifs (Brique, Métal, Ticket, Chantier, BD, Arcade, Plan…) sont retirés. Un widget qui en portait un garde son allure.
   - Nouveaux réglages : une lumière dans le fond, une matière verre, un texte en dégradé.
   - « Au hasard » ne tire plus de motifs ni de polices.
-- **Régie : les widgets ont leur propre forme**, à choisir en image dans « Personnaliser ».
-  - Heure : aiguilles, anneaux, volets, en lettres, géante. Date, compte à rebours, courbes et météo dessinés aussi.
-  - Mesures et espace disque : anneau, compteur à aiguille, bulle qui se remplit, barres.
-  - Volume : bouton rond, barres ou remplissage. Musique : vinyle qui tourne, ou grande pochette.
-- **Régie : huit nouveaux widgets.** Onde du son, anneaux du PC, calendrier du mois, progression de la journée ou de l'année, heure d'une autre ville, compteur, tirage au sort, fond animé.
-- **Régie : deux tableaux tout prêts**, « Flottant » et « Verre », et un bouton « Enlever toutes les cartes ».
-- Pas encore mesuré : la fluidité du fond animé et du vinyle pendant un jeu. Le fond animé peut être mis sur « Immobile ».
+
+### Bon à savoir
+- La fluidité du fond animé et du vinyle pendant un jeu n'a pas encore été mesurée. Si ça rame, mets le fond animé sur « Immobile ».
 
 ## 0.7.1 — 15 décembre 2026
-- **Nouveau module : Automate.** Clics et touches automatiques (dont « tant que je garde le bouton enfoncé »), macros enregistrées et modifiables, remplacement de touches, profils par jeu. Arrêt d'urgence : Ctrl+F12. D'origine, il se retire quand un jeu protégé par un anti-triche est au premier plan.
-- **Régie : personnalise tout.** « Organiser » a maintenant trois onglets : Widgets, Personnaliser, Disposition.
+> Un nouveau module de clics et touches automatiques, et une Régie que tu personnalises de A à Z.
+
+### Nouveau
+- **Automate, un nouveau module.** Clics et touches automatiques, macros enregistrées, touches remplacées, profils par jeu.
+  - « Tant que je garde le bouton enfoncé » : les clics s'arrêtent quand tu relâches.
+  - Arrêt d'urgence : Ctrl+F12.
+  - D'origine, il se retire quand un jeu protégé par un anti-triche est au premier plan.
+- **Régie : tout se personnalise.** « Organiser » a trois onglets : Widgets, Personnaliser, Disposition.
   - **Styles** : 42 styles prêts, les tiens à garder, « Au hasard », et copier / coller l'apparence d'un widget à l'autre (Ctrl+C, Ctrl+V).
-  - **Détails** : couleurs au nuancier, dégradés, images, motifs, cadres, formes, polices, effets et animations. 14 palettes colorent tout le tableau d'un clic.
-  - **Décor** : images, logos, textes, formes, et cadres qui entourent plusieurs widgets et les emmènent avec eux.
+  - **Détails** : couleurs, dégradés, images, cadres, formes, polices, effets et animations. 14 palettes colorent tout le tableau d'un clic.
+  - **Décor** : images, logos, textes, formes, et cadres qui emmènent avec eux les widgets qu'ils entourent.
   - **18 thèmes** pour l'ensemble du tableau.
-- **Régie : plusieurs dispositions en onglets.** Chacune peut s'ouvrir toute seule pour un jeu. Quatre tableaux tout prêts pour commencer, et partage d'un tableau par texte, sans tes données personnelles.
-- **Régie : les streams Discord.**
-  - **Tous les streams** : un widget qui range tout seul les partages d'écran de l'appel, le plus grand possible. Un clic sur l'un l'agrandit.
-  - Les streams sont maintenant recopiés en direct dans la Régie, sans la fenêtre de Discord par-dessus.
-- **Régie : des boutons de volumes.** « Régler les volumes » se règle dans le bouton : jeu, Discord, Spotify, navigateur et chaque appli ouverte. Deux modèles prêts : « InGame » et « Low Spotify ».
-- **Régie : autres widgets.** Musique en cours avec pochette, qui est en vocal, une personne du vocal, derniers messages Discord, tous mes serveurs, images par seconde (à activer), météo sur 3 ou 5 jours, logo.
-- **Régie : plus simple et plus sûre.**
+- **Régie : plusieurs tableaux en onglets.** Chacun peut s'ouvrir tout seul pour un jeu. Quatre sont prêts pour commencer, et tu peux partager le tien par un texte, sans tes données personnelles.
+- **Régie : tous les streams Discord au même endroit.** Un widget range tout seul les partages d'écran de l'appel, le plus grand possible. Un clic sur l'un l'agrandit.
+- **Régie : des boutons de volumes.** Un bouton règle d'un coup le jeu, Discord, Spotify, le navigateur et chaque appli ouverte. Deux modèles prêts : « InGame » et « Low Spotify ».
+- **Régie : d'autres widgets.** Musique en cours avec pochette, qui est en vocal, une personne du vocal, derniers messages Discord, tous mes serveurs, images par seconde (à activer), météo sur 3 ou 5 jours, logo.
+
+### Amélioré
+- **Régie plus simple et plus sûre.**
   - Annuler / rétablir, dupliquer, plusieurs widgets à la fois (Ctrl + clic), recherche, et « ✓ Enregistré » quand c'est gardé.
-  - Les alarmes sonnent même si leur widget n'est pas affiché, et un fichier de réglages illisible n'est plus écrasé.
+  - Les alarmes sonnent même si leur widget n'est pas affiché.
+  - Un fichier de réglages illisible n'est plus écrasé.
   - Elle travaille moins quand on ne la voit pas. Une case la laisse rangée au démarrage de Windows.
-- Pas encore vérifié en vrai : le découpage de plusieurs streams à la fois, les boutons de volumes et les clics envoyés par Automate. Les tests ne contrôlent que leur logique.
+- **Les streams** sont recopiés en direct dans la Régie, sans la fenêtre de Discord par-dessus.
+
+### Bon à savoir
+- Pas encore vérifié en vrai : plusieurs streams à la fois, les boutons de volumes et les clics envoyés par Automate. Les tests ne contrôlent que leur logique.
 
 ## 0.7.0 — 13 décembre 2026
-- **Régie : des petits widgets, un par chose.** La grille est deux fois plus fine, et le même widget se pose autant de fois que tu veux. Dans « Organiser », la palette est rangée par familles.
-  - **Temps** : heure, date, chrono (avec tours), minuteurs en cours, compte à rebours vers une date, alarme, temps de jeu du jour.
+> La Régie se compose maintenant de petits widgets, un par chose, que tu places où tu veux.
+
+### Nouveau
+- **Des petits widgets.** Le même peut être posé plusieurs fois. Dans « Organiser », la palette les range par familles.
+  - **Temps** : heure, date, chrono avec tours, minuteurs, compte à rebours, alarme, temps de jeu du jour.
   - **Jeu** : jeu en cours, une mesure au choix (ping, box, carte graphique, températures, mémoire), courbe du ping ou de la température.
   - **Son** : volume général, volume d'une appli.
   - **PC** : débit internet, espace libre d'un disque, batteries des périphériques, témoin de blocage.
   - **Serveurs** : un serveur précis (état, joueurs, démarrer, arrêter).
   - **Infos** : note épinglée, veille de sites, météo (le nom de ta ville est envoyé à open-meteo.com), poste de la semaine, texte libre, image.
-  - Les grands blocs d'avant restent disponibles, et ta disposition est reprise à la même place.
-- **Régie : des groupes.** Un groupe est une carte avec sa propre grille : sa roue dentée ouvre son contenu, où tu ajoutes, déplaces, redimensionnes et échanges les éléments comme sur le tableau. Quatre groupes tout faits à modifier : Partie en cours, Actions, Horloge et minuteurs, Volume.
-- **Régie : 58 boutons d'action.** Chaque action est un bouton qu'on pose où on veut.
-  - **Familles** : Capture (clips de 15 s à 5 min, capture d'écran, de zone, de fenêtre, dossiers), Son et Discord (micro, casque, volumes, préréglage, changer de sortie audio, musique), Jeu, Serveurs, PC (verrouiller, veille, éteindre, éteindre dans X minutes), Fenêtres, MyDashboard, Ouvrir et lancer (programme, dossier, site, texte, touche).
+- **Des groupes.** Une carte qui contient plusieurs widgets et les déplace ensemble. Quatre sont tout faits : Partie en cours, Actions, Horloge et minuteurs, Volume.
+- **58 boutons d'action** à poser où tu veux.
+  - **Familles** : Capture, Son et Discord, Jeu, Serveurs, PC (verrouiller, veille, éteindre), Fenêtres, MyDashboard, Ouvrir et lancer.
   - **État visible** : Vidéo en rouge pendant l'enregistrement, Micro en rouge quand il est coupé, Clip grisé quand le tampon est éteint.
-  - **Réglages par bouton** : texte, icône, couleur, raccourci clavier. Deux clics pour les actions risquées (éteindre, arrêter un serveur, vider la corbeille). Clic droit sur Clip et Capture pour les variantes.
+  - **Réglages par bouton** : texte, icône, couleur, raccourci clavier. Les actions risquées demandent deux clics.
   - **Enchaînements** : un bouton qui fait jusqu'à douze actions à la suite, avec des attentes.
-  - « Taper un texte » et « envoyer une touche » simulent le clavier : certains anti-triche n'aiment pas ça, c'est rappelé dans leurs réglages.
-- Rien de tout ça n'a encore été essayé en vrai par les tests : ils vérifient que chaque widget et chaque bouton se construit, pas que l'action s'exécute.
+
+### Bon à savoir
+- Les grands blocs d'avant restent disponibles, et ta disposition est reprise à la même place.
+- « Taper un texte » et « envoyer une touche » simulent le clavier : certains anti-triche n'aiment pas ça.
+- Les tests vérifient que chaque widget et chaque bouton se construit, pas que l'action s'exécute en vrai.
 
 ## 0.6.9 — 13 décembre 2026
+> Les blocs de la Régie se placent et se redimensionnent librement, et la Régie gagne la musique, les messages Discord et plusieurs minuteurs.
+
 - **Régie : les blocs se placent comme des widgets.** Plus de colonnes : une grille libre, et un éditeur (bouton « Organiser », la grille en haut du tableau).
   - **Déplacer, redimensionner, échanger** : glisse un bloc, tire son coin, lâche-le sur un autre pour échanger leur place. Pendant ce temps, les blocs se remplissent d'exemples pour voir à quoi ils ressemblent.
   - **Palette de widgets** : les blocs absents du tableau se glissent dessus, ou se posent d'un clic. « Tout enlever » vide le tableau pour le refaire.
@@ -72,6 +124,8 @@ Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil aprè
   - Rien de tout ça n'a encore été essayé avec le vrai Discord, un vrai jeu ou un vrai serveur allumé.
 
 ## 0.6.8 — 13 décembre 2026
+> La Régie devient un tableau de bord de jeu : partie en cours, boutons d'action, serveurs, alertes et vocal Discord.
+
 - **Régie : un vrai tableau de bord de jeu.** Rien de tout ça n'a encore été essayé avec le vrai Discord, un vrai jeu ou un vrai serveur allumé.
   - **Partie en cours** : le jeu suivi par « Pourquoi ça lag ? », sa durée, les lags signalés, ping Internet et box, charge et température de la carte graphique, température du processeur, RAM libre. Orange ou rouge quand ça se dégrade.
   - **Actions** : Clip, Capture (de l'écran principal), Ça lag, Texte, Vidéo, d'un clic sur le second écran.
@@ -86,6 +140,8 @@ Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil aprè
 - **Suggestions** : le format du nom d'image est aussi vérifié côté base.
 
 ## 0.6.7 — 13 décembre 2026
+> Une version de sécurité : MyDashboard résiste mieux aux fichiers piégés. Deux boutons « Activer » sont à recliquer, dans Mon PC et Trafic réseau.
+
 - **Sécurité : corrections après une relecture complète du code.** Aucune faille ne permettait de prendre un PC à distance ; ce sont des garde-fous contre des fichiers piégés et contre un programme déjà présent sur le PC.
   - **À refaire une fois après la mise à jour : recliquer sur « Activer » dans Mon PC (capteurs) et dans Trafic réseau.** Leur tâche planifiée lance maintenant une copie de MyDashboard rangée dans `C:\Program Files\MyDashboard`, où seul un administrateur peut écrire. L'ancienne tâche ne compte plus.
   - **Mes serveurs** : un zip de mod ou une sauvegarde venus de quelqu'un d'autre ne peuvent plus effacer ni écrire hors du dossier du serveur. Liste blanche : un pseudo égal au numéro de compte d'un joueur autorisé ne passe plus. Pseudos nettoyés avant une expulsion ou un bannissement. La console à distance des jeux Source (CS2, Garry's Mod, Left 4 Dead 2, TF2, Counter-Strike: Source, Day of Defeat: Source) n'est plus ouverte sur internet. Mot de passe admin et jetons masqués dans la ligne de lancement.
@@ -100,6 +156,8 @@ Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil aprè
   - Reste à faire : mise à jour sans signature, association du téléphone au coffre, vérification de ffmpeg au téléchargement.
 
 ## 0.6.6 — 13 décembre 2026
+> Le témoin de blocage note aussi ce qui tournait, Capture surveille son tampon de clips, et l'accueil liste ce qu'il y a à faire.
+
 - **PC à Jour › Témoin de blocage : il note aussi ce qui tournait.**
   - Chaque relevé ajoute le programme au premier plan, si le tampon de clips était allumé, et les autres logiciels de clips ouverts.
   - Après un gel, la ligne dit par exemple « À ce moment : Rust au premier plan, tampon de clips allumé ».
@@ -116,6 +174,8 @@ Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil aprè
 - Pas essayé en vrai : un vrai décrochage du tampon, le témoin après un vrai gel, et le clic sur une ligne de la carte.
 
 ## 0.6.5 — 12 décembre 2026
+> Le tampon de clips fatigue moins le disque, et tu choisis sur quel disque il travaille.
+
 - **Capture : un tampon de clips plus doux pour le disque.**
   - **Morceaux de 5 secondes** au lieu d'une : le tampon ouvre cinq fois moins de fichiers pendant qu'il tourne. Un clip fait toujours la durée demandée.
   - **Disque du tampon au choix** : nouvelle ligne dans les réglages de Capture, avec « Changer » et « Par défaut ». Elle dit quand le tampon est sur le disque de Windows. Le tampon travaille dans un sous-dossier à lui (« MyDashboard tampon »), vidé à l'arrêt ; si le disque choisi est débranché, il revient à son emplacement habituel et le dit.
@@ -124,6 +184,8 @@ Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil aprè
   - Vérifié par un vrai enregistrement sans fenêtre. Pas essayé : le tampon sur un autre disque que celui de Windows, et l'alerte avec NVIDIA ou Moments réellement ouverts.
 
 ## 0.6.4 — 12 décembre 2026
+> PC à Jour repère beaucoup plus de pannes (son, micro, USB, Bluetooth, écrans…) et dit quoi faire pour chacune.
+
 - **PC à Jour détecte beaucoup plus de pannes, et dit quoi faire pour chacune.**
   - **Son** : casque branché mais son envoyé ailleurs (écran, autre sortie), sortie en sourdine ou à zéro (réparable d'un clic), application coupée dans le mélangeur ou réglée sur une autre sortie, service audio arrêté, carte son en erreur.
   - **Micro** : coupé ou à zéro (réparable d'un clic), aucun micro choisi, accès bloqué par la confidentialité de Windows.
@@ -139,12 +201,16 @@ Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil aprè
 - À savoir : les réparations d'un clic et le témoin n'ont pas encore été essayés sur un vrai PC en panne.
 
 ## 0.6.3 — 12 décembre 2026
+> Si ton PC se fige, PC à Jour propose d'abord d'éteindre le tampon de clips quelques jours, pour voir si c'est lui.
+
 - **PC à Jour › PC qui se fige : une étape pour le tampon de clips.**
   - Si le tampon de clips de Capture tourne (ou s'allume tout seul en jeu), la première étape du plan propose de l'éteindre trois jours : il filme et écrit sur le disque en continu, ce qui peut déclencher le gel sur un PC dont le disque ou le pilote graphique est fragile.
   - Bouton « Ouvrir Capture » pour y aller directement.
   - Pendant cet essai, le réglage « mise en veille des disques » n'est plus coché d'avance : une seule chose à la fois.
 
 ## 0.6.2 — 12 décembre 2026
+> « PC qui se fige » donne maintenant les étapes à suivre, dans l'ordre, avec un bouton pour chacune.
+
 - **PC à Jour : « PC qui se fige » dit maintenant quoi faire.**
   - Sous le diagnostic, les étapes à suivre dans l'ordre, chacune avec son bouton.
   - Étape « empêcher Windows de mettre les disques en veille » : cochée, « Réparer » fait le réglage (il se remet dans les options d'alimentation).
@@ -154,6 +220,8 @@ Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil aprè
   - Une étape déjà faite passe au vert.
 
 ## 0.6.1 — 12 décembre 2026
+> 16 jeux de plus dans Mes serveurs, et une recherche des causes quand le PC se fige.
+
 - **Mes serveurs : 16 jeux de plus (29 en tout).**
   - Left 4 Dead 2, Team Fortress 2, Counter-Strike: Source, Day of Defeat: Source : console à distance, joueurs, expulser et bannir, Metamod + SourceMod en un bouton.
   - Conan Exiles, Ark: Survival Evolved, Unturned, Soulmask, Terraria avec mods (tModLoader) : mods du Workshop, tu colles le lien et l'ordre se règle.
@@ -166,6 +234,8 @@ Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil aprè
   - Bouton « Comment faire » : les tests à faire pendant un blocage et les pistes à essayer une par une.
 
 ## 0.6.0 — 10 décembre 2026
+> « Pourquoi ça lag ? » montre le serveur de chaque partie et ce qui chargeait la connexion pendant un lag.
+
 - **Pourquoi ça lag ? › fiche de partie : ce qui chargeait la connexion pendant un lag.**
   - Chaque lag indique si la connexion était chargée à ce moment : « 2,9 Mo/s, contre 139 ko/s d'habitude ».
   - Le nom du programme est donné quand Trafic réseau › Programmes tournait pendant le jeu (il se met en pause en jeu par défaut, par prudence anti-triche).
@@ -180,6 +250,8 @@ Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil aprè
   - Si MyDashboard est déjà ouvert mais ne répond pas, une fenêtre le dit au lieu d'en ouvrir un second sans prévenir.
 
 ## 0.5.9 — 10 décembre 2026
+> Capture sait lire un texte affiché à l'écran, et une mise à jour ne reste plus bloquée par un ancien MyDashboard.
+
 - **Capture › Images : « Texte à l'écran ».**
   - Trace un rectangle autour d'un texte (message d'erreur, adresse de serveur, code dans une vidéo) : il est lu et copié, prêt à coller.
   - Raccourci Ctrl + Alt + T, même quand MyDashboard est caché ; une bulle confirme. Il se change dans l'onglet ou dans Réglages.
@@ -191,6 +263,8 @@ Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil aprè
   - La mise à jour contourne maintenant l'ancien fichier bloqué, et le ménage se refait une fois l'ancien MyDashboard fermé.
 
 ## 0.5.8 — 10 décembre 2026
+> Tu peux relancer MyDashboard pour une mise à jour même pendant une partie.
+
 - **Mise à jour : « Relancer maintenant » n'est plus refusé pendant une partie.**
   - Avant, dès qu'un jeu tournait, « Pourquoi ça lag ? » suivait la partie et la relance répondait seulement « Attends la fin du travail en cours ».
   - Maintenant le suivi s'arrête proprement, MyDashboard se relance, et le suivi reprend tout seul. Pareil pour les températures de Mon PC quand c'est le jeu qui a lancé l'enregistrement.
@@ -198,6 +272,8 @@ Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil aprè
   - Si un vrai travail est en cours (compression, envoi, installation, test de disque, enregistrement de l'écran), une fenêtre dit lequel et demande s'il faut tout arrêter pour relancer.
 
 ## 0.5.7 — 10 décembre 2026
+> « Pourquoi ça lag ? » donne une vue d'ensemble de chaque jeu : d'où viennent les lags, et à quels moments.
+
 - **Pourquoi ça lag ? › vue d'ensemble par jeu** (au-dessus de l'historique des parties) :
   - Le total d'un jeu : temps joué, nombre de parties, lags signalés par heure de jeu.
   - D'où viennent les lags : part de la connexion, du PC, du jeu ou du serveur.
@@ -208,6 +284,8 @@ Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil aprè
   - Tout est ramené à l'heure de jeu, et une tranche trop peu jouée est grisée au lieu de donner un chiffre trompeur.
 
 ## 0.5.6 — 10 décembre 2026
+> Chaque partie a sa fiche détaillée, et un changement de pilote ou de Windows est noté tout seul pour comparer avant et après.
+
 - **Pourquoi ça lag ? › journal de partie** :
   - **Repères automatiques** : au début d'une partie, si le pilote graphique, le pilote réseau, Windows ou le jeu lui-même a changé depuis la dernière fois, un repère se pose tout seul. Plus besoin d'y penser pour comparer avant / après.
   - Sous chaque repère de l'historique, ce que ça a donné sur les parties suivantes (mieux ou moins bien).
@@ -219,7 +297,8 @@ Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil aprè
   - Colle simplement une adresse, MyDashboard reconnaît quoi suivre : une page GitHub (nouvelles versions du projet), la fiche Steam d'un jeu (actualités et mises à jour), un mod Factorio (nouvelles versions), un objet du Workshop (ses changements), ou un flux RSS / Atom.
 
 ## 0.5.5 — 9 décembre 2026
-Corrections après un tour complet des modules.
+> Tes données sont mieux protégées : un fichier occupé ou abîmé n'est plus jamais remplacé par une liste vide.
+
 - **Tes données ne se perdent plus en silence** (Notes, Veille, Masque, Colis, Garage, Capture, Suggestions, Serveurs, réglages…) :
   - Un fichier de données occupé ou abîmé n'est plus remplacé par une liste vide : la copie de secours est reprise à sa place.
   - Chaque enregistrement garde l'ancienne version à côté (`.bak`). Un fichier resté illisible est mis de côté sous un nom daté, jamais écrasé.
@@ -243,7 +322,8 @@ Corrections après un tour complet des modules.
 - **Régie** : Discord est moins sollicité quand « Regarder les lives automatiquement » est coupé.
 
 ## 0.5.4 — 9 décembre 2026
-Corrections après relecture du code de la 0.5.3.
+> Des corrections pour la recherche de fichiers et le coffre-fort.
+
 - **Fichiers › Rechercher** :
   - Entrée n'ouvre plus un résultat de la recherche d'avant quand tu tapes vite.
   - Un dossier renommé, déplacé ou supprimé : son contenu suit (il n'apparaît plus sous l'ancien chemin).
@@ -257,6 +337,8 @@ Corrections après relecture du code de la 0.5.3.
 - **Pourquoi ça lag ?** : le repère choisi pour la comparaison avant / après ne change plus tout seul après une partie.
 
 ## 0.5.3 — 9 décembre 2026
+> Une recherche de fichiers instantanée, l'historique de tes parties et les codes 2FA dans le coffre-fort.
+
 - **Fichiers › Rechercher** (nouvel onglet) : retrouve n'importe quel fichier ou dossier sur tes disques en tapant une partie de son nom. Les résultats tombent à chaque lettre.
   - Plusieurs mots = tous présents. Pas besoin des accents ni des majuscules. `*.pdf` ou `ext:mp4;mkv` pour un type.
   - Filtres Tout / Fichiers / Dossiers, tri par pertinence, date, taille ou nom.
@@ -271,6 +353,8 @@ Corrections après relecture du code de la 0.5.3.
   - Les clés 2FA sont reprises à l'import depuis Bitwarden, 1Password et les autres gestionnaires.
 
 ## 0.5.2 — 9 décembre 2026
+> Les serveurs se règlent en un clic, préviennent les joueurs et mettent leurs mods à jour tout seuls.
+
 - **Serveurs › Réglages** :
   - **Préréglages** en un clic : Boosté ×3, Boosté ×10, Détente, Hardcore… selon le jeu (Ark, Valheim, Palworld, Zomboid, V Rising, Enshrouded, Minecraft, Rust, Factorio). Une bulle montre ce que chacun change.
   - **Copier depuis** un autre serveur du même jeu : reprend tous ses réglages de jeu, sans les textes (nom, mot de passe, messages, graine).
@@ -294,6 +378,8 @@ Corrections après relecture du code de la 0.5.3.
   - L'ancienne version est gardée. Si le serveur ne démarre plus, les anciennes versions sont remises toutes seules et la version fautive n'est plus proposée.
 
 ## 0.5.1 — 9 décembre 2026
+> Tous les réglages des jeux de Mes serveurs, plus de 1600, rangés par thème avec une recherche.
+
 - **Serveurs › Réglages** : tous les réglages de chaque jeu, plus de 1600 en tout :
   - Ark : 290
   - Zomboid : 394
@@ -316,6 +402,8 @@ Corrections après relecture du code de la 0.5.3.
 - Correctif : enregistrer les réglages d'un serveur Rust ne fait plus oublier sa carte personnalisée.
 
 ## 0.5.0 — 9 décembre 2026
+> Mes serveurs : déplacer, dupliquer, plusieurs mondes, historique des joueurs, et un test « Mes potes peuvent entrer ? ».
+
 - **Serveurs**, beaucoup de nouveautés :
   - **Déplacer** un serveur sur un autre disque (bouton sur sa page, serveur arrêté). Il est copié et chaque fichier est vérifié, avec ses sauvegardes et ses mondes si tu veux. L'ancien dossier n'est pas effacé : il est gardé « (ancien emplacement) », et un bouton te propose de le mettre à la corbeille une fois que tout marche.
   - **Dupliquer** un serveur : une copie avec les mêmes réglages et les mêmes mods, avec son monde ou un monde neuf. Elle a ses propres ports et peut tourner en même temps que l'original.

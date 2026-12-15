@@ -252,7 +252,7 @@ namespace MyDashboard.TraficApp
             try
             {
                 string manual;
-                string server = Settings.Servers.TryGetValue(s.Game, out manual) ? manual : null;
+                string server = Settings.Servers.TryGetValue(s.Game, out manual) || (manual = Settings.Servers.Where(x => GameNames.Canon(x.Key) == s.Game).Select(x => x.Value).FirstOrDefault()) != null ? manual : null;
                 string how = "donnée à la main";
                 if (string.IsNullOrEmpty(server))
                 {
@@ -380,6 +380,7 @@ namespace MyDashboard.TraficApp
                 {
                     var s = Json.Load<GSession>(f);
                     if (s == null) continue;
+                    s.Game = GameNames.Canon(s.Game);
                     s.Start = s.Start.ToLocalTime(); s.End = s.End.ToLocalTime(); s.File = f;
                     l.Add(s);
                 }

@@ -88,7 +88,7 @@ namespace MyDashboard.RustDiagApp
             try
             {
                 var w = CaptureApp.GameWatch.Find(CaptureApp.CapSettings.Get());
-                if (w != null) { game = w.Exe; gameLabel = CaptureApp.Screens.Pretty(w.Exe); }
+                if (w != null) { game = w.Exe; gameLabel = GameNames.Of(w.Path, w.Exe); }
                 else
                 {
                     int fp; string fl;

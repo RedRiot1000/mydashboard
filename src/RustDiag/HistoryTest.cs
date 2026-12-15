@@ -60,6 +60,17 @@ namespace MyDashboard.RustDiagApp
                 var g2 = LagHistory.Load(f2);
                 check(g2.Count == 2 && !g2.HasCpuTotal && Math.Abs(g2.GpuTempMax - 47) < 1e-9 && Math.Abs(g2.NetMs - 13) < 1e-9 && g2.Minutes < 1, "Ancien format relu (sans processeur total)");
 
+                // le lanceur de l'anti-triche suivi à la place du jeu
+                foreach (var x in l) { x.Mark = ""; x.Main = 0; x.RustTotal = 0; x.Other = "MON JEU"; x.OtherPct = 400; }
+                l[5].Other = "Discord"; l[5].OtherPct = 20;
+                string f4 = Path.Combine(dir, "start_protected_game_2026-12-03_20-00-00.csv");
+                File.WriteAllText(f4, Header + "\r\n" + string.Join("\r\n", l.Select(Line)) + "\r\n", new UTF8Encoding(true));
+                var g4 = LagHistory.Load(f4);
+                string gn4; DateTime st4;
+                var l4 = LagHistory.ReadSamples(f4, out gn4, out st4);
+                check(g4.Game == "MON JEU" && g4.NoMain && l4[0].RustTotal == 400 && l4[0].Other == "" && l4[5].Other == "Discord", "Anti-triche suivi à la place du jeu : le vrai jeu est retrouvé dans l'enregistrement");
+                File.Delete(f4);
+
                 // liste : les parties trop courtes sont ignorées
                 int shortOnes;
                 var all = LagHistory.All(out shortOnes, dir);

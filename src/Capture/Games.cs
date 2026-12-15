@@ -37,7 +37,7 @@ namespace MyDashboard.CaptureApp
 
         public static bool IsGame(Screens.Win w, CapSettings s)
         {
-            if (w.Exe == null || NotGames.Contains(w.Exe)) return false;
+            if (w.Exe == null || NotGames.Contains(w.Exe) || GameNames.IsLauncher(w.Exe)) return false;   // le lanceur de l'anti-triche reste ouvert à côté du vrai jeu
             if (s.GameSkip.Any(x => string.Equals(x, w.Exe, StringComparison.OrdinalIgnoreCase))) return false;
             if (s.GameExtra.Any(x => string.Equals(x, w.Exe, StringComparison.OrdinalIgnoreCase))) return true;
             var p = (w.Path ?? "").ToLowerInvariant();
@@ -72,7 +72,7 @@ namespace MyDashboard.CaptureApp
                 if (g != null)
                 {
                     missing = 0;
-                    if (Current != g.Exe) { Current = g.Exe; CurrentName = Screens.Pretty(g.Exe); }
+                    if (Current != g.Exe) { Current = g.Exe; CurrentName = GameNames.Of(g.Path, g.Exe); }
                     if (s.AutoGame && !s.BufferOn && !Capturer.BufferOn && !Capturer.Starting && ColisApp.Video.Ready)
                     {
                         autoStarted = true;

@@ -427,6 +427,7 @@ namespace MyDashboard.RegieApp
             var now = DateTime.Now;
             bigClock.Text = now.ToString("HH:mm");
             dateText.Text = DateText(now);
+            CheckNudges();
             if (rtimers.Count == 0) return;
             var done = Timers.Tick(rtimers, now);
             if (done.Count > 0)

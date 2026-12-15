@@ -223,7 +223,8 @@ namespace MyDashboard.MonPcApp
         struct MONITORINFO { public int cbSize; public RECT rcMonitor, rcWork; public uint dwFlags; }
 
         static readonly string[] NotGames = { "explorer", "mydashboard", "chrome", "msedge", "firefox", "opera", "opera_gx", "brave", "vivaldi", "vlc", "mpc-hc64", "mpc-hc", "mpc-be64",
-            "potplayermini64", "wmplayer", "video.ui", "applicationframehost", "discord", "obs64", "powerpnt", "searchhost", "startmenuexperiencehost", "lockapp", "shellexperiencehost", "textinputhost" };
+            "potplayermini64", "wmplayer", "video.ui", "applicationframehost", "discord", "obs64", "powerpnt", "searchhost", "startmenuexperiencehost", "lockapp", "shellexperiencehost", "textinputhost",
+            "snippingtool", "screenclippinghost", "screensketch" };
 
         /// <summary>Vrai si la fenêtre au premier plan couvre tout son écran (jeu plein écran ou sans bordure) et n'est pas un navigateur, un lecteur vidéo…</summary>
         public static bool FullscreenApp(out string label) { int pid; return FullscreenApp(out label, out pid); }
@@ -244,13 +245,8 @@ namespace MyDashboard.MonPcApp
                 using (var p = Process.GetProcessById((int)pid))
                 {
                     string n = p.ProcessName;
-                    if (NotGames.Contains(n.ToLowerInvariant())) return false;
-                    string t = null;
-                    try { t = p.MainModule.FileVersionInfo.FileDescription; } catch { }
-                    if (string.IsNullOrWhiteSpace(t)) t = p.MainWindowTitle;
-                    if (string.IsNullOrWhiteSpace(t)) t = n;
-                    label = t.Trim();
-                    if (label.Length > 40) label = label.Substring(0, 40);
+                    if (NotGames.Contains(n.ToLowerInvariant()) || GameNames.IsLauncher(n)) return false;
+                    label = GameNames.Of(GameNames.PathOf((int)pid), n, p.MainWindowTitle, true);
                     return true;
                 }
             }
@@ -333,7 +329,7 @@ namespace MyDashboard.MonPcApp
                 try { o = js.Deserialize<Dictionary<string, object>>(l); } catch { continue; }   // dernière ligne coupée (PC éteint) : ignorée
                 object x;
                 if (o.TryGetValue("start", out x)) { DateTime st; if (DateTime.TryParse((string)x, null, DateTimeStyles.RoundtripKind, out st)) s.Start = st; }
-                if (o.TryGetValue("label", out x) && x is string && ((string)x).Length > 0) s.Label = (string)x;
+                if (o.TryGetValue("label", out x) && x is string && ((string)x).Length > 0) s.Label = GameNames.Canon((string)x);
                 if (o.TryGetValue("auto", out x) && x is bool) s.Auto = (bool)x;
                 if (o.TryGetValue("t", out x))
                 {
@@ -341,7 +337,7 @@ namespace MyDashboard.MonPcApp
                     object v;
                     if (o.TryGetValue("v", out v) && v is Dictionary<string, object>)
                         foreach (var kv in (Dictionary<string, object>)v) p.V[kv.Key] = Convert.ToDouble(kv.Value, CultureInfo.InvariantCulture);
-                    if (o.TryGetValue("app", out x)) p.App = x as string;
+                    if (o.TryGetValue("app", out x)) p.App = x is string ? GameNames.Canon((string)x) : null;
                     s.Points.Add(p);
                 }
             }

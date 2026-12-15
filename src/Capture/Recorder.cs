@@ -565,10 +565,7 @@ namespace MyDashboard.CaptureApp
                 using (var p = Process.GetProcessById(pid))
                 {
                     if (p.ProcessName.Equals("explorer", StringComparison.OrdinalIgnoreCase)) return null;
-                    string name = null;
-                    try { name = FileVersionInfo.GetVersionInfo(p.MainModule.FileName).ProductName; } catch { }
-                    if (string.IsNullOrWhiteSpace(name) || name.Length > 40 || name.StartsWith("Microsoft", StringComparison.OrdinalIgnoreCase)) name = p.ProcessName;
-                    return Clean(name);
+                    return Clean(GameNames.Of(GameNames.PathOf(pid), p.ProcessName));
                 }
             }
             catch { return null; }

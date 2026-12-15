@@ -208,15 +208,10 @@ namespace MyDashboard.CaptureApp
             try
             {
                 var p = Process.GetProcessesByName(exe).FirstOrDefault();
-                if (p != null)
-                {
-                    string name = null;
-                    try { name = FileVersionInfo.GetVersionInfo(ImageOf(p.Id)).ProductName; } catch { }
-                    if (!string.IsNullOrWhiteSpace(name) && name.Length <= 40 && !name.StartsWith("Microsoft", StringComparison.OrdinalIgnoreCase)) return name.Replace("™", "").Replace("®", "").Trim();
-                }
+                if (p != null) return GameNames.Of(ImageOf(p.Id), exe);
             }
             catch { }
-            return exe;
+            return GameNames.Canon(exe);
         }
 
         // ------------------------------------------------------------------ cible

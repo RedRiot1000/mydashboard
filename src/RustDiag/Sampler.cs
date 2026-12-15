@@ -69,7 +69,7 @@ namespace MyDashboard.RustDiagApp
                 try
                 {
                     var w = CaptureApp.GameWatch.Find(CaptureApp.CapSettings.Get());
-                    if (w != null) { pid = w.Pid; label = CaptureApp.Screens.Pretty(w.Exe); path = w.Path; }
+                    if (w != null) { pid = w.Pid; label = GameNames.Of(w.Path, w.Exe); path = w.Path; }
                 }
                 catch { }
             if (pid == 0)
@@ -89,10 +89,10 @@ namespace MyDashboard.RustDiagApp
                 using (var p = Process.GetProcessById(pid))
                 {
                     gamePid = pid; gameExe = p.ProcessName;
-                    GameName = string.IsNullOrWhiteSpace(label) ? p.ProcessName : label;
-                    if (gameExe.Equals("RustClient", StringComparison.OrdinalIgnoreCase)) GameName = "Rust";
-                    if (string.IsNullOrEmpty(path)) { try { path = p.MainModule.FileName; } catch { } }   // refusé pour certains jeux protégés : tant pis
+                    if (string.IsNullOrEmpty(path)) path = GameNames.PathOf(pid);
                     GamePath = path;
+                    GameName = string.IsNullOrWhiteSpace(label) ? GameNames.Of(path, gameExe) : label;
+                    if (ForcePid == 0) GameNames.Learn(path, gameExe);
                 }
             }
             catch { gamePid = 0; }

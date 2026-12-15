@@ -541,7 +541,7 @@ namespace MyDashboard.TraficApp
                         string desc = null;
                         try { desc = p.MainModule.FileVersionInfo.FileDescription; } catch { }
                         if (p.ProcessName.Equals("svchost", StringComparison.OrdinalIgnoreCase)) desc = "Services Windows (svchost)";
-                        n = new[] { p.ProcessName, string.IsNullOrWhiteSpace(desc) ? p.ProcessName : desc.Trim() };
+                        n = new[] { p.ProcessName, GameNames.Label(GameNames.PathOf(pid), string.IsNullOrWhiteSpace(desc) ? p.ProcessName : desc.Trim()) };
                     }
                 }
                 catch { n = new[] { "pid " + pid, "Programme fermé (" + pid + ")" }; }

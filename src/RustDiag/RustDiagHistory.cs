@@ -137,7 +137,7 @@ namespace MyDashboard.RustDiagApp
             top.Children.Add(t);
             row.Children.Add(top);
             var bits = new List<string>();
-            bits.Add("fil principal " + g.Main.ToString("0", Fr) + " %" + (g.MainFull >= 1 ? " (saturé " + g.MainFull.ToString("0", Fr) + " % du temps)" : ""));
+            if (!g.NoMain) bits.Add("fil principal " + g.Main.ToString("0", Fr) + " %" + (g.MainFull >= 1 ? " (saturé " + g.MainFull.ToString("0", Fr) + " % du temps)" : ""));
             if (g.HasCpuTotal) bits.Add("processeur " + g.CpuTotal.ToString("0", Fr) + " %");
             if (g.HasGpu) bits.Add("carte graphique " + g.Gpu.ToString("0", Fr) + " %" + (g.GpuTempMax > 0 ? ", " + g.GpuTempMax.ToString("0", Fr) + " °C au plus" : "") + (g.SharedMax >= 500 ? ", mémoire vidéo débordée (" + g.SharedMax.ToString("0", Fr) + " Mo)" : ""));
             bits.Add("RAM libre " + (g.RamFreeMin / 1024).ToString("0.0", Fr) + " Go au plus bas");

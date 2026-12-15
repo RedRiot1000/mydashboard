@@ -226,6 +226,15 @@ namespace MyDashboard.RegieApp
                 case Widgets.Tirage: return BuildLuck(b);
                 case Widgets.Ciel: return BuildSky(b);
                 case Widgets.Ailleurs: return BuildElsewhere(b);
+                case Widgets.Lune: return BuildMoon(b);
+                case Widgets.Soleil: return BuildSun(b);
+                case Widgets.Pomodoro: return BuildPomo(b);
+                case Widgets.Rappel: return BuildNudge(b);
+                case Widgets.Liste: return BuildTodo(b);
+                case Widgets.Diapo: return BuildSlides(b);
+                case Widgets.SemaineJeu: return BuildWeekPlay(b);
+                case Widgets.TopJeux: return BuildTopGames(b);
+                case Widgets.Derniere: return BuildLastGame(b);
             }
             return new Widget { Place = b, View = Shell_(new TextBlock { Text = b.Id, Foreground = Ui.Dim }) };
         }
@@ -250,6 +259,7 @@ namespace MyDashboard.RegieApp
                 case Widgets.Alarme: return Widgets.Get(b, "h").Length == 0;
                 case Widgets.Texte: return Widgets.Get(b, "nom").Length == 0;
                 case Widgets.Image: return Widgets.Get(b, "img").Length == 0;
+                case Widgets.Diapo: return Widgets.Get(b, "dos").Length == 0;
                 case Widgets.Tirage: return Widgets.Get(b, "quoi") == "liste" && Widgets.Get(b, "liste").Length == 0;
                 case Widgets.Logo: return Widgets.Get(b, "lklogo") == "fichier" && Widgets.Get(b, "lklogof").Length == 0;
             }
