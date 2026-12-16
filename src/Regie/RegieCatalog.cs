@@ -25,7 +25,8 @@ namespace MyDashboard.RegieApp
                             Cadre = "cadre", Forme = "forme",
                             Onde = "onde", Anneaux = "anneaux", Mois = "mois", Progres = "progres", Compteur = "compteur", Tirage = "tirage", Ciel = "ciel", Ailleurs = "ailleurs",
                             Lune = "lune", Soleil = "soleil", Diapo = "diapo", Liste = "liste", Pomodoro = "pomo", Rappel = "rappel", SemaineJeu = "semjeu", TopJeux = "topjeux", Derniere = "derniere",
-                            Prix = "prix", Score = "score", Roue = "roue", Habitude = "habitude", Gourmands = "gourmands", Clips = "clips", Anniv = "anniv", Heures = "heures", Reflexe = "reflexe";
+                            Prix = "prix", Score = "score", Roue = "roue", Habitude = "habitude", Gourmands = "gourmands", Clips = "clips", Anniv = "anniv", Heures = "heures", Reflexe = "reflexe",
+                            Records = "records", Memo = "memo", Parole = "parole", Ecoutes = "ecoutes", Journal = "journal", Lumiere = "lumiere", Lanceur = "lanceur", Bilan = "bilan";
 
         static WDef D(string kind, string title, string family, int w, int h) { return new WDef { Kind = kind, Title = title, Family = family, W = w, H = h }; }
 
@@ -49,6 +50,9 @@ namespace MyDashboard.RegieApp
             D(SemaineJeu, "Temps de jeu par jour", "Jeu", 8, 6), D(TopJeux, "Mes jeux les plus joués", "Jeu", 7, 8), D(Derniere, "Dernière partie", "Jeu", 7, 4),
             D(Prix, "Prix suivi", "Infos", 7, 5), D(Anniv, "Anniversaires", "Infos", 7, 6), D(Heures, "Météo des prochaines heures", "Infos", 10, 5), D(Habitude, "Habitude de la semaine", "Temps", 7, 4),
             D(Score, "Tableau de score", "Jeu", 8, 5), D(Roue, "Roue à tourner", "Jeu", 6, 8), D(Reflexe, "Test de réflexes", "Jeu", 6, 4), D(Clips, "Mes dernières vidéos", "Jeu", 10, 6), D(Gourmands, "Programmes gourmands", "PC", 7, 7),
+            D(Lanceur, "Mes jeux à lancer", "Jeu", 10, 5), D(Bilan, "Bilan de la semaine", "Jeu", 7, 9),
+            D(Records, "Records du jeu", "Jeu", 7, 6), D(Memo, "Aide-mémoire du jeu", "Jeu", 7, 7), D(Parole, "Temps de parole", "Discord", 7, 7), D(Ecoutes, "Morceaux écoutés", "Son", 7, 8),
+            D(Journal, "Historique des alertes", "Infos", 8, 8), D(Lumiere, "Luminosité de la Régie", "PC", 7, 3),
             D(Salon, "Qui est en vocal", "Discord", 6, 6), D(Personne, "Une personne du vocal", "Discord", 7, 3), D(Mur, "Tous les streams", "Discord", 14, 12), D(Stream, "Un stream", "Discord", 10, 9), D(Msgs, "Derniers messages", "Discord", 7, 6),
         };
 
@@ -108,7 +112,7 @@ namespace MyDashboard.RegieApp
                 case Liste: case Rappel: case Score: case Habitude: return Get(b, "nom").Length > 0 ? Def(kind).Title + " : " + OneLine(Get(b, "nom")) : Def(kind).Title;
                 case Ailleurs: return "Heure : " + ZoneName(Get(b, "z", "Eastern Standard Time"));
                 case Disque: return "Espace libre " + Get(b, "d", "C") + ":";
-                case Groupe: return Get(b, "titre").Length > 0 ? "Groupe : " + Get(b, "titre") : "Groupe";
+                case Groupe: if (Get(b, "pile") == "1") return Get(b, "titre").Length > 0 ? "Pile : " + Get(b, "titre") : "Pile de widgets"; return Get(b, "titre").Length > 0 ? "Groupe : " + Get(b, "titre") : "Groupe";
                 case Cadre: return Get(b, "lktit").Length > 0 ? "Cadre : " + Get(b, "lktit") : "Cadre";
                 case Forme: return Get(b, "nom").Length > 0 ? OneLine(Get(b, "nom")) : (Look.Shapes.FirstOrDefault(s => s.Split('|')[0] == Get(b, "f", "rond")) ?? "|Forme").Split('|')[1];
                 case Rebours: case Alarme: case Chrono: case Texte:
@@ -131,6 +135,7 @@ namespace MyDashboard.RegieApp
             var l = new List<PalItem>
             {
                 P(Groupe, "Groupe vide", "Groupes", "Une carte avec sa propre grille : tu y ranges plusieurs widgets, et ils bougent ensemble"),
+                P(Groupe, "Pile de widgets", "Groupes", "Plusieurs widgets au même endroit : la molette ou les points passent de l'un à l'autre", "pile", "1", "items", Groups.Format(Groups.Stack())),
                 P(Heure, "Heure", "Temps", "L'heure, en grand"),
                 P(Date, "Date", "Temps", "Le jour et la date"),
                 P(Chrono, "Chrono", "Temps", "Chronomètre avec tours"),
@@ -205,6 +210,14 @@ namespace MyDashboard.RegieApp
             l.Add(P(Diapo, "Diaporama", "Décor", "Les images d'un dossier, l'une après l'autre. Un clic passe à la suivante"));
             l.Add(P(SemaineJeu, "Temps de jeu par jour", "Jeu", "Tes sept derniers jours en barres, d'après « Pourquoi ça lag ? »"));
             l.Add(P(TopJeux, "Mes jeux les plus joués", "Jeu", "Le classement de la semaine, du mois ou depuis le début"));
+            l.Add(P(Lanceur, "Mes jeux à lancer", "Jeu", "Tes jeux les plus joués, puis les derniers lancés dans Steam. Un clic lance le jeu"));
+            l.Add(P(Bilan, "Bilan de la semaine", "Jeu", "Temps par jeu, comparé à la semaine d'avant, plus grosse journée, ping et lags"));
+            l.Add(P(Records, "Records du jeu", "Jeu", "Plus longue partie, meilleur ping, carte la plus chaude : pour le jeu lancé, ou celui que tu choisis"));
+            l.Add(P(Memo, "Aide-mémoire du jeu", "Jeu", "La note qui porte le nom du jeu lancé : elle change toute seule avec le jeu"));
+            l.Add(P(Parole, "Temps de parole", "Discord", "Qui a le plus parlé ce soir. Seules les durées sont comptées"));
+            l.Add(P(Ecoutes, "Morceaux écoutés", "Son", "Les derniers titres passés. Un clic copie le nom"));
+            l.Add(P(Journal, "Historique des alertes", "Infos", "Les dernières alertes de la Régie, avec leur heure"));
+            l.Add(P(Lumiere, "Luminosité de la Régie", "PC", "Un curseur qui assombrit la Régie, sans toucher à l'écran"));
             l.Add(P(Derniere, "Dernière partie", "Jeu", "À quoi tu as joué, combien de temps, et si ça a lagué"));
             l.Add(P(Prix, "Prix suivi", "Infos", "Un prix de ta Veille de sites : la courbe, et la boutique la moins chère"));
             l.Add(P(Heures, "Météo des prochaines heures", "Infos", "Température heure par heure et risque de pluie (open-meteo.com)"));
@@ -227,6 +240,9 @@ namespace MyDashboard.RegieApp
         public static List<OptDef> Options(BlockPlace b)
         {
             var l = OptionsCore(b);
+            string kind = Blocks.KindOf(b.Id);
+            if (Reactions.Can(kind)) l.AddRange(Reactions.Options(b));
+            if (kind != Cadre) l.Add(O(Moments.Key, "Quand le montrer", "choice", "Le reste du temps, sa place reste libre. Dans une pile, il passe devant à ce moment-là.", Moments.Choices));
             l.AddRange(Look.Options(Blocks.KindOf(b.Id)));
             return l;
         }
@@ -265,6 +281,12 @@ namespace MyDashboard.RegieApp
                 case Prix: return new List<OptDef> { O("vw", "Prix", "pick:veille", "Ceux que tu suis dans « Veille de sites ». Sans choix : le premier.") };
                 case Heures: return new List<OptDef> { O("ville", "Ville", "text"), O("n", "Durée", "choice", null, "|12 heures", "24|24 heures", "48|Deux jours") };
                 case Anniv: return new List<OptDef> { O("liste", "Anniversaires", "text", "Séparés par des virgules : Léa 12/03, Max 04/11/1998. L'année est facultative.") };
+                case Groupe: return new List<OptDef> { O("pile", "Affichage", "choice", "En pile, la place et la taille dans la grille ne comptent pas : seulement l'ordre.", "|Tous ensemble", "1|Un à la fois (pile)"), O("piledef", "Passer au suivant", "choice", null, "|À la molette", "10|Toutes les 10 s", "30|Toutes les 30 s", "60|Chaque minute") };
+                case Lanceur: return new List<OptDef> { O("p", "Les plus joués", "choice", null, "|Ce mois-ci", "semaine|Cette semaine", "tout|Depuis le début"), O("noms", "Nom sur l'affiche", "choice", null, "|Affiché", "0|Caché") };
+                case Bilan: return new List<OptDef> { O("s", "Semaine", "choice", null, "|En cours", "1|La semaine dernière") };
+                case Records: return new List<OptDef> { O("jeu", "Jeu", "pick:gamelive", "Un jeu apparaît ici après une première partie suivie.") };
+                case Ecoutes: return new List<OptDef> { O("src", "Source", "choice", null, "|Tout ce qui joue", "spotify|Spotify seulement") };
+                case Journal: return new List<OptDef> { O("quoi", "Afficher", "choice", null, "|Tout", "0|Sans les arrivées et départs", "1|Les alertes seulement") };
                 case Habitude: return new List<OptDef> { O("nom", "Habitude", "text", "Sport, lecture, se coucher tôt…") };
                 case Score: return new List<OptDef> { O("nom", "Titre", "text", "Facultatif"), O("eq", "Noms", "text", "De deux à six, séparés par des virgules : Kévin, Léa, Max"), O("pts", "Points", "text", "Dans le même ordre. Mets 0 pour repartir de zéro.") };
                 case Roue: return new List<OptDef> { O("liste", "Les choix", "text", "Séparés par des virgules : Rust, CS2, Valheim") };
@@ -332,7 +354,7 @@ namespace MyDashboard.RegieApp
     /// <summary>Le catalogue des actions.</summary>
     public static class Acts
     {
-        public const string Chain = "chaine", Wait = "attendre";
+        public const string Chain = "chaine", Wait = "attendre", Long = "long";   // Long : les actions de l'appui long
 
         static ActDef A(string id, string title, string shortName, string glyph, string family, string tip = null, string pick = null, string pickLabel = null, bool danger = false, bool warn = false, string pick2 = null)
         {
@@ -364,9 +386,11 @@ namespace MyDashboard.RegieApp
             A("muteapp", "Couper / remettre le son d'une appli", "Couper", "", "Son et Discord", null, "pick:app", "Appli"),
             A(Mix.Id, "Régler les volumes (jeu, Discord, Spotify…)", "Volumes", "\uE9E9", "Son et Discord", "Décoche une ligne pour ne pas toucher à cette appli. Une appli ouverte après coup prend aussi son volume.", "mix", "Volumes mis par ce bouton"),
             A("preset", "Appliquer un préréglage de volume", "Préréglage", "", "Son et Discord", null, "pick:preset", "Préréglage"),
+            A(Auto.Duck, "Baisser la musique quand quelqu'un parle", "Musique basse", "\uE995", "Son et Discord", "Spotify baisse dès que quelqu'un parle dans ton salon, puis remonte. Ta propre voix ne compte pas."),
             A("seul", "Couper tout sauf le jeu", "Jeu seul", "", "Son et Discord"),
             A("sortie", "Changer de sortie audio", "Sortie", "", "Son et Discord", "Passe à la sortie suivante (casque, enceintes, écran)."),
             A("lecture", "Musique : lecture / pause", "Lecture", "", "Son et Discord"), A("suivant", "Musique : titre suivant", "Suivant", "", "Son et Discord"),
+            A("dodo", "Musique : s'arrêter en douceur dans X minutes", "Arrêt musique", "\uE708", "Son et Discord", "La musique baisse pendant 45 secondes, puis se met en pause. Un deuxième appui annule.", "text", "Minutes (vide : 30)"),
             A("precedent", "Musique : titre précédent", "Précédent", "", "Son et Discord"),
             // ---- jeu
             A("lag", "Signaler un lag", "Ça lag", "", "Jeu"),
@@ -436,6 +460,7 @@ namespace MyDashboard.RegieApp
             if (d == null) return "Action";
             string p = Widgets.Get(b, "pn", Widgets.Get(b, "p"));   // pn = nom lisible de ce qui est choisi (serveur, préréglage…)
             if (d.Id == "minuteur" && p.Length > 0) return Widgets.Get(b, "p2").Length > 0 ? Widgets.Get(b, "p2") : "Min. " + p;
+            if (d.Id == "dodo") return "Musique " + SleepTimer.Minutes(p) + " min";
             if (d.Id == "eteindredans" && p.Length > 0) return "Éteindre " + p + " min";
             if ((d.Id == "preset" || d.Id == "dispo" || d.Id == "page" || d.Id == "outil" || d.Id == "muteapp") && p.Length > 0) return p;
             return d.Short;
@@ -459,10 +484,13 @@ namespace MyDashboard.RegieApp
             if (d != null && d.Id == Chain) l.Add(O("steps", "Actions à enchaîner", "steps"));
             if (d != null && d.Pick != null) l.Add(O("p", d.PickLabel ?? "Réglage", d.Pick, d.Tip));
             if (d != null && d.Pick2Label != null) l.Add(O("p2", d.Pick2Label, "text"));
+            if (d != null && d.Id == Auto.Duck) l.Add(O("p", "La musique passe à", "choice", "Une part de son volume du moment.", "10|10 %", "20|20 %", "|30 %", "50|50 %", "70|70 %"));
+            if (d != null && (d.Id == Chain || Auto.Can(d.Id, ""))) { l.Add(Auto.Option(d.Id)); l.AddRange(Auto.More); }
             l.Add(O("nom", "Texte du bouton", "text", "Vide : celui de l'action"));
             l.Add(O("ico", "Icône", "choice", null, Glyphs));
             l.Add(O("coul", "Couleur", "choice", null, Colors));
             l.Add(O("aff", "Affichage", "choice", null, "|Icône et texte", "i|Icône seule", "t|Texte seul"));
+            l.Add(O(Long, "En restant appuyé", "steps"));
             l.Add(O("key", "Raccourci clavier", "text", "Exemples : Ctrl+Alt+F1, F13. Vide : aucun."));
             return l;
         }

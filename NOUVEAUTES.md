@@ -3,6 +3,80 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut, et chacune commence par son résumé.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.7.6 — 16 décembre 2026
+> La Régie travaille toute seule : boutons automatiques, alertes utiles, records et limite de temps de jeu, thème du soir, et un tableau qu'on peut remettre comme hier.
+
+### Nouveau
+- **Régie : des boutons qui s'appuient tout seuls.** Dans les réglages d'un bouton, choisis « Quand une partie commence », « Pendant le vocal »…
+  - « Pendant une partie », sur un bouton de volumes : il règle tes volumes au début, et remet ceux d'avant à la fin.
+  - « Pendant », sur un bouton marche / arrêt (tampon de clips, micro…) : allumé au début, éteint à la fin.
+  - Un petit éclair marque ces boutons, et un message dit quand l'un d'eux s'est appuyé.
+  - Un jeu relancé dans les 15 secondes ne compte pas comme une fin de partie.
+  - **Pour un jeu précis** : un bouton de volumes par jeu, par exemple Rust à 60 % et un autre à 100 %. Si un bouton général existe aussi, celui du jeu passe après.
+  - **À une heure donnée** : choisis l'heure et les jours, par exemple les volumes bas à 23 h du lundi au vendredi.
+- **Régie : la musique baisse quand quelqu'un parle.** Le nouveau bouton « Baisser la musique quand quelqu'un parle » est dans la famille « Son et Discord ».
+  - Spotify descend à la part que tu choisis (30 % d'origine), puis remonte doucement. Ta propre voix ne compte pas.
+  - Si tu touches au volume de Spotify pendant ce temps, ton réglage est respecté.
+- **Régie : des alertes bien visibles.** Elles se règlent dans le nouvel onglet « Son et alertes » des réglages.
+  - Quelqu'un arrive dans ton salon vocal ou le quitte, avec un petit son si tu veux.
+  - Tu parles alors que ton micro est coupé dans Discord (à allumer).
+  - Le processeur ou la carte graphique dépasse ta limite depuis dix secondes.
+  - Le casque ou la manette passe sous 20 %, ou la limite que tu choisis.
+- **Régie : un bilan à la fin de chaque partie.** Durée, ping moyen, températures maximales et nombre de lags signalés, pour les parties de trois minutes ou plus.
+- **Régie : un mode veille pour l'écran 2.** Après un moment sans souris ni clavier, il n'affiche plus que l'heure. Il se choisit dans les réglages, onglet « Écran ».
+  - Jamais pendant une partie suivie, ni quand un stream est affiché. Un mouvement de souris ou une alerte le réveille.
+- **Régie : les couleurs suivent la musique.** Dans « Organiser », « Personnaliser », allume « Suivre la pochette de la musique ».
+- **Régie : le même style partout, en un clic.** « Doux », « Net » ou « Liseré » mettent les mêmes coins, cadres et police sur tout le tableau. Tes couleurs de fond restent.
+- **Régie : tes records, jeu par jeu.** Le widget « Records du jeu » montre ta plus longue partie, ton meilleur ping et la carte la plus chaude. Un message te dit quand tu en bats un.
+  - Les records sont annoncés à partir de trois parties déjà suivies sur ce jeu.
+- **Régie : une limite de temps de jeu.** Une durée par jour, une heure de fin, ou les deux. Tu es prévenu 15 minutes avant, puis à la fin. Le jeu n'est jamais fermé.
+  - L'heure peut changer selon ton poste du lendemain (matin, après-midi, nuit), lu dans le widget « Poste de la semaine ».
+  - La journée change à 5 h du matin. Tout se règle dans le nouvel onglet « Jeu ».
+- **Régie : prévenu quand le ping grimpe ou que la connexion coupe**, en disant si ça vient de ta box ou de plus loin.
+- **Régie : l'aide-mémoire du jeu.** Un widget qui affiche la note portant le nom du jeu lancé. Il change tout seul avec le jeu, et tu peux y ajouter une ligne.
+- **Régie : le temps de parole.** Un widget qui montre qui a le plus parlé ce soir.
+- **Régie : baisser quelqu'un quelques minutes.** Clic droit sur une personne du vocal : son volume descend, puis revient tout seul. Un autre clic droit le remet tout de suite.
+  - La durée se choisit dans « Son et alertes » (5 minutes d'origine).
+- **Régie : les morceaux écoutés.** Un widget avec les derniers titres passés. Un clic copie le nom.
+- **Régie : l'historique des alertes.** Un widget qui garde les derniers messages de la Régie, avec leur heure.
+- **Régie : une deuxième action par bouton.** Choisis-la dans « En restant appuyé », dans les réglages du bouton.
+- **Régie : revenir au tableau d'hier.** Une copie est gardée chaque jour où il a changé. Dans « Organiser », « Disposition », clique sur « Sauvegardes… ».
+  - Reprendre une copie garde d'abord le tableau actuel, donc rien n'est perdu.
+- **Régie : un autre thème le soir**, au coucher du soleil ou à l'heure que tu veux. Il se choisit dans « Organiser », « Personnaliser ».
+- **Régie : régler la luminosité.** Un curseur assombrit seulement la Régie sur l'écran 2, avec un niveau différent le soir si tu veux. Il existe aussi en widget.
+- **Régie : les bords de l'écran 2 brillent** un instant pour une alerte, pour la voir sans quitter le jeu des yeux.
+- **Régie : une pile de widgets.** Plusieurs widgets au même endroit : la molette ou les petits points passent de l'un à l'autre. Elle peut aussi défiler toute seule.
+  - Un groupe que tu as déjà peut devenir une pile : sa roue, puis « Un à la fois ».
+- **Régie : des widgets qui se montrent au bon moment.** En partie, hors partie, en vocal, quand de la musique joue ou le soir. Le choix est dans les réglages du widget.
+- **Régie : le bilan de ta semaine de jeu.** Le lundi, un message compare avec la semaine d'avant. Le widget « Bilan de la semaine » le montre tout le temps.
+- **Régie : un contrôle au lancement d'un jeu.** Un message te dit ce qui peut gêner : téléchargement, programme gourmand, peu de mémoire ou d'espace libre. S'il n'y a rien, tu ne vois rien.
+- **Régie : moins de messages pendant une partie.** Seules les personnes que tu choisis s'affichent. Les autres messages t'attendent dans une liste à la fin. C'est dans les réglages, onglet « Notifications ».
+- **Régie : tes jeux en un clic.** Le widget « Mes jeux à lancer » montre les affiches de tes jeux les plus joués, puis les derniers lancés dans Steam.
+- **Régie : la musique s'arrête toute seule.** Le bouton « Musique : s'arrêter en douceur » la baisse pendant 45 secondes puis la met en pause, après la durée choisie. Un deuxième appui annule.
+- **Régie : les couleurs du jeu lancé.** Dans « Organiser », « Personnaliser », allume « Suivre le jeu lancé ».
+- **Régie : des widgets qui changent de couleur.** Vert, orange ou rouge selon des limites que tu choisis, pour les mesures, l'espace libre et les batteries.
+- **Régie : chercher un réglage.** Une case « Chercher » dans les réglages, et celle d'« Organiser » trouve maintenant aussi les réglages.
+- **Régie : une visite guidée** d'une minute, pour les gestes qui ne se devinent pas. Elle est dans les réglages, onglet « Tableau ».
+
+### Amélioré
+- **Régie : la molette change le volume au-dessus d'un bouton**, avec le pourcentage en grand. Ça marche sur les boutons de volumes, de son, de musique et d'applis.
+- **Régie : changer de disposition se fait en fondu** au lieu d'un changement sec.
+- **Régie : les boutons de volumes changent le son en douceur**, en une demi-seconde au lieu d'un saut. Si tu bouges le volume au même moment, c'est toi qui gagnes.
+- **Régie : ranger ses widgets va plus vite.** Choisis-en plusieurs (Ctrl + clic) pour les aligner, les espacer ou leur donner la même taille.
+  - « Remplir les trous », dans l'onglet « Disposition », agrandit les widgets pour occuper les cases vides.
+
+### Bon à savoir
+- **Les parties sont celles que suit « Pourquoi ça lag ? »**, et le vocal demande que Discord soit relié à la Régie.
+- **Le temps de parole ne compte que des durées.** Rien n'est écouté ni gardé : il repart de zéro à 5 h, ou quand MyDashboard se ferme.
+- **Les morceaux ne sont notés que si le widget est posé**, après dix secondes d'écoute. La liste reste sur ton PC.
+- **Les messages mis de côté pendant une partie** ne changent rien dans Discord : ses sons et ses bulles se règlent chez lui.
+- **Les jeux hors Steam** apparaissent dans le lanceur après une première partie suivie.
+- **Les partages d'écran gardent leur luminosité** quand tu assombris la Régie.
+- **L'alerte micro lit seulement le niveau du son**, et seulement pendant que ton micro est coupé en vocal. Rien n'est enregistré ni envoyé. Elle est éteinte d'origine.
+- **La température du processeur demande les capteurs de « Mon PC »**, et les batteries viennent du module « Batteries ».
+- **Les actions risquées ne s'appuient jamais toutes seules** : éteindre le PC, fermer un jeu, taper du texte ou envoyer un fichier en ligne.
+- **Si tu utilises un de ces automatismes, la Régie démarre en fond avec MyDashboard.** Sinon, rien ne change.
+
 ## 0.7.5 — 16 décembre 2026
 > Dans la Régie, les boutons de volumes disent enfin la vérité, les volumes colorés se lisent bien, et la palette montre chaque widget avant de le poser.
 

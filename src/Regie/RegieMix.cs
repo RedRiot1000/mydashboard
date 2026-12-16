@@ -154,25 +154,31 @@ namespace MyDashboard.RegieApp
         {
             string tracked = liveGame == null ? "" : liveGame.Exe ?? "";
             var res = new List<Mix.Open>();
-            foreach (var a in apps.Values.Select(x => x.Data)) { try { res.Add(new Mix.Open { Key = a.Key, Game = MixGame(a, tracked), Volume = a.Muted ? 0 : a.Volume }); } catch { } }
+            foreach (var a in apps.Values.Select(x => x.Data)) { try { res.Add(new Mix.Open { Key = a.Key, Game = MixGame(a, tracked), Volume = a.Muted ? 0 : ducker.Active && Mix.Family(a.Key) == "spotify" ? ducker.Base : glider.Target(a.Key, a.Volume) }); } catch { } }
             return res;
         }
 
-        double MasterNow() { return mixer.MasterMuted ? 0 : mixer.MasterVolume; }
+        double MasterNow() { return mixer.MasterMuted ? 0 : glider.Target("", mixer.MasterVolume); }
 
         /// <summary>Clic droit, « Remettre les volumes d'avant ».</summary>
         void MixUndo()
         {
             if (still || mixBack == null) return;
-            var back = mixBack; mixBack = null; mixOn = "";
+            var back = mixBack; mixBack = null;
+            MixRestore(back);
+        }
+
+        void MixRestore(Dictionary<string, Tuple<float, bool>> back)
+        {
+            mixOn = ""; ducker.Forget();
             RefreshApps();
             foreach (var row in apps.Values)
             {
                 Tuple<float, bool> v;
-                if (back.TryGetValue(row.Data.Key, out v)) { try { row.Data.Volume = v.Item1; row.Data.Muted = v.Item2; SyncApp(row); } catch { } }
+                if (back.TryGetValue(row.Data.Key, out v)) { try { SetAppVolume(row, v.Item1, v.Item2); if (v.Item2) row.Data.Muted = true; SyncApp(row); } catch { } }
             }
             Tuple<float, bool> m;
-            if (back.TryGetValue("", out m)) { mixer.MasterVolume = m.Item1; mixer.MasterMuted = m.Item2; SyncMaster(); }
+            if (back.TryGetValue("", out m)) { if (m.Item2) { glider.Drop(""); mixer.MasterVolume = m.Item1; mixer.MasterMuted = true; } else SetMasterVolume(m.Item1); SyncMaster(); }
         }
 
         /// <summary>Le clic droit d'un bouton de volumes : y mettre les volumes du moment, ou revenir en arrière.</summary>
@@ -217,27 +223,27 @@ namespace MyDashboard.RegieApp
             string before = mixOn;
             mixOn = ""; RefreshApps();   // les applis ouvertes à l'instant
             var back = new Dictionary<string, Tuple<float, bool>>(StringComparer.OrdinalIgnoreCase);
-            foreach (var a in apps.Values.Select(x => x.Data)) { try { back[a.Key] = Tuple.Create(a.Volume, a.Muted); } catch { } }
-            back[""] = Tuple.Create(mixer.MasterVolume, mixer.MasterMuted);
+            foreach (var a in apps.Values.Select(x => x.Data)) { try { back[a.Key] = Tuple.Create(ducker.Active && Mix.Family(a.Key) == "spotify" ? (float)ducker.Base : (float)glider.Target(a.Key, a.Volume), a.Muted); } catch { } }
+            back[""] = Tuple.Create((float)glider.Target("", mixer.MasterVolume), mixer.MasterMuted);
             mixBack = back;
             mixDone.Clear();
             string tracked = TrackedGame();
             bool game = !mix.ContainsKey(Mix.Game);
-            foreach (var row in apps.Values) game |= MixOne(row, mix, tracked);
+            foreach (var row in apps.Values) game |= MixOne(row, mix, tracked, false);
             int v;
-            if (mix.TryGetValue(Mix.Master, out v)) { mixer.MasterVolume = v / 100f; if (v > 0) mixer.MasterMuted = false; SyncMaster(); }
+            if (mix.TryGetValue(Mix.Master, out v)) { SetMasterVolume(v / 100.0); SyncMaster(); }
             mixOn = Mix.Merge(before, text);
             return game;
         }
 
-        bool MixOne(AppRow row, Dictionary<string, int> mix, string tracked)
+        bool MixOne(AppRow row, Dictionary<string, int> mix, string tracked, bool now)
         {
             try
             {
                 bool game = MixGame(row.Data, tracked);
                 mixDone.Add(row.Data.Key);
                 int v = Mix.VolumeFor(mix, row.Data.Key, game);
-                if (v >= 0) { row.Data.Volume = v / 100f; row.Data.Muted = false; SyncApp(row); }
+                if (v >= 0) { if (Mix.Family(row.Data.Key) == "spotify") ducker.Forget(); SetAppVolume(row, v / 100.0, now); SyncApp(row); }
                 return game;
             }
             catch { return false; }
@@ -251,7 +257,7 @@ namespace MyDashboard.RegieApp
             if (fresh.Count == 0) return;
             var mix = Mix.Parse(mixOn);
             string tracked = TrackedGame();
-            foreach (var row in fresh) MixOne(row, mix, tracked);
+            foreach (var row in fresh) MixOne(row, mix, tracked, true);
         }
 
         /// <summary>L'éditeur : une ligne par appli, cochée ou non, avec son volume.</summary>

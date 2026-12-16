@@ -445,7 +445,7 @@ namespace MyDashboard.RegieApp
         void ApplyPreset(VolPreset p)
         {
             if (still) return;
-            mixOn = "";
+            mixOn = ""; glider.Clear();
             UnmuteAfterGame();   // d'abord tout remettre, puis les volumes du préréglage
             int n = 0;
             foreach (var t in Presets.Plan(p, apps.Values.Select(a => a.Data.Key).ToList()))
@@ -612,7 +612,8 @@ namespace MyDashboard.RegieApp
                 if (!discord.CanWrite) { Say(voiceNote, "Pour régler le volume de quelqu'un, clique d'abord sur « Autoriser le contrôle du vocal ».", true); return; }
                 extra.Visibility = extra.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
             };
-            line.ToolTip = "Cliquer pour régler son volume";
+            line.ToolTip = "Clic : régler son volume. Clic droit : le baisser quelques minutes";
+            line.MouseRightButtonUp += (s, e) => { e.Handled = true; HushUser(id); };
             box.Children.Add(line);
             box.Children.Add(extra);
             return box;
@@ -627,7 +628,11 @@ namespace MyDashboard.RegieApp
         {
             var d = discord;
             if (still || d == null) return;
-            if (volume != null) RememberVolume(id, volume.Value);
+            if (volume != null && !hushing)
+            {
+                RememberVolume(id, volume.Value);
+                if (config.Hushed.Remove(id)) hushUntil.Remove(id);   // réglé à la main : il ne reviendra pas tout seul
+            }
             MemberRow shown;
             if (members.TryGetValue(id, out shown) && shown.Data != null)
             {

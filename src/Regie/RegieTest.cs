@@ -296,7 +296,7 @@ namespace MyDashboard.RegieApp
                 ab.Opt["nom"] = "Mon clip";
                 var ab2 = new BlockPlace { Id = "act#2", Opt = new Dictionary<string, string> { { "a", "preset" }, { "p", "En jeu" } } };
                 check(lbl1 && Acts.Label(ab) == "Mon clip" && Acts.Label(ab2) == "En jeu" && Acts.Label(new BlockPlace { Id = "act#9" }) == "Action", "Bouton : son texte est celui de l'action, de ce qu'elle vise, ou celui qu'on a tapé");
-                check(Widgets.Title(new BlockPlace { Id = "mesure#1", Opt = new Dictionary<string, string> { { "m", "gpuc" } } }) == "Température carte graphique" && Widgets.Options(ab).Any(o => o.Key == "key") && Widgets.Options(new BlockPlace { Id = "jeu#1" }).All(o => Look.IsLookKey(o.Key)), "Widgets : nom et réglages selon le genre");
+                check(Widgets.Title(new BlockPlace { Id = "mesure#1", Opt = new Dictionary<string, string> { { "m", "gpuc" } } }) == "Température carte graphique" && Widgets.Options(ab).Any(o => o.Key == "key") && Widgets.Options(new BlockPlace { Id = "jeu#1" }).All(o => Look.IsLookKey(o.Key) || o.Key == Moments.Key), "Widgets : nom et réglages selon le genre");
 
                 // enchaînements
                 var steps = new List<Acts.Step> { new Acts.Step { A = "jeu", P = "steam://rungameid/252490" }, new Acts.Step { A = Acts.Wait, P = "5" }, new Acts.Step { A = "preset", P = "En jeu", Pn = "En jeu" }, new Acts.Step { A = "tampon" } };
@@ -748,6 +748,32 @@ var auto = new Config { AutoLayout = true, LayoutGame = new List<BlockPlace> { n
                 check(Mix.VolumeFor(mxa, "RustClient", true) == 100 && Mix.VolumeFor(mxa, "Discord", false) == 90 && Mix.VolumeFor(mxa, "Spotify.exe", false) == 20 && Mix.VolumeFor(mxa, "brave", false) == 0 && Mix.VolumeFor(mxa, "VLC", false) == 35 && Mix.VolumeFor(mxa, "truc", false) == 10 && Mix.VolumeFor(mxa, "#system", false) == -1, "Volumes d'un bouton : chaque appli a le sien");
                 check(Mix.VolumeFor(Mix.Parse(Mix.InGame), "vlc", false) == -1 && Mix.VolumeFor(Mix.Parse("spotify=5"), "RustClient", true) == -1 && Mix.VolumeFor(Mix.Parse("jeu=50;app:rustclient=70"), "RustClient", true) == 70, "Volumes d'un bouton : ce qui n'est pas coché ne bouge pas");
                 check(Mix.IsGame("RustClient", null, "RustClient.exe", null) && Mix.IsGame("cs2", "E:\\Steam\\steamapps\\common\\cs2.exe", "", null) && Mix.IsGame("truc", null, "", new[] { "truc" }) && !Mix.IsGame("Discord", null, "Discord", null) && !Mix.IsGame("wallpaper64", "E:\\Steam\\steamapps\\common\\w.exe", "", null) && !Mix.IsGame("vlc", "C:\\VLC\\vlc.exe", "", null) && !Mix.IsGame("#system", null, "", null), "Volumes d'un bouton : le jeu est reconnu, pas Discord ni un fond d'écran animé");
+                // ---------------- boutons qui s'appuient tout seuls, musique qui baisse
+                var t076 = new DateTime(2026, 1, 1, 20, 0, 0);
+                var ed76 = new Auto.Edge(1, 15);
+                string run76 = "";
+                foreach (var s76 in new[] { "0:1", "2:1", "4:0", "10:0", "12:1", "20:0", "36:0", "40:1", "42:1", "44:?", "46:0", "90:0", "92:1", "94:1" })
+                {
+                    var q76 = s76.Split(':');
+                    run76 += ed76.Update(q76[1] == "?" ? (bool?)null : q76[1] == "1", t076.AddSeconds(int.Parse(q76[0]))) + " ";
+                }
+                check(run76 == "0 0 0 0 0 0 -1 0 1 0 0 0 0 1 ", "Tout seul : le premier état ne compte pas, une coupure courte non plus (" + run76 + ")");
+                check(Auto.Wants("pjeu", "jeu", Mix.Id) == 1 && Auto.Wants("pjeu", "finjeu", Mix.Id) == 2 && Auto.Wants("finjeu", "finjeu", Mix.Id) == 1 && Auto.Wants("finvocal", "finvocal", "micro") == 2 && Auto.Wants("", "jeu", "micro") == 0 && Auto.Wants("jeu", "vocal", "clip") == 0 && Auto.Wants("pvocal", "vocal", "tampon") == 1, "Tout seul : chaque bouton réagit au bon moment");
+                check(!Auto.Can("eteindre", "") && !Auto.Can("taper", "") && !Auto.Can("lienshot", "") && !Auto.Can("fermerjeu", "") && Auto.Can(Mix.Id, "") && Auto.Can("tampon", "") && Auto.Can(Acts.Chain, "tampon\nmicro") && !Auto.Can(Acts.Chain, "micro\neteindre"), "Tout seul : jamais pour une action risquée, même dans un enchaînement");
+                Func<string, string, string, BlockPlace> bt76 = (i76, a76, w76) => new BlockPlace { Id = i76, X = 0, Y = 0, W = 2, H = 3, Opt = new Dictionary<string, string> { { "a", a76 }, { "auto", w76 } } };
+                var ba76 = new List<BlockPlace> { bt76("act#1", "tampon", "pjeu"), bt76("act#2", "eteindre", "jeu"), bt76("act#3", "micro", "vocal"), bt76("act#4", Mix.Id, "jeu") };
+                var bb76 = new List<BlockPlace> { bt76("act#7", "tampon", "pjeu"), new BlockPlace { Id = "groupe#1", W = 8, H = 8, Opt = new Dictionary<string, string> { { "items", Groups.Format(new List<BlockPlace> { bt76("act#g1", "duck", "jeu") }) } } } };
+                check(string.Join(",", RegieBoard.AutoPlaces(new[] { ba76, bb76 }, "jeu").Select(x76 => x76.Id)) == "act#1,act#g1", "Tout seul : toutes les dispositions et les groupes, sans doublon, sans bouton à régler ni risqué");
+                var sh76 = Share.Import(Share.Export(ba76));
+                check(sh76 != null && sh76.Any(x76 => Widgets.Get(x76, "a") == "tampon") && sh76.All(x76 => Widgets.Get(x76, "auto") == ""), "Tout seul : un tableau reçu n'appuie sur rien");
+                check(RegieBoard.NeedsBackground(new Config { Layout = new List<BlockPlace> { bt76("act#1", "tampon", "pjeu") } }) && !RegieBoard.NeedsBackground(new Config { Layout = new List<BlockPlace> { bt76("act#1", "tampon", "") } }) && !RegieBoard.NeedsBackground(new Config()), "Tout seul : la Régie démarre en fond seulement si un bouton en a besoin");
+                var dk76 = new Ducker(); double vo76 = .8; int down76 = 0, up76 = 0;
+                while (down76 < 100) { double n76 = dk76.Step(vo76, true, .3); if (n76 < 0 || Math.Abs(n76 - vo76) < 1e-9 && down76 > 0) break; vo76 = n76; down76++; }
+                double low76 = vo76; bool act76 = dk76.Active;
+                while (dk76.Active && up76 < 200) { vo76 = dk76.Step(vo76, false, .3); up76++; }
+                check(act76 && Math.Abs(low76 - .24) < 1e-6 && Math.Abs(vo76 - .8) < 1e-6 && down76 <= 8 && up76 > down76, "Musique basse : elle descend vite à 30 %, remonte doucement à son volume exact");
+                dk76.Step(.8, true, .3); double hand76 = dk76.Step(.5, true, .3), hold76 = dk76.Step(.5, true, .3); dk76.Step(.5, false, .3);
+                check(hand76 < 0 && hold76 < 0 && !dk76.Active && dk76.Step(.5, true, .3) > 0 && dk76.Base == .5 && new Ducker().Step(0, true, .3) < 0, "Musique basse : un volume bougé à la main est respecté");
                 Func<string, bool, double, Mix.Open> mo75 = (k75, g75, v75) => new Mix.Open { Key = k75, Game = g75, Volume = v75 };
                 var op75 = new List<Mix.Open> { mo75("RustClient", true, 1), mo75("Discord", false, 1), mo75("Spotify", false, .2), mo75("brave", false, 0) };
                 var no75 = new Dictionary<string, int>();
@@ -911,6 +937,218 @@ var auto = new Config { AutoLayout = true, LayoutGame = new List<BlockPlace> { n
                 check(Pages.Keys(dc, false).Count == 2 && Pages.Name(dc, "") == "Nouvelle" && Pages.Resolve(dc, d4) == "" && dBoard.PageShown == "", "Onglets : supprimer la première, la suivante prend sa place");
                 dBoard.DeletePage("");
                 check(Pages.Keys(dc, false).Count == 2, "Onglets : il en reste toujours une sans jeu");
+
+                // ---------------- volumes en douceur, alertes, veille, rangement
+                var t77 = new DateTime(2026, 1, 5, 12, 0, 0);   // un lundi
+                var gl77 = new Glider(); gl77.Go("spotify", 1, 0.2, t77);
+                double g1 = gl77.Step("spotify", 1, t77.AddMilliseconds(100)), g2 = gl77.Step("spotify", g1, t77.AddMilliseconds(250)), g3 = gl77.Step("spotify", g2, t77.AddMilliseconds(600));
+                check(g1 < 1 && g2 < g1 && Math.Abs(g2 - 0.6) < 0.01 && g3 == 0.2 && !gl77.Busy, "Volumes en douceur : une demi-seconde pour arriver, pile au bon volume");
+                gl77.Go("spotify", 1, 0, t77); gl77.Step("spotify", 1, t77.AddMilliseconds(100));
+                check(gl77.Target("Spotify", 0.9) == 0 && gl77.Target("discord", 0.9) == 0.9 && gl77.Step("spotify", 0.4, t77.AddMilliseconds(200)) == -1 && !gl77.Busy, "Volumes en douceur : un volume bougé à la main gagne");
+
+                var gt77 = new Auto.GameTurns();
+                Func<string, double, string> turn77 = (exe, sec) => string.Join(" ", gt77.Update(exe, t77.AddSeconds(sec)).Select(x => x.Ev + ":" + x.Exe + (x.Only ? "*" : "")));
+                string tr77 = turn77(null, 0) + turn77(null, 20) + turn77("RustClient", 22);
+                check(tr77 == "" && turn77("RustClient", 24) == "jeu:RustClient" && turn77("cs2", 26) == "" && turn77("cs2", 28) == "finjeu:RustClient* jeu:cs2*" && turn77(null, 30) == "" && turn77(null, 46) == "finjeu:cs2", "Profil par jeu : début, passage d'un jeu à l'autre, fin");
+                Func<string, string, BlockPlace> mix77 = (au77, ga77) => new BlockPlace { Id = "act#" + au77 + ga77, W = 2, H = 2, Opt = new Dictionary<string, string> { { "a", Mix.Id }, { "p", "jeu=60" }, { Auto.Key, au77 }, { Auto.Game, ga77 } } };
+                var bd77 = new[] { new List<BlockPlace> { mix77("pjeu", "RustClient"), mix77("pjeu", "cs2"), mix77("pjeu", "") } };
+                Func<string, string, bool, string> who77 = (ev, exe, only) => string.Join(",", RegieBoard.AutoPlaces(bd77, ev, exe, only).Select(x => Widgets.Get(x, Auto.Game)));
+                check(who77("jeu", "RustClient", false) == ",RustClient" && who77("finjeu", "RustClient", false) == "RustClient," && who77("jeu", "cs2", true) == "cs2" && who77("jeu", "valheim", false) == "", "Profil par jeu : le réglage du jeu passe après le général, et se défait avant");
+                check(RegieBoard.AutoPlaces(bd77, "jeu").Count == 3, "Profil par jeu : la Régie tourne en fond pour lui aussi");
+
+                var hb77 = new BlockPlace { Id = "act#h", W = 2, H = 2, Opt = new Dictionary<string, string> { { "a", Mix.Id }, { "p", "spotify=20" }, { Auto.Key, "heure" }, { Auto.Hour, "23h" }, { Auto.Days, "12345" } } };
+                var hc77 = new Config { Layout = new List<BlockPlace> { hb77 } }; var hl77 = new[] { hc77.Layout };
+                var soir77 = t77.Date.AddHours(23);
+                check(RegieBoard.AutoDue(hc77, hl77, soir77.AddMinutes(-1)).Count == 0 && RegieBoard.AutoDue(hc77, hl77, soir77.AddSeconds(5)).Count == 1 && RegieBoard.AutoDue(hc77, hl77, soir77.AddSeconds(20)).Count == 0 && RegieBoard.AutoDue(hc77, hl77, soir77.AddDays(1)).Count == 1, "Heure donnée : une fois par jour");
+                check(RegieBoard.AutoDue(hc77, hl77, soir77.AddDays(5)).Count == 0 && RegieBoard.AutoDue(hc77, hl77, soir77.AddDays(7).AddMinutes(10)).Count == 0, "Heure donnée : pas le samedi, et pas en retard");
+                check(Auto.Full(hb77, x => x) == "À 23:00, du lundi au vendredi" && Auto.Full(bd77[0][0], x => "Rust") == "Pendant une partie (Rust)" && Auto.DaysText("17") == "lundi, dimanche" && Auto.DayOk("", t77) && Auto.DayOk("7", t77.AddDays(6)), "Heure et jeu : dits en clair dans l'infobulle");
+                check(Auto.Useful(Auto.Game, "pjeu") && !Auto.Useful(Auto.Game, "vocal") && Auto.Useful(Auto.Hour, "heure") && !Auto.Useful(Auto.Days, "jeu"), "Réglages montrés seulement quand ils servent");
+
+                var ar77 = new Arrivals(); ar77.Entered(t77);
+                check(!ar77.Say("1", t77.AddSeconds(1)) && ar77.Say("1", t77.AddSeconds(3)) && !ar77.Say("1", t77.AddSeconds(9)) && ar77.Say("2", t77.AddSeconds(9)) && ar77.Say("1", t77.AddSeconds(30)), "Arrivées : pas ceux déjà là, et sans répéter une connexion qui saute");
+                var mt77 = new MicTalk(); int said77 = 0, noise77 = 0;
+                for (int i = 0; i < 100; i++) if (mt77.Update(i % 12 == 0 ? 0.4 : 0.01, t77.AddSeconds(i / 10.0))) noise77++;       // des clics de clavier
+                for (int i = 100; i < 400; i++) if (mt77.Update(i % 3 == 0 ? 0.02 : 0.25, t77.AddSeconds(i / 10.0))) said77++;       // une voix, trente secondes
+                check(noise77 == 0 && said77 == 1, "Micro coupé : une voix prévient une seule fois, le clavier non (" + noise77 + ", " + said77 + ")");
+                var hw77 = new HeatWatch();
+                check(!hw77.Update(91, 85, t77) && hw77.Update(91, 85, t77.AddSeconds(11)) && !hw77.Update(92, 85, t77.AddSeconds(60)) && !hw77.Update(70, 85, t77.AddSeconds(70)) && !hw77.Update(90, 85, t77.AddSeconds(80)) && hw77.Update(90, 85, t77.AddSeconds(91)) && !new HeatWatch().Update(99, 0, t77), "Température : dix secondes au-dessus, une alerte, puis de nouveau après être redescendue");
+                var bw77 = new BatteryWatch();
+                check(!bw77.Update("c", 25, false, false, 20) && bw77.Update("c", 18, false, false, 20) && !bw77.Update("c", 17, false, false, 20) && !bw77.Update("c", 17, true, false, 20) && bw77.Update("c", 17, false, false, 20) && !bw77.Update("m", 5, false, true, 20) && !bw77.Update("m", -1, false, false, 20), "Batterie : une alerte, puis seulement après une recharge");
+                var gr77 = new GameReport { Game = "Rust", Started = t77 };
+                gr77.Add(t77.AddMinutes(1), t77.AddMinutes(1), 20, 70, 60, 0); gr77.Add(t77.AddMinutes(1), t77.AddMinutes(1), 900, 99, 60, 0); gr77.Add(t77.AddMinutes(84), t77.AddMinutes(84), 40, 78, 65, 2); gr77.Add(t77.AddMinutes(84), t77.AddMinutes(85), -1, 70, 60, 2);
+                check(string.Join("|", gr77.Lines().Select(x => x.Key)) == "1 h 24|30 ms|78 °C|65 °C|2" && gr77.Worth && !new GameReport { Started = t77, Last = t77.AddMinutes(2) }.Worth, "Bilan de partie : durée, ping moyen, températures, lags (" + string.Join("|", gr77.Lines().Select(x => x.Key)) + ")");
+                check(Rest.Wants(10, 600, true, false, false, false) && !Rest.Wants(10, 599, true, false, false, false) && !Rest.Wants(0, 9999, true, false, false, false) && !Rest.Wants(10, 600, false, false, false, false) && !Rest.Wants(10, 600, true, true, false, false) && !Rest.Wants(10, 600, true, false, true, false), "Veille : seulement sur l'écran 2, jamais en partie ni avec un stream");
+
+                var red77 = new byte[400]; for (int i = 0; i < 400; i += 4) { bool r = i < 160; red77[i] = (byte)(r ? 20 : 60); red77[i + 1] = (byte)(r ? 30 : 60); red77[i + 2] = (byte)(r ? 120 : 60); red77[i + 3] = 255; }
+                var cc77 = CoverColor.Of(red77); var gray77 = new byte[400]; for (int i = 0; i < 400; i++) gray77[i] = 128;
+                check(cc77 != null && cc77.Value.R >= 188 && cc77.Value.G < 70 && CoverColor.Of(gray77) == null && CoverColor.Of(new byte[0]) == null, "Pochette : sa couleur vive, éclaircie ; rien pour une pochette grise");
+                Color cb77, ca77, cd77; Themes.Cover = cc77;
+                Themes.Pick(new Config { Theme = "ocean", MusicAccent = true }, out cb77, out ca77, out cd77); bool follows77 = ca77.R > 150;
+                Themes.Pick(new Config { Theme = "ocean" }, out cb77, out ca77, out cd77); Themes.Cover = null;
+                check(follows77 && ca77 == Themes.Get("ocean").Accent, "Pochette : suivie seulement si c'est choisi");
+
+                Func<string, int, int, int, int, BlockPlace> at77 = (id, x, y, w, h) => new BlockPlace { Id = id, X = x, Y = y, W = w, H = h };
+                var ta77 = new List<BlockPlace> { at77("heure#1", 2, 0, 4, 3), at77("heure#2", 5, 4, 3, 3), at77("heure#3", 3, 12, 2, 4) };
+                var ids77 = new[] { "heure#1", "heure#2", "heure#3" };
+                check(Tidy.Align(ta77, ids77, 'g') && ta77.All(b => b.X == 2) && !Tidy.Align(ta77, ids77, 'h') && Tidy.Space(ta77, ids77, false) && ta77[1].Y == 6 && ta77[2].Y == 12 && !Blocks.Broken(ta77), "Ranger : aligner, espacer, et rien ne bouge si ça se chevauche");
+                check(Tidy.SameSize(ta77, ids77) && ta77.All(b => b.W == 4 && b.H == 3) && Tidy.Space(ta77, ids77, true) && ta77[1].Y == 3 && ta77[2].Y == 6, "Ranger : même taille, puis collés");
+                var tf77 = new List<BlockPlace> { at77("heure#1", 0, 0, 12, 24), at77("heure#2", 14, 0, 10, 10), at77("heure#3", 14, 12, 10, 12) };
+                int n77 = Tidy.Fill(tf77);
+                check(n77 > 0 && !Blocks.Broken(tf77) && tf77.Sum(b => b.W * b.H) == Blocks.Cols * Blocks.Rows && Tidy.Fill(tf77) == 0, "Remplir les trous : tout le tableau est occupé, sans chevauchement");
+                var tg77 = new List<BlockPlace> { at77("cadre#1", 0, 0, 10, 10), at77("heure#1", 2, 2, 4, 4), at77("heure#2", 14, 14, 4, 4) };
+                Tidy.Fill(tg77);
+                check(tg77[1].X == 0 && tg77[1].Y == 0 && tg77[1].W == 10 && tg77[1].H == 10 && tg77[2].W > 4, "Remplir les trous : un widget ne sort pas de son cadre");
+
+                var ub77 = new RegieBoard(new Config { Layout = Boards.Make("Jeu") }, true);
+                ub77.ToggleEdit(); ub77.UniformBoard(0);
+                var un77 = new BlockPlace { Id = "heure#1", Opt = new Dictionary<string, string>() }; Look.Set(un77, "fond", "#1DB954"); Look.Set(un77, "lkforme", "etoile"); Look.Set(un77, "lktit", "Musique");
+                Uniform.Put(un77, 2, "", "", "#C8324F");
+                check(Look.Value(un77, "fond") == "#1DB954" && Look.Value(un77, "cadre") == "#C8324F" && Widgets.Get(un77, "lkforme") == "" && Widgets.Get(un77, "lktit") == "Musique" && ub77.WidgetFailures == 0, "Style commun : coins et cadre changent, la couleur et le titre restent");
+                var kid77 = new BlockPlace { Id = "act#k", W = 4, H = 4, Opt = new Dictionary<string, string> { { "a", "micro" } } }; Look.Set(kid77, "fond", "#EF484B"); Look.Set(kid77, "cadre", "#5865F2");
+                var grp77 = new BlockPlace { Id = Widgets.Groupe + "#1", Opt = new Dictionary<string, string> { { "items", Groups.Format(new List<BlockPlace> { kid77 }) } } };
+                Uniform.Put(grp77, 0, "", "", "#C8324F");
+                var kids77 = Groups.Parse(Widgets.Get(grp77, "items"));
+                check(kids77.Count == 1 && Look.Value(kids77[0], "fond") == "#EF484B" && Look.Value(kids77[0], "cadre") == "0" && Widgets.Get(kids77[0], "a") == "micro", "Style commun : les boutons d'un groupe suivent aussi");
+                var dc77 = new Config();
+                // ---- records, limite, ping, parole, morceaux, copies, soir
+                DateTime t78 = new DateTime(2026, 12, 16, 20, 0, 0);
+                Func<int, double, double, double, RustDiagApp.GameSession> gs78 = (d, len, ms, heat) => new RustDiagApp.GameSession { Game = "Rust", Start = t78.AddDays(-d), End = t78.AddDays(-d).AddMinutes(len), HasNet = true, NetMs = ms, HasGpu = true, GpuTempMax = heat };
+                var past78 = new List<RustDiagApp.GameSession> { gs78(3, 60, 40, 70), gs78(2, 120, 35, 75), gs78(1, 5, 10, 60) };
+                var rec78 = GameRecords.Of(past78, "rust");
+                check(rec78.Count == 3 && rec78.Long == 120 && rec78.Ping == 35 && rec78.Heat == 75, "Records : calculés par jeu, une partie trop courte ne compte pas pour le ping");
+                var rp78 = new GameReport { Game = "Rust", Started = t78 };
+                for (int i78 = 0; i78 < 200; i78++) rp78.Add(t78.AddMinutes(i78), t78.AddMinutes(i78), 30, 72, 0, 0);
+                check(rec78.Beaten(rp78).Count == 2 && GameRecords.Of(past78.Take(2), "Rust").Beaten(rp78).Count == 0, "Records : battus annoncés, jamais avant trois parties");
+
+                var pc78 = new Config(); var clk78 = new PlayClock();
+                clk78.Tick(pc78, true, t78.AddMinutes(-30), t78); clk78.Tick(pc78, true, t78.AddMinutes(-30), t78.AddMinutes(2));
+                bool count78 = Math.Abs(pc78.PlayMinutes - 32) < .01;
+                new PlayClock().Tick(pc78, true, t78.AddMinutes(-30), t78.AddMinutes(3));
+                check(count78 && Math.Abs(pc78.PlayMinutes - 33) < .01, "Temps joué : repris après un redémarrage sans compter deux fois");
+                clk78.Tick(pc78, true, t78, t78.AddHours(2)); bool slept78 = pc78.PlayMinutes < 34;
+                clk78.Tick(pc78, false, t78, t78.AddHours(8)); double late78 = pc78.PlayMinutes;
+                clk78.Tick(pc78, false, t78, t78.AddHours(10));
+                check(slept78 && late78 > 0 && pc78.PlayMinutes == 0, "Temps joué : la veille du PC ne compte pas, la journée change à 5 h");
+                var lim78 = new Config { StopAt = "23:30", StopMorning = "22:00", StopNight = "01:00" };
+                check(PlayClock.Stop(lim78, -1, t78) == t78.Date.AddHours(23.5) && PlayClock.Stop(lim78, 0, t78) == t78.Date.AddHours(22) && PlayClock.Stop(lim78, 1, t78) == t78.Date.AddHours(23.5) && PlayClock.Stop(lim78, 2, t78.AddHours(4.5)) == t78.Date.AddHours(25) && PlayClock.Stop(new Config(), 0, t78) == null, "Heure de fin : selon le poste, et après minuit c'est encore la même soirée");
+                var po78 = new BlockPlace { Id = "poste#1", Opt = new Dictionary<string, string> { { "cette", "0" }, { "ref", "2026-12-14" } } };
+                check(PlayClock.Tomorrow(po78, t78) == 0 && PlayClock.Tomorrow(po78, new DateTime(2026, 12, 18, 20, 0, 0)) == -1 && PlayClock.Tomorrow(po78, new DateTime(2026, 12, 20, 20, 0, 0)) == 1 && PlayClock.Tomorrow(null, t78) == -1, "Poste du lendemain : semaine, veille de week-end, dimanche soir");
+                var gu78 = new PlayGuard();
+                check(gu78.Check("a", 30) == 0 && gu78.Check("a", 15) == 1 && gu78.Check("a", 10) == 0 && gu78.Check("a", 0) == 2 && gu78.Check("a", -5) == 0 && gu78.Check("b", -5) == 2 && gu78.Check("b", 5) == 0, "Limite : une fois avant, une fois à la fin");
+
+                Func<Func<int, double[]>, List<PingWatch.Fault>> ping78 = f78 =>
+                {
+                    var w78 = new PingWatch(); var l78 = new List<PingWatch.Fault>();
+                    for (int i78 = 0; i78 < 80; i78++) { var v78 = i78 < 50 ? new double[] { 30, 0, 2, 0 } : f78(i78); var r78 = w78.Update(t78.AddSeconds(i78 * 2), v78[0], v78[1] > 0, v78[2], v78[3] > 0, t78.AddSeconds(i78 * 2)); if (r78 != PingWatch.Fault.None) l78.Add(r78); }
+                    return l78;
+                };
+                check(ping78(x78 => new double[] { 34, 0, 2, 0 }).Count == 0 && ping78(x78 => new double[] { x78 % 10 == 0 ? 300 : 30, 0, 2, 0 }).Count == 0, "Ping : ni une variation normale ni un pic seul ne dérangent");
+                check(ping78(x78 => new double[] { 180, 0, 2, 0 }).SequenceEqual(new[] { PingWatch.Fault.NetSlow }) && ping78(x78 => new double[] { 180, 0, 60, 0 }).SequenceEqual(new[] { PingWatch.Fault.BoxSlow })
+                    && ping78(x78 => new double[] { 30, x78 % 2, 2, 0 }).SequenceEqual(new[] { PingWatch.Fault.NetLost }) && ping78(x78 => new double[] { 30, x78 % 2, 2, x78 % 2 }).SequenceEqual(new[] { PingWatch.Fault.BoxLost }), "Ping : la box ou plus loin, dit une seule fois");
+
+                var tk78 = new TalkClock();
+                tk78.Set("1", "Léa", true, t78); tk78.Set("1", "Léa", true, t78.AddSeconds(5)); tk78.Set("1", "Léa", false, t78.AddSeconds(10)); tk78.Set("2", "Max", true, t78); tk78.Quiet(t78.AddSeconds(4)); tk78.Set("3", "Kévin", false, t78);
+                var tt78 = tk78.Top(t78.AddSeconds(60));
+                check(tt78.Count == 2 && tt78[0].Key == "Léa" && tt78[0].Value == 10 && tt78[1].Value == 4, "Temps de parole : durées justes, arrêtées en quittant le salon");
+                tk78.Set("1", "Léa", true, t78.AddHours(10)); check(tk78.Top(t78.AddHours(10)).Count == 0, "Temps de parole : repart de zéro le lendemain");
+
+                var di78 = new Diary(); int songs78 = 0;
+                for (int i78 = 0; i78 < 10; i78++) if (di78.Hear("A", "x", "Spotify.exe", true, t78.AddSeconds(i78 * 4))) songs78++;
+                di78.Hear("B", "x", "Spotify.exe", true, t78.AddSeconds(40)); di78.Hear("C", "x", "Spotify.exe", true, t78.AddSeconds(44));
+                for (int i78 = 0; i78 < 10; i78++) di78.Hear("C", "x", "Spotify.exe", false, t78.AddSeconds(48 + i78 * 4));
+                check(songs78 == 1 && di78.Songs.Count == 1 && di78.Songs[0].Title == "A", "Morceaux : notés une fois après dix secondes, pas ceux qu'on passe ni en pause");
+                for (int i78 = 0; i78 < 80; i78++) di78.Note("n" + i78, "", 1, t78);
+                var dj78 = new System.Web.Script.Serialization.JavaScriptSerializer();
+                var back78 = dj78.Deserialize<Diary>(dj78.Serialize(di78)).Clean();
+                check(di78.Lines.Count == Diary.Max && di78.Lines[0].Title == "n79" && back78.Songs[0].At == di78.Songs[0].At && Diary.When(back78.Songs[0].At, t78.AddDays(1)).StartsWith("hier"), "Historique : soixante lignes au plus, relu tel quel");
+
+                string cd78 = Path.Combine(Path.GetTempPath(), "regie-copies-" + Guid.NewGuid().ToString("N"));
+                try
+                {
+                    var cc78 = new Config { Layout = new List<BlockPlace> { new BlockPlace { Id = "heure#1", W = 4, H = 3 } }, Theme = "ocean", ClientId = "SECRET1", RefreshTokenEnc = "SECRET2" };
+                    bool first78 = Copies.Daily(cd78, cc78, t78), same78 = Copies.Daily(cd78, cc78, t78.AddDays(1));
+                    cc78.Layout.Add(new BlockPlace { Id = "date#1", W = 4, H = 3 }); cc78.Theme = "rubis";
+                    bool next78 = Copies.Daily(cd78, cc78, t78.AddDays(1));
+                    check(first78 && !same78 && next78 && Copies.Names(cd78).Count == 2 && !Directory.GetFiles(cd78).Any(x78 => File.ReadAllText(x78).Contains("SECRET")), "Copies du tableau : une par jour s'il a changé, sans rien de Discord");
+                    Copies.Write(cd78, Copies.Before, cc78);
+                    Copies.Read(cd78, "2026-12-16").Put(cc78);
+                    check(cc78.Layout.Count == 1 && cc78.Theme == "ocean" && cc78.ClientId == "SECRET1" && Copies.Names(cd78)[0] == Copies.Before && Copies.Read(cd78, Copies.Before).Layout.Count == 2, "Copies du tableau : reprise, et l'actuel reste gardé");
+                    for (int i78 = 2; i78 < 30; i78++) { cc78.ThemeCards = i78; Copies.Daily(cd78, cc78, t78.AddDays(i78)); }
+                    check(Copies.Names(cd78).Count == 21 && Copies.Names(cd78)[1] == "2027-01-14", "Copies du tableau : vingt jours au plus");
+                }
+                finally { try { Directory.Delete(cd78, true); } catch { } }
+
+                var nc78 = new Config { NightMode = 1 };
+                check(NightTime.Is(nc78, t78.Date.AddHours(22)) && NightTime.Is(nc78, t78.Date.AddHours(3)) && !NightTime.Is(nc78, t78.Date.AddHours(12)) && NightTime.Is(new Config(), t78.Date.AddHours(20)) && !NightTime.Is(new Config(), t78.Date.AddHours(12)), "Le soir : heures fixes à cheval sur minuit, et coucher du soleil");
+                var nt78 = new Config { Theme = "ocean", ThemeAccent = "#FF0000", NightThemeOn = true, NightTheme = "braise" };
+                Color bg78, ac78, ad78; Themes.Night = true; Themes.Pick(nt78, out bg78, out ac78, out ad78); Themes.Night = false;
+                check(ac78 == Themes.Get("braise").Accent && bg78 == Themes.Get("braise").Bg, "Thème du soir : il remplace tout, même une couleur précise");
+
+                check(Wheel.Target(Mix.Id, "x") == "" && Wheel.Target("muteapp", "rust") == "app:rust" && Wheel.Target("muteapp", "") == null && Wheel.Target("lecture", "") == "spotify" && Wheel.Target("eteindre", "") == null && Wheel.Target("micro", "") == null, "Molette : le bon volume selon le bouton");
+                var lp78 = new BlockPlace { Id = "act#1", W = 3, H = 3, Opt = new Dictionary<string, string> { { "a", "shot" }, { Acts.Long, "eteindre\t\t\t" } } };
+                check(Widgets.Options(lp78).Any(x78 => x78.Key == Acts.Long) && !Share.Import(Share.Export(new List<BlockPlace> { lp78 })).Any(x78 => Widgets.Get(x78, Acts.Long).Length > 0) && Acts.Risky(Acts.Chain, Widgets.Get(lp78, Acts.Long)), "Appui long : réglable, confirmé s'il est risqué, jamais partagé");
+                var no78 = new List<NotesApp.NotePage> { new NotesApp.NotePage { Kind = "note", Title = "Rusty" }, new NotesApp.NotePage { Kind = "board", Title = "Rust" }, new NotesApp.NotePage { Kind = "note", Title = "Rust : codes" }, new NotesApp.NotePage { Kind = "note", Title = "rust" } };
+                check(RegieBoard.MemoFor(no78, "Rust") == no78[3] && RegieBoard.MemoFor(no78.Take(3), "Rust") == no78[2] && RegieBoard.MemoFor(no78.Take(2), "Rust") == null, "Aide-mémoire : la note du jeu, pas celle d'un nom voisin");
+                var df78 = new Config();
+                check(df78.PlayMax == 0 && df78.StopAt == "" && df78.Dim == 0 && df78.DimNight == -1 && !df78.NightThemeOn && !RegieBoard.NeedsBackground(df78) && RegieBoard.NeedsBackground(new Config { PlayMax = 3 }), "D'origine : pas de limite, pas d'assombrissement, pas de thème du soir");
+
+                // ---- pile, moments, réactions, semaine, avant partie, messages, lanceur, arrêt de la musique, recherche
+                check(Moments.Ok("", false, false, false, false) && Moments.Ok("jeu", true, false, false, false) && !Moments.Ok("jeu", false, true, true, true) && Moments.Ok("horsjeu", false, false, false, false) && Moments.Ok("vocal", false, true, false, false) && !Moments.Ok("musique", true, true, false, true) && Moments.Ok("soir", false, false, false, true), "Moments : chacun le sien");
+                Func<string, string, BlockPlace> me79 = (k79, o79) => new BlockPlace { Id = k79 + "#1", W = 3, H = 3, Opt = o79.Split(';').Where(x79 => x79.Contains("=")).ToDictionary(x79 => x79.Split('=')[0], x79 => x79.Split('=')[1]) };
+                check(Reactions.Level(me79("mesure", "m=ping"), 30) == 0 && Reactions.Level(me79("mesure", "m=ping"), 70) == 1 && Reactions.Level(me79("mesure", "m=ping;rea2=50"), 70) == 2 && Reactions.Level(me79("mesure", "m=ram"), 1.5) == 2 && Reactions.Level(me79("batteries", ""), 30) == 1 && Reactions.Level(me79("disque", "rea1=100,5"), 100) == 1 && Reactions.Level(me79("mesure", ""), -1) == -1 && Reactions.Level(me79("mesure", "m=ping;rea1=abc"), 70) == 1, "Couleur selon la valeur : limites choisies ou d'origine, dans le bon sens");
+
+                DateTime mo79 = new DateTime(2026, 12, 14);
+                check(WeekStats.MondayOf(new DateTime(2026, 12, 14, 3, 0, 0)) == mo79.AddDays(-7) && WeekStats.MondayOf(new DateTime(2026, 12, 14, 6, 0, 0)) == mo79 && WeekStats.MondayOf(new DateTime(2026, 12, 20, 23, 0, 0)) == mo79, "Semaine : du lundi 5 h au lundi 5 h");
+                var ws79 = new List<RustDiagApp.GameSession> { gs78(0, 120, 30, 70), gs78(1, 60, 60, 80), gs78(7, 60, 90, 90) };
+                ws79[1].Game = "CS2";
+                var wk79 = WeekStats.Of(ws79, mo79);
+                check(wk79.Total == 180 && wk79.Before == 60 && wk79.Games[0].Key == "Rust" && wk79.BestDay == t78.Date && Math.Round(wk79.Ping) == 40 && wk79.Heat == 80 && wk79.Compare() == "2 h de plus que la semaine d'avant" && WeekStats.Of(null, mo79).Compare() == "", "Bilan de la semaine : temps, comparaison, plus grosse journée");
+
+                var eat79 = new List<Eater> { new Eater { Name = "Rust", Value = 60 }, new Eater { Name = "Brave", Value = 22 }, new Eater { Name = "Discord", Value = 3 }, new Eater { Name = "MyDashboard", Value = 30 } };
+                var none79 = new List<KeyValuePair<string, double>> { new KeyValuePair<string, double>("C", 200) };
+                check(PreGame.Lines(100000, eat79.Take(1), 8, null, none79, "Rust").Count == 0 && PreGame.Lines(-1, null, -1, null, null, null).Count == 0, "Avant partie : rien à dire quand tout va bien");
+                var pl79 = PreGame.Lines(8400000, eat79, 1.5, new Eater { Name = "Brave", Value = 3 }, new List<KeyValuePair<string, double>> { new KeyValuePair<string, double>("C", 4) }, "Rust");
+                check(pl79.Count == 4 && pl79[0].Contains("8,4 Mo") && pl79[1].StartsWith("Brave prend 22") && pl79[2].Contains("Brave en prend 3,0"), "Avant partie : téléchargement, programme, mémoire, disque");
+
+                check(QuietChat.Shown("Léa, Kévin", "Lea (#général, Les potes)") && QuietChat.Shown("Léa", "Léa") && !QuietChat.Shown("Léa", "Léandre") && !QuietChat.Shown("", "Léa") && QuietChat.Summary(new[] { new KeptMessage { Title = "Max (#a)" }, new KeptMessage { Title = "Léa" }, new KeptMessage { Title = "Max" } }) == "Max 2, Léa 1", "Messages en jeu : seulement les personnes choisies, les autres résumés");
+
+                var sl79 = new SleepTimer(); sl79.Go(t78.AddMinutes(30));
+                bool far79 = sl79.Step(.8, t78) == -1; double v79 = .8, low79 = 1;
+                for (int i79 = 0; i79 < 89; i79++) { double n79 = sl79.Step(v79, t78.AddMinutes(30).AddSeconds(-45 + i79 * .5)); if (n79 < 0) { low79 = -9; break; } v79 = n79; low79 = Math.Min(low79, n79); }
+                check(far79 && low79 >= 0 && low79 < .01 && sl79.Start == .8 && sl79.Step(v79, t78.AddMinutes(30)) == -2, "Arrêt de la musique : descend en douceur, puis coupe, et garde le volume d'avant");
+                sl79.Go(t78.AddSeconds(30)); sl79.Step(.5, t78);
+                check(sl79.Step(.9, t78.AddSeconds(1)) == -3 && SleepTimer.Minutes("") == 30 && SleepTimer.Minutes("45 min") == 45 && SleepTimer.Minutes("99999") == 600, "Arrêt de la musique : la main gagne, durée comprise");
+
+                string st79 = Path.Combine(Path.GetTempPath(), "regie-steam-" + Guid.NewGuid().ToString("N"));
+                try
+                {
+                    string lib79 = Path.Combine(st79, "autre");
+                    Directory.CreateDirectory(Path.Combine(st79, "steamapps")); Directory.CreateDirectory(Path.Combine(lib79, "steamapps"));
+                    File.WriteAllText(Path.Combine(st79, "steamapps", "libraryfolders.vdf"), "\"libraryfolders\" { \"1\" { \"path\"\t\"" + lib79.Replace("\\", "\\\\") + "\" } }");
+                    Action<string, string, string, string> man79 = (dir79, id79, n79, lp79) => File.WriteAllText(Path.Combine(dir79, "steamapps", "appmanifest_" + id79 + ".acf"), "\"AppState\"\n{\n\t\"appid\"\t\t\"" + id79 + "\"\n\t\"name\"\t\t\"" + n79 + "\"\n\t\"LastPlayed\"\t\t\"" + lp79 + "\"\n}");
+                    man79(st79, "252490", "Rust", "5"); man79(lib79, "427520", "Factorio", "9"); man79(st79, "228980", "Steamworks Common Redistributables", "99"); man79(st79, "777", "Jamais lancé", "0");
+                    var in79 = SteamGame.Installed(st79);
+                    var li79 = LaunchItem.List(ws79, DateTime.MinValue, in79, new Dictionary<string, string> { { "cs2", "CS2" } }, new Dictionary<string, string> { { "cs2", @"C:\Jeux\cs2.exe" } }, 10);
+                    check(in79.Count == 3 && li79.Count == 3 && li79[0].Target == "steam://rungameid/252490" && li79[1].Target == @"C:\Jeux\cs2.exe" && li79[2].Name == "Factorio", "Lanceur : les plus joués, puis les derniers de Steam, sans les outils");
+                }
+                finally { try { Directory.Delete(st79, true); } catch { } }
+
+                var pb79 = new RegieBoard(new Config { Layout = Blocks.Normalize(null), Welcomed = true }, true);
+                pb79.Measure(new System.Windows.Size(1600, 900)); pb79.Arrange(new System.Windows.Rect(0, 0, 1600, 900));
+                foreach (var z79 in Blocks.All.ToList()) if (Blocks.OnGrid(z79)) pb79.TestRemove(z79);
+                string pi79 = pb79.TestAddWidget(Widgets.Groupe, new Dictionary<string, string> { { "pile", "1" }, { "items", Groups.Format(Groups.Stack()) } });
+                check(pi79 != null && pb79.TestPile(pi79, 0) == 1 && pb79.WidgetFailures == 0, "Pile : un seul widget montré à la fois");
+                foreach (var k79 in new[] { Widgets.Lanceur, Widgets.Bilan }) pb79.TestAddWidget(k79, null);
+                pb79.TestAddWidget(Widgets.Mesure, new Dictionary<string, string> { { "m", "gpuc" }, { "rea", "fond" }, { "lkfond", "rouge" } });
+                check(pb79.WidgetFailures == 0 && pb79.WidgetCount == 4, "Lanceur, bilan et couleur selon la valeur : construits");
+                check(pb79.TestFind("micro") > 0 && pb79.TestFind("ecran") > 2 && pb79.TestFind("luminosite") > 0 && pb79.TestFind("zzzz") == 0, "Recherche dans les réglages : sans accents, et vide si rien");
+                var mp79 = new BlockPlace { Id = Widgets.Groupe + "#1", W = 8, H = 6, Opt = new Dictionary<string, string> { { "pile", "1" }, { "mom", "jeu" }, { "items", Groups.Format(Groups.Stack()) } } };
+                var bk79 = Share.Import(Share.Export(new List<BlockPlace> { mp79 })).First(x79 => Blocks.KindOf(x79.Id) == Widgets.Groupe);
+                check(Widgets.Get(bk79, "pile") == "1" && Widgets.Get(bk79, "mom") == "jeu" && Groups.Parse(Widgets.Get(bk79, "items")).Count == 3, "Pile et moment : partagés avec le tableau");
+                var dn79 = new Config();
+                check(!dn79.QuietChat && !dn79.GameAccent && dn79.GameCheck && dn79.WeekReport, "D'origine : tous les messages, couleurs du thème");
+
+                check(dc77.SmoothVolumes && !dc77.MicAlert && dc77.RestMinutes == 0 && !dc77.MusicAccent, "D'origine : micro jamais ouvert, pas de veille, couleurs du thème");
             }
             catch (Exception ex) { total++; log.Add("ÉCHEC exception : " + ex); }
             log.Add("");

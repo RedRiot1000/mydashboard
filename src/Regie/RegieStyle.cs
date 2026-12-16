@@ -878,6 +878,7 @@ namespace MyDashboard.RegieApp
                 all.Children.Add(Chip("Tout choisir", PickAll, true, "Ctrl+A : pour donner le même style à tout le tableau"));
                 all.Children.Add(Chip("Enlever toutes les cartes", DropCards, false, "Plus de rectangle derrière les widgets : seul leur contenu reste. « Annuler » les remet"));
                 sp.Children.Add(all);
+                UniformTools(sp);
                 RenderDecorTools(sp);
                 RenderThemeTools(sp);
                 sp.Children.Add(PanelTitle("Colorer tout le tableau"));

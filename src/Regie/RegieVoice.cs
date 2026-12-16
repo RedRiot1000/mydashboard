@@ -137,6 +137,8 @@ namespace MyDashboard.RegieApp
                     if (m.Muted || m.Deaf) marks.Children.Add(Ui.Glyph(m.Deaf ? "" : "", 12, Ui.Red));
                     Grid.SetColumn(marks, 2); g.Children.Add(marks);
                 }
+                string hushId = m.Id;
+                if (m.Id != self) { g.ToolTip += "\nClic droit : le baisser quelques minutes"; g.MouseRightButtonUp += (s, e) => { if (editing) return; e.Handled = true; HushUser(hushId); }; }
                 var theRing = ring; var theName = name;
                 rings[m.Id] = x => { if (theRing != null) theRing.Opacity = x.Speaking ? 1 : 0; if (theName != null) theName.Foreground = VoiceColor(x); };
                 wrap.Children.Add(g);
@@ -191,6 +193,8 @@ namespace MyDashboard.RegieApp
             string faceSig = null;
             Ellipse ring = null;
             var box = Shell_(g);
+            box.ToolTip = "Clic droit : baisser cette personne quelques minutes";
+            box.MouseRightButtonUp += (s, e) => { if (editing) return; e.Handled = true; HushUser(id); };
             Action<VoiceMember, bool> paint = (m, muted) =>
             {
                 double h = box.ActualHeight > 0 ? box.ActualHeight : 70;
@@ -218,6 +222,8 @@ namespace MyDashboard.RegieApp
                 MemberRow r;
                 members.TryGetValue(id, out r);
                 paint(r == null ? null : r.Data, r != null && r.LocalMute);
+                int left = HushLeft(id);
+                if (left > 0 && r != null && !r.LocalMute) { state.Text = "baissé encore " + left + " min"; state.Foreground = Orange; }
             };
             w.Tick = () => { demo = false; refresh(); };
             w.Demo = () => { demo = true; refresh(); };

@@ -65,6 +65,9 @@ namespace MyDashboard.RegieApp
             return b;
         }
 
+        /// <summary>De quoi commencer une pile : l'heure, le ping et la musique.</summary>
+        public static List<BlockPlace> Stack() { return new List<BlockPlace> { K(Widgets.Heure, 0, 0, 12, 8), K(Widgets.Mesure, 12, 0, 12, 8, "m", "ping"), K(Widgets.Morceau, 0, 8, 24, 10) }; }
+
         static BlockPlace K(string kind, int x, int y, int w, int h, params string[] opt)
         {
             var b = new BlockPlace { Id = NewId(kind), X = x, Y = y, W = w, H = h };
@@ -175,7 +178,8 @@ namespace MyDashboard.RegieApp
             if (items.Count == 0) dock.Children.Add(Hint("Groupe vide. Dans « Organiser », sa roue ouvre son contenu : tu y poses des widgets et tu les ranges comme sur le tableau."));
             else dock.Children.Add(inner);
             var w = new Widget { Place = b, View = Shell_(dock, 5) };
-            w.Tick = () => { foreach (var k in kids) { try { if (k.Tick != null) k.Tick(); } catch { } } };
+            GroupMoments(kids);
+            w.Tick = () => { GroupMoments(kids); foreach (var k in kids) { try { if (k.Tick != null) k.Tick(); } catch { } } };
             w.Demo = () => { foreach (var k in kids) { try { if (k.Demo != null) k.Demo(); else if (k.Tick != null) k.Tick(); } catch { } } };
             return w;
         }
@@ -229,7 +233,24 @@ namespace MyDashboard.RegieApp
 
             var titleBox = SmallBox(240, "Titre affiché en haut du groupe (facultatif)");
             titleBox.Text = Widgets.Get(g, "titre"); titleBox.MaxLength = 30; titleBox.Margin = new Thickness(0);
-            Action commit = () => { string t = titleBox.Text.Trim(); if (t.Length == 0) g.Opt.Remove("titre"); else g.Opt["titre"] = t; };
+            var more = new Dictionary<string, Func<string[]>>();
+            Action commit = () =>
+            {
+                string t = titleBox.Text.Trim(); if (t.Length == 0) g.Opt.Remove("titre"); else g.Opt["titre"] = t;
+                foreach (var kv in more) { string v = kv.Value()[0]; if (v.Length == 0) g.Opt.Remove(kv.Key); else g.Opt[kv.Key] = v; }
+            };
+            var show = new Grid();
+            show.ColumnDefinitions.Add(new ColumnDefinition()); show.ColumnDefinitions.Add(new ColumnDefinition());
+            StackPanel showL = new StackPanel { Margin = new Thickness(0, 0, 12, 0) }, showR = new StackPanel(), showDelay = new StackPanel();
+            Grid.SetColumn(showR, 1); show.Children.Add(showL); show.Children.Add(showR);
+            foreach (var od in Widgets.Options(g).Where(x => !Look.IsLookKey(x.Key)))
+            {
+                if (od.Key == "piledef") showL.Children.Add(showDelay);
+                more[od.Key] = AddField(od.Key == Moments.Key ? showR : od.Key == "piledef" ? showDelay : showL, od, Widgets.Get(g, od.Key));
+            }
+            Action showPile = () => showDelay.Visibility = more["pile"]()[0] == "1" ? Visibility.Visible : Visibility.Collapsed;
+            show.AddHandler(UIElement.MouseLeftButtonUpEvent, new MouseButtonEventHandler((s, e) => showPile()), true);
+            showPile();
             var note = Note();
             Action reopen = () => { commit(); ShowGroupEditor(g); };
 
@@ -383,6 +404,7 @@ namespace MyDashboard.RegieApp
                 canvas.Children.Add(slot);
             }
             sp.Children.Add(frame);
+            sp.Children.Add(show);
             note.Margin = new Thickness(0, 8, 0, 0);
             sp.Children.Add(note);
 
@@ -407,12 +429,16 @@ namespace MyDashboard.RegieApp
                 DockPanel.SetDock(clear, Dock.Right);
                 bottom.Children.Add(clear);
             }
-            sp.Children.Add(bottom);
 
+            // « Terminé » reste sous les yeux, même quand le reste défile
+            var whole = new DockPanel();
+            DockPanel.SetDock(bottom, Dock.Bottom);
+            whole.Children.Add(bottom);
+            whole.Children.Add(new ScrollViewer { Content = sp, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = 740 });
             overlay.Children.Add(new Border
             {
                 Background = Ui.Raised, BorderBrush = Ui.Accent, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(16), Padding = new Thickness(24, 20, 24, 20), Width = 780,
-                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Child = new ScrollViewer { Content = sp, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = 760 }
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Child = whole
             });
             overlay.Visibility = Visibility.Visible;
             WantKeyboard();

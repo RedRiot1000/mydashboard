@@ -228,6 +228,12 @@ namespace MyDashboard.RegieApp
                         var pr = config.Presets.FirstOrDefault(x => x.Name == p);
                         if (pr == null) { bad("Préréglage introuvable"); return; }
                         ApplyPreset(pr); ok(pr.Name); return;
+                    case Auto.Duck:
+                        if (config.Duck <= 0 && !config.DiscordConfigured) { bad("Relie Discord d'abord"); return; }
+                        int duckTo;
+                        config.Duck = config.Duck > 0 ? 0 : int.TryParse(p, out duckTo) ? Math.Max(5, Math.Min(90, duckTo)) : 30;
+                        SaveConfig(); DuckKick();
+                        ok(config.Duck > 0 ? "Allumé" : "Éteint"); return;
                     case "seul": ToggleOnlyGame(); ok(mutedForGame != null ? "Jeu seul" : "Son remis"); return;
                     case "sortie":
                         ok("…");
@@ -237,6 +243,7 @@ namespace MyDashboard.RegieApp
                         }));
                         return;
                     case "lecture": MediaKey(VkPlay); ok(null); return;
+                    case "dodo": ok(SleepPress(p)); return;
                     case "suivant": MediaKey(VkNext); ok(null); return;
                     case "precedent": MediaKey(VkPrev); ok(null); return;
 
@@ -389,10 +396,12 @@ namespace MyDashboard.RegieApp
                     case "clip": case "clip15": case "clip30": case "clip60": case "clip300": return CaptureApp.Capturer.BufferOn ? 0 : 3;
                     case "micro": return selfMute ? 2 : 0;
                     case "casque": return selfDeaf ? 2 : 0;
+                    case "dodo": if (!sleeper.On) return 0; text = sleeper.End == DateTime.MaxValue ? "Chut…" : "Encore " + Math.Max(1, (int)Math.Ceiling((sleeper.End - DateTime.Now).TotalMinutes)) + " min"; return 1;
                     case "page": case "dispo": return layoutKey == Pages.Resolve(config, p) ? 1 : 0;
                     case "mutegen": return mixer.MasterMuted ? 2 : 0;
                     case "muteapp": AppRow row; return !apps.TryGetValue(p ?? "", out row) ? 3 : row.Data.Muted ? 2 : 0;
                     case Mix.Id: return !still && Mix.Active(Mix.Parse(p), OpenNow(), MasterNow(), Mix.Parse(mixOn)) ? 1 : 0;
+                    case Auto.Duck: return config.Duck > 0 ? 1 : 0;
                     case "seul": return mutedForGame != null ? 1 : 0;
                     case "lag": case "fermerjeu": return liveGame == null ? 3 : 0;
                     case "srvstart": case "srvstop": case "srvrestart": case "srvsay":
@@ -451,7 +460,17 @@ namespace MyDashboard.RegieApp
             string tip = (def != null ? def.Title : "Action") + (Acts.Risky(a, Widgets.Get(b, "steps")) ? " (en deux clics)" : "");
             if (a == Acts.Chain) tip = "Enchaînement :\n" + string.Join("\n", Acts.ParseSteps(Widgets.Get(b, "steps")).Select((s, i) => (i + 1) + ". " + Acts.StepText(s)));
             if (a == Mix.Id && p.Length > 0) tip = Mix.Text(p);
-            box.ToolTip = tip;
+            string alone = Auto.Full(b, exeName => Pages.GameName(config, exeName));
+            if (alone.Length > 0) alone = "\nS'appuie tout seul : " + char.ToLower(alone[0]) + alone.Substring(1);
+            var longSteps = Acts.ParseSteps(Widgets.Get(b, Acts.Long));
+            if (longSteps.Count > 0) alone = "\nEn restant appuyé : " + string.Join(", puis ", longSteps.Select(Acts.StepText)) + alone;
+            box.ToolTip = tip + alone;
+            if (Widgets.Get(b, Auto.Key).Length > 0 && alone.Length > 0)
+            {
+                var bolt = Ui.Glyph("\uE945", 10, Ui.Dim);
+                bolt.HorizontalAlignment = HorizontalAlignment.Left; bolt.VerticalAlignment = VerticalAlignment.Bottom; bolt.IsHitTestVisible = false;
+                g.Children.Insert(1, bolt);
+            }
 
             DateTime flashUntil = DateTime.MinValue, armed = DateTime.MinValue;
             Action<string, bool> say = (t, isBad) =>
@@ -490,7 +509,31 @@ namespace MyDashboard.RegieApp
                 if (show == "") label.Visibility = box.ActualHeight < 44 || box.ActualWidth < 40 ? Visibility.Collapsed : Visibility.Visible;
                 flash.FontSize = Math.Max(10, Math.Min(15, k * 0.12));
             };
-            box.MouseLeftButtonUp += (s, e) => { press(); e.Handled = true; };
+            // rester appuyé : la deuxième action du bouton
+            DispatcherTimer hold = null;
+            bool held = false;
+            DateTime longArmed = DateTime.MinValue;
+            if (longSteps.Count > 0)
+            {
+                hold = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(550) };
+                hold.Tick += (s, e) =>
+                {
+                    hold.Stop();
+                    if (still || editing) return;
+                    held = true;
+                    if (Acts.Risky(Acts.Chain, Widgets.Get(b, Acts.Long)) && (DateTime.Now - longArmed).TotalSeconds > 6)
+                    {
+                        longArmed = DateTime.Now; say("Sûr ? Reste appuyé encore une fois", true);
+                        return;
+                    }
+                    longArmed = DateTime.MinValue;
+                    if (longSteps.Count == 1) RunAct(longSteps[0].A, longSteps[0].P, longSteps[0].P2, say); else RunChain(longSteps, say);
+                };
+                box.MouseLeftButtonDown += (s, e) => { held = false; hold.Stop(); hold.Start(); };
+                box.MouseLeave += (s, e) => hold.Stop();
+            }
+            box.MouseLeftButtonUp += (s, e) => { e.Handled = true; if (hold != null) hold.Stop(); if (held) { held = false; return; } press(); };
+            WheelOn(box, g, a, () => p);
             box.MouseEnter += (s, e) => box.BorderBrush = Ui.Accent;
             box.MouseLeave += (s, e) => box.BorderBrush = Ui.PanelLine;
             actPress[b.Id] = press;
@@ -510,7 +553,7 @@ namespace MyDashboard.RegieApp
                 }
                 box.ContextMenu = menu;
             }
-            if (a == Mix.Id) box.ContextMenu = MixMenu(b, say, text => { p = text; box.ToolTip = Mix.Text(text); });
+            if (a == Mix.Id) box.ContextMenu = MixMenu(b, say, text => { p = text; box.ToolTip = Mix.Text(text) + alone; });
 
             var w = new Widget { Place = b, View = box };
             w.Tick = () =>
@@ -567,6 +610,10 @@ namespace MyDashboard.RegieApp
                     case "pick:preset": foreach (var p in config.Presets) l.Add(new KeyValuePair<string, string>(p.Name, p.Name)); break;
                     case "pick:page": case "pick:dispo": foreach (var k in Pages.Keys(config, false)) l.Add(new KeyValuePair<string, string>(k == Pages.Main ? "principale" : k, Pages.Name(config, k))); break;
                     case "pick:app": foreach (var a in apps.Values) l.Add(new KeyValuePair<string, string>(a.Data.Key, string.IsNullOrEmpty(a.Data.Name) ? a.Data.Key : a.Data.Name)); break;
+                    case "pick:game": case "pick:gamelive":
+                        l.Add(new KeyValuePair<string, string>("", type == "pick:game" ? "N'importe quel jeu" : "Celui qui est lancé, sinon le dernier"));
+                        foreach (var k in config.GamesSeen.Keys.OrderBy(x => Pages.GameName(config, x), StringComparer.CurrentCultureIgnoreCase)) l.Add(new KeyValuePair<string, string>(k, Pages.GameName(config, k)));
+                        break;
                     case "pick:autorule":
                         foreach (var ap in AutomateApp.Engine.Data.Profiles) foreach (var ar in ap.Rules.Where(x => x.Kind != "remap"))
                             l.Add(new KeyValuePair<string, string>(ar.Id, (string.IsNullOrWhiteSpace(ar.Name) ? AutomateApp.Logic.What(ar) : ar.Name) + (ap.Id == AutomateApp.Logic.Everywhere ? "" : "  (" + ap.Name + ")")));
@@ -623,6 +670,23 @@ namespace MyDashboard.RegieApp
                     bool forced = o.Type != "choice";   // une liste « pick » n'a pas de choix vide : il faut un clic pour valider le premier
                     get = () => { var it = items[pick()]; return new[] { it.Key, forced ? it.Value : "" }; };
                 }
+            }
+            else if (o.Type == "days")
+            {
+                var on = new HashSet<char>(value);
+                var row = new WrapPanel();
+                var names = new[] { "Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim" };
+                for (int i = 0; i < 7; i++)
+                {
+                    char c = (char)('1' + i);
+                    var lbl = Ui.Label(names[i], 12.5, Ui.Text, FontWeights.Normal); lbl.Margin = new Thickness(10, 6, 10, 6);
+                    var day = new Border { CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1.5), Margin = new Thickness(0, 0, 6, 6), Child = lbl, Cursor = Cursors.Hand };
+                    Action paint = () => { bool lit = on.Contains(c); day.BorderBrush = lit ? Ui.Accent : Ui.PanelLine; day.Background = lit ? Ui.Hover : Ui.Bg; };
+                    day.MouseLeftButtonUp += (s, e) => { if (!on.Remove(c)) on.Add(c); paint(); };
+                    paint(); row.Children.Add(day);
+                }
+                sp.Children.Add(row);
+                get = () => new[] { new string(on.OrderBy(x => x).ToArray()), "" };
             }
             else if (o.Type == "mix") get = MixEditor(sp, value);
             else if (o.Type == "steps") get = StepsEditor(sp, Acts.ParseSteps(value));
@@ -754,7 +818,10 @@ namespace MyDashboard.RegieApp
             bool own = after == null && editing, logoOnly = Blocks.KindOf(b.Id) == Widgets.Logo;
             if (own) opts = opts.Where(o => !Look.IsLookKey(o.Key) && o.Key != "coul" && o.Key != "ico" || (logoOnly && (o.Key == "lklogo" || o.Key == "lklogof"))).ToList();
             if (!own) opts = opts.Where(o => !Look.PanelOnly.Contains(o.Key)).Concat(new[] { new OptDef { Key = "lk_style", Label = "Style tout prêt", Type = "choice", Choices = new[] { "|Garder le mien" }.Concat(Look.Ready.Select(x => x.Name + "|" + x.Name)).ToArray() } }).ToList();
+            if (lookOnly) opts = opts.Where(o => Look.IsLookKey(o.Key) || o.Key == "lk_style").ToList();   // le contenu et le moment d'un groupe se règlent dans son éditeur
             bool lookHead = own;
+            var reacts = new StackPanel();   // les deux limites, montrées seulement si le widget change de couleur
+            var linked = new Dictionary<string, StackPanel>();   // les réglages montrés seulement quand ils servent
             foreach (var o in opts)
             {
                 if (!lookHead && Look.IsLookKey(o.Key))
@@ -764,7 +831,22 @@ namespace MyDashboard.RegieApp
                     sp.Children.Add(Ui.Label("Apparence", 14, Ui.Text, FontWeights.SemiBold));
                     sp.Children.Add(new TextBlock { Text = "Tout est facultatif : laissé tel quel, le widget garde son allure d'origine.", Foreground = Ui.Faint, FontSize = 11.5, Margin = new Thickness(0, 2, 0, 0) });
                 }
-                getters[o.Key] = AddField(sp, o, Widgets.Get(b, o.Key));
+                StackPanel into = sp;
+                if (o.Key == Auto.Game || o.Key == Auto.Hour || o.Key == Auto.Days) { into = linked[o.Key] = new StackPanel(); sp.Children.Add(into); }
+                if (o.Key == Reactions.Orange || o.Key == Reactions.Red) { into = reacts; if (!sp.Children.Contains(reacts)) sp.Children.Add(reacts); }
+                getters[o.Key] = AddField(into, o, Widgets.Get(b, o.Key));
+            }
+            if (getters.ContainsKey(Reactions.Key))
+            {
+                Action showReacts = () => reacts.Visibility = getters[Reactions.Key]()[0].Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+                sp.AddHandler(UIElement.MouseLeftButtonUpEvent, new MouseButtonEventHandler((s, e) => showReacts()), true);
+                showReacts();
+            }
+            if (linked.Count > 0)
+            {
+                Action showLinked = () => { string au = getters[Auto.Key]()[0]; foreach (var kv in linked) kv.Value.Visibility = Auto.Useful(kv.Key, au) ? Visibility.Visible : Visibility.Collapsed; };
+                sp.AddHandler(UIElement.MouseLeftButtonUpEvent, new MouseButtonEventHandler((s, e) => showLinked()), true);
+                showLinked();
             }
             if (own)
             {
@@ -790,6 +872,12 @@ namespace MyDashboard.RegieApp
                     string norm = Hotkeys.Normalize(key[0]);
                     if (!Hotkeys.TryParse(norm, out mods, out kk)) { Say(note, "Raccourci non compris. Exemples : Ctrl+Alt+F1, F13.", true); return; }
                     key[0] = norm;
+                }
+                if (linked.Count > 0)
+                {
+                    string au = vals[Auto.Key][0];
+                    if (au == "heure" && WidgetTime.ParseClock(vals[Auto.Hour][0]) < 0) { Say(note, "Heure non comprise. Exemple : 23:00.", true); return; }
+                    foreach (var k in linked.Keys) if (!Auto.Useful(k, au)) vals[k][0] = "";
                 }
                 foreach (var kv in vals.Where(x => x.Key != "lk_style"))
                 {

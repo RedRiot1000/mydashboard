@@ -134,6 +134,7 @@ namespace MyDashboard.RegieApp
                     if (safe.Count > 0) c.Opt["steps"] = Acts.FormatSteps(safe);
                 }
                 else if (act.Pick != null && Free(act, Widgets.Get(b, "p"))) c.Opt["p"] = Widgets.Get(b, "p");
+                // « En restant appuyé » ne voyage pas : un tableau reçu ne cache pas une deuxième action sous un bouton
             }
             CleanLook(b, c, Widgets.Options(b), act);
             if (Blocks.Decor(b.Id) && Widgets.Get(b, "der") == "1") c.Opt["der"] = "1";
@@ -146,7 +147,7 @@ namespace MyDashboard.RegieApp
             foreach (var o in opts)
             {
                 string v = Widgets.Get(b, o.Key);
-                if (v.Length == 0 || o.Key == "coin") continue;   // « coin » : la ville du soleil
+                if (v.Length == 0 || o.Key == "coin" || o.Key == Auto.Key) continue;   // « coin » : la ville du soleil ; un tableau reçu n'appuie sur rien tout seul
                 if (o.Key == "ico" && Look.IsIcon(v)) { c.Opt["ico"] = v; continue; }
                 if (o.Type == "choice") { if (v != "fichier" && o.Choices != null && o.Choices.Any(x => x.Split('|')[0] == v)) c.Opt[o.Key] = v; continue; }
                 Color col;

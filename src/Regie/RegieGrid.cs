@@ -176,7 +176,7 @@ namespace MyDashboard.RegieApp
                 var b = Blocks.Find(layout, kv.Key);
                 bool shown = b != null && !b.Hidden && b.W > 0;
                 bool small = Blocks.IsWidget(kv.Key);
-                kv.Value.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+                kv.Value.Visibility = shown && (!small || MomentOk(b)) ? Visibility.Visible : Visibility.Collapsed;
                 covers[kv.Key].Visibility = editing ? Visibility.Visible : Visibility.Collapsed;
                 // pendant « Organiser », l'aperçu d'exemple remplace le vrai contenu (un petit widget montre lui-même son exemple)
                 kv.Value.Children[0].Visibility = preview && !small ? Visibility.Hidden : Visibility.Visible;
@@ -195,6 +195,7 @@ namespace MyDashboard.RegieApp
                 covers[kv.Key].ToolTip = small ? Blocks.TitleOf(b) + "  ·  " + b.W + " × " + b.H : null;
             }
             if (alertsStrip != null && !Blocks.Shown(layout, Blocks.Alertes)) alertsStrip.Visibility = Visibility.Collapsed;
+            momentSig = null;
             SortWidgets();
             DrawCells();
             if (!editing) picked.Clear();
@@ -262,7 +263,7 @@ namespace MyDashboard.RegieApp
             {
                 // un bouton « Régler les volumes » et ses réglages
                 var mixBtn = layout.First(x => Widgets.Get(x, "a") == "clip");
-                mixBtn.Opt["a"] = Mix.Id; mixBtn.Opt["p"] = Mix.LowMusic; mixBtn.Opt["nom"] = "Low Spotify";
+                mixBtn.Opt["a"] = Mix.Id; mixBtn.Opt["p"] = Mix.LowMusic; mixBtn.Opt["nom"] = "Low Spotify"; mixBtn.Opt[Auto.Key] = "pjeu";
                 ApplyLayout(); ShowWidgetOptions(mixBtn);
                 return;
             }
@@ -604,6 +605,7 @@ namespace MyDashboard.RegieApp
                 string f = Fold(palSearch);
                 foreach (var place in big.Where(x => Fold(Blocks.Title(x.Id)).Contains(f))) palHost.Children.Add(PaletteChip(place.Id, !place.Hidden && place.W > 0));
                 foreach (var it in SearchPalette(palSearch).Take(40)) palHost.Children.Add(PaletteItemChip(it));
+                SearchElsewhere(palHost, palSearch);
                 if (palHost.Children.Count == 0) palHost.Children.Add(new TextBlock { Text = "Rien de ce nom. Essaie un mot plus court.", Foreground = Ui.Faint, FontSize = 12, Margin = new Thickness(0, 2, 0, 8) });
             }
             else if (palFamily == "blocs") foreach (var place in big) palHost.Children.Add(PaletteChip(place.Id, !place.Hidden && place.W > 0));
@@ -666,7 +668,7 @@ namespace MyDashboard.RegieApp
             });
 
             // --- la palette : tous les widgets ; ceux qui ne sont pas sur le tableau se glissent dessus
-            var find = SmallBox(330, "Chercher un widget ou un bouton par son nom");
+            var find = SmallBox(330, "Chercher un widget, un bouton ou un réglage");
             find.Text = palSearch;
             var hintedFind = Hinted(find, "Chercher : volume, clip, météo…");
             if (palSearch.Length > 0) hintedFind.Children[1].Visibility = Visibility.Collapsed;
@@ -689,8 +691,10 @@ namespace MyDashboard.RegieApp
             var row = new WrapPanel();
             sp.Children.Add(PanelTitle("Tableau"));
             bool alerts = Blocks.Shown(layout, Blocks.Alertes);
+            row.Children.Add(Chip("Remplir les trous", FillBoard, true, "Les widgets s'agrandissent pour occuper les cases vides, les petits d'abord"));
             row.Children.Add(Chip(alerts ? "✓ Alertes en bas" : "Alertes en bas", () => { Blocks.Find(layout, Blocks.Alertes).Hidden = alerts; SaveLayout(); ApplyLayout(); RefreshAlerts(); }, false, "La bande des alertes des autres outils, en bas du tableau"));
             row.Children.Add(Chip(config.TabsOff ? "Onglets en haut" : "✓ Onglets en haut", () => { config.TabsOff = !config.TabsOff; SaveConfig(); RenderEditBar(null); }, false, "Les onglets des dispositions hors de « Organiser », s'il y en a plusieurs. Sans eux : le bloc « Dispositions » ou un bouton « Ouvrir une disposition »"));
+            row.Children.Add(Chip("Sauvegardes…", ShowCopies, false, "Revenir au tableau d'hier ou d'un autre jour"));
             row.Children.Add(Chip("Notifications…", () => OpenSettingsTab("Notifications"), false, "Où les messages apparaissent, et de quel côté ils arrivent"));
             row.Children.Add(ConfirmChip("Tout enlever", "Tout enlever ? Reclique", ClearLayout, "Vide le tableau, pour le refaire en glissant les widgets un par un"));
             row.Children.Add(ConfirmChip("Disposition d'origine", "Tout remettre ? Reclique", ResetLayout, "Remet tous les blocs à leur place de départ"));
@@ -783,7 +787,7 @@ namespace MyDashboard.RegieApp
             try
             {
                 var w = BuildWidgetCore(b);
-                ApplyLook(w);
+                ApplyLook(w); React(w);
                 if (w.Demo != null) w.Demo(); else if (w.Tick != null) w.Tick();
                 double cw = board.ActualWidth > 0 ? board.ActualWidth / Blocks.Cols : 60, ch = board.ActualHeight > 0 ? board.ActualHeight / Blocks.Rows : 36;
                 var view = w.View;
@@ -1040,6 +1044,7 @@ namespace MyDashboard.RegieApp
             row.Children.Add(Chip("Enlever du tableau", HidePicked, false, "« Annuler », plus bas, les remet"));
             row.Children.Add(Chip("Ne plus choisir", ClearPicked, false));
             pickBar.Children.Add(row);
+            TidyTools(pickBar);
         }
 
         public void HidePicked()

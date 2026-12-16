@@ -170,6 +170,7 @@ namespace MyDashboard.RegieApp
             catch (Exception ex) { WidgetFailures++; w = new Widget { Place = b, View = Shell_(new TextBlock { Text = "Widget en panne : " + ex.Message, Foreground = Ui.Dim, FontSize = 11, TextWrapping = TextWrapping.Wrap }) }; }
             w.Place = b;
             try { ApplyLook(w); } catch { }
+            try { React(w); } catch { }
             try { if (still && w.Demo != null) w.Demo(); else if (w.Tick != null) w.Tick(); } catch { }
             return w;
         }
@@ -179,7 +180,9 @@ namespace MyDashboard.RegieApp
             switch (Blocks.KindOf(b.Id))
             {
                 case Widgets.Act: return BuildAct(b);
-                case Widgets.Groupe: return BuildGroup(b);
+                case Widgets.Groupe: return Widgets.Get(b, "pile") == "1" ? BuildPile(b) : BuildGroup(b);
+                case Widgets.Lanceur: return BuildLauncher(b);
+                case Widgets.Bilan: return BuildWeek(b);
                 case Widgets.Heure:
                     if (Allure(b).Length > 0) return FaceClock(b, () => DateTime.Now, null);
                     return Simple(b, null, () => DateTime.Now.ToString(Widgets.Get(b, "sec") == "1" ? "HH:mm:ss" : "HH:mm"));
@@ -239,6 +242,12 @@ namespace MyDashboard.RegieApp
                 case Widgets.Score: return BuildScore(b);
                 case Widgets.Roue: return BuildWheel(b);
                 case Widgets.Habitude: return BuildHabit(b);
+                case Widgets.Records: return BuildRecords(b);
+                case Widgets.Memo: return BuildMemo(b);
+                case Widgets.Parole: return BuildTalk(b);
+                case Widgets.Ecoutes: return BuildSongs(b);
+                case Widgets.Journal: return BuildJournal(b);
+                case Widgets.Lumiere: return BuildLight(b);
                 case Widgets.Gourmands: return BuildEaters(b);
                 case Widgets.Clips: return BuildClips(b);
                 case Widgets.Anniv: return BuildBirthdays(b);
@@ -622,6 +631,7 @@ namespace MyDashboard.RegieApp
                 try { if (app == null) { mixer.MasterMuted = !mixer.MasterMuted; SyncMaster(); } else { var a = find(); if (a != null) a.Muted = !a.Muted; } } catch { }
             };
             var volBox = Shell_(g, 12);
+            volBox.MouseWheel += (s, e) => { if (still || editing || (app != null && find() == null)) return; bar.Wheel(e.Delta); e.Handled = true; };   // partout sur la carte, pas seulement sur la barre
             // le widget s'adapte à sa taille : petit, le nom passe à gauche de la barre (ou disparaît), et tout rétrécit
             volBox.SizeChanged += (s, e) =>
             {

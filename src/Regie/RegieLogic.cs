@@ -401,6 +401,14 @@ namespace MyDashboard.RegieApp
             return true;
         }
 
+        /// <summary>Pose plusieurs blocs à ces places ; ceux qui gênent se poussent. Faux (et rien ne bouge) s'ils se chevauchent entre eux ou s'il n'y a plus la place.</summary>
+        public static bool PlaceMany(List<BlockPlace> list, List<BlockPlace> placed)
+        {
+            var solid = placed.Where(p => !Back(Find(list, p.Id))).ToList();
+            if (solid.Any(p => solid.Any(q => p != q && Hit(p, q.X, q.Y, q.W, q.H)))) return false;
+            return PushAll(list, placed);
+        }
+
         /// <summary>Change la taille d'un bloc (deux cases au moins, sans sortir de la grille). Refusé si un autre bloc est sur le chemin.</summary>
         public static bool Resize(List<BlockPlace> list, string id, int w, int h)
         {

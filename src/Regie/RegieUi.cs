@@ -158,6 +158,8 @@ namespace MyDashboard.RegieApp
             knob.Stroke = new SolidColorBrush(Color.FromArgb(0x50, 0, 0, 0)); knob.StrokeThickness = 1;
         }
 
+        public void Wheel(int delta) { SetValue(value + (delta > 0 ? 0.02 : -0.02), true); }
+
         void SetFromMouse(double x)
         {
             double w = Math.Max(1, ActualWidth - 14);

@@ -181,6 +181,14 @@ namespace MyDashboard.RegieApp
         {
             var d = discord;
             if (still || d == null || !d.CanWrite || m == null || m.Id == d.SelfId) return;
+            int was;
+            if (config.Hushed.TryGetValue(m.Id, out was))
+            {
+                if (HushLeft(m.Id) > 0) return;      // encore baissé : il revient avec son volume bas
+                config.Hushed.Remove(m.Id); hushUntil.Remove(m.Id); volumesDirty = true;
+                m.Volume = was; QueueHush(m.Id, was);
+                return;
+            }
             var v = Voices.ToApply(config.UserVolumes, m.Id, m.Volume);
             if (v == null) return;
             m.Volume = v.Value;

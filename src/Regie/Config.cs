@@ -55,6 +55,38 @@ namespace MyDashboard.RegieApp
         public Dictionary<string, string> AlarmRang = new Dictionary<string, string>();   // alarmes déjà sonnées : « minutes|nom » -> jour
         public List<string> MutedForGame = new List<string>();     // applis coupées par « Couper tout sauf le jeu », à remettre
         public List<string> UnmuteLater = new List<string>();      // … fermées au moment de remettre le son : remises à leur retour
+        public int Duck;                       // la musique baisse quand quelqu'un parle : à quel pourcentage de son volume (0 = non)
+        public double DuckSaved;               // son volume d'avant, tant qu'elle peut être baissée (remis après un arrêt brutal)
+        public bool SmoothVolumes = true;      // les boutons de volumes font glisser le son au lieu d'un saut
+        public int VoiceNews = 1;              // arrivées et départs du salon : 0 rien, 1 message, 2 message et petit son
+        public bool MicAlert;                  // prévenir si je parle micro coupé (ouvre le micro : éteint d'origine)
+        public int HeatCpu = 90, HeatGpu = 85, LowBattery = 20;   // limites des alertes (0 = pas d'alerte)
+        public bool GameReport = true;         // le bilan à la fin d'une partie
+        public bool MusicAccent;               // la couleur principale suit la pochette du morceau
+        public int RestMinutes;                // l'écran 2 n'affiche que l'heure après ce temps sans activité (0 = jamais)
+        public bool Records = true, PingAlert = true;   // un record battu ; un ping qui grimpe
+        public int PlayMax;                    // heures de jeu par jour avant d'être prévenu (0 = pas de limite)
+        public string StopAt = "", StopMorning = "", StopAfternoon = "", StopNight = "";   // heure où arrêter : chaque soir, ou selon le poste du lendemain
+        public string PlayDay = "", PlayUntil = "";   // la journée comptée, et jusqu'où elle l'a été
+        public double PlayMinutes;
+        public Dictionary<string, int> Hushed = new Dictionary<string, int>();   // personnes baissées un moment : leur volume d'avant
+        public int HushMinutes = 5;
+        public bool WheelButtons = true;       // la molette change le volume au-dessus d'un bouton
+        public bool EdgeGlow = true;           // les bords de l'écran 2 brillent pour une alerte
+        public bool SmoothPages = true;        // les dispositions se fondent l'une dans l'autre
+        public int Dim, DimNight = -1;         // assombrir la Régie, de 0 à 70 % ; le soir (-1 = pareil)
+        public bool NightThemeOn;              // un autre thème le soir
+        public string NightTheme = "noir", NightTown = "", NightFrom = "21:00", NightTo = "07:00";
+        public int NightMode;                  // le soir : 0 au coucher du soleil, 1 à heures fixes
+        public bool GameCheck = true, WeekReport = true;   // ce qui gêne au lancement d'un jeu ; le bilan du lundi
+        public string WeekTold = "";           // lundi de la dernière semaine annoncée
+        public bool QuietChat;                 // en partie, seuls les messages de ces personnes s'affichent
+        public string QuietFriends = "";
+        public bool GameAccent;                // la couleur principale suit le jeu lancé
+        public Dictionary<string, string> GamePaths = new Dictionary<string, string>();   // programme d'un jeu -> son chemin
+        public double SleepSaved;              // la musique s'éteint : son volume d'avant, remis même après un arrêt brutal
+        public string SleepKey = "";
+        public bool TourTold;                  // la visite guidée a été proposée
         public bool Welcomed;                  // l'accueil de la première ouverture a été montré
         public int LastTimer = 300;            // dernière durée lancée (raccourci « minuteur »)
 

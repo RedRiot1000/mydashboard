@@ -82,6 +82,7 @@ namespace MyDashboard.RegieApp
                     if (!shell.VisibleModules.Contains(m) || !System.IO.File.Exists(path)) return;
                     var at = System.IO.File.GetLastWriteTimeUtc(path);
                     if (c == null || at != read) { c = Config.Load(); read = at; }
+                    if (RegieBoard.NeedsBackground(c)) { var v = m.View; m.page.RunInBackground(); return; }   // ses automatismes ont besoin d'elle, même jamais affichée
                     var due = Alarms.Check(c, DateTime.Now, false);
                     if (due.Count == 0) return;
                     c.Save();
@@ -205,6 +206,8 @@ namespace MyDashboard.RegieApp
             if (!keepFlag) SaveOnScreen(false);
         }
 
+        public void RunInBackground() { EnsureRunning(); }
+
         void SaveOnScreen(bool on)
         {
             if (still) return;
@@ -234,8 +237,9 @@ namespace MyDashboard.RegieApp
         public void ShowState(int i)
         {
             placeholder.Visibility = i == 1 ? Visibility.Visible : Visibility.Collapsed;
-            board.Visibility = i == 0 || (i >= 3 && i <= 37) ? Visibility.Visible : Visibility.Collapsed;
+            board.Visibility = i == 0 || (i >= 3 && i <= 57) ? Visibility.Visible : Visibility.Collapsed;
             if (i >= 6 && i <= 37) board.DemoWidgetLayout(i - 6);                 // petits widgets : tableau, éditeur, réglages d'un bouton
+            if (i >= 38 && i <= 57) board.DemoSmart(i);
             if (i == 3) board.OpenSettings();
             if (i == 20) board.OpenSettingsTab("Discord");
             if ((i == 4 || i == 5) && !board.Editing) board.ToggleEdit();   // démo du mode « Organiser »

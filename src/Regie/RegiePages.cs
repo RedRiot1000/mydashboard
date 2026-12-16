@@ -270,16 +270,25 @@ namespace MyDashboard.RegieApp
         /// <summary>Fond et accent voulus : le thème, avec les couleurs précises par-dessus.</summary>
         public static void Pick(Config c, out Color bg, out Color a, out Color a2)
         {
-            var t = Get(c.Theme);
+            bool evening = Evening(c);
+            var t = Get(evening ? c.NightTheme : c.Theme);
             bg = t.Bg; a = t.Accent; a2 = t.Accent2;
             Color x;
-            if (Look.Hex(c.ThemeBg, out x)) bg = Cap(x, 0.16);
-            if (Look.Hex(c.ThemeAccent, out x)) { a = Cap(x, 0.55); a2 = Mix(a, Colors.White, 0.22); }
+            if (!evening && Look.Hex(c.ThemeBg, out x)) bg = Cap(x, 0.16);
+            if (!evening && Look.Hex(c.ThemeAccent, out x)) { a = Cap(x, 0.55); a2 = Mix(a, Colors.White, 0.22); }
+            if ((c.MusicAccent || c.GameAccent) && Cover != null) { a = Cap(Cover.Value, 0.5); a2 = Mix(a, Colors.White, 0.22); }
         }
+
+        /// <summary>La couleur de la pochette en cours, quand la Régie la suit ; null : celle du thème.</summary>
+        public static Color? Cover;
+
+        /// <summary>C'est le soir (voir NightTime) : le thème du soir remplace l'autre, s'il y en a un.</summary>
+        public static bool Night;
+        static bool Evening(Config c) { return Night && c.NightThemeOn; }
 
         static void Set(Brush b, Color c) { var s = b as SolidColorBrush; if (s != null && !s.IsFrozen && s.Color != c) s.Color = c; }
 
-        public static bool Plain(Config c) { return string.IsNullOrEmpty(c.Theme) && string.IsNullOrEmpty(c.ThemeBg); }
+        public static bool Plain(Config c) { return Evening(c) ? string.IsNullOrEmpty(c.NightTheme) : string.IsNullOrEmpty(c.Theme) && string.IsNullOrEmpty(c.ThemeBg); }
 
         public static void Apply(Config c)
         {
@@ -298,7 +307,7 @@ namespace MyDashboard.RegieApp
             var g = Ui.AccentFill as LinearGradientBrush;
             if (g != null && !g.IsFrozen && g.GradientStops.Count == 2)
             {
-                bool own = !string.IsNullOrEmpty(c.Theme) || !string.IsNullOrEmpty(c.ThemeAccent);
+                bool own = (Evening(c) ? !string.IsNullOrEmpty(c.NightTheme) : !string.IsNullOrEmpty(c.Theme) || !string.IsNullOrEmpty(c.ThemeAccent)) || ((c.MusicAccent || c.GameAccent) && Cover != null);
                 g.GradientStops[0].Color = own ? a : Ui.Rgb(0x58, 0x65, 0xF2); g.GradientStops[1].Color = a2;
             }
         }
@@ -326,7 +335,7 @@ namespace MyDashboard.RegieApp
             string want = Pages.Auto(config, running, live);
             if (want == autoKey) return;
             autoKey = want; manualKey = null;
-            if (!editing) LoadLayout();   // pendant « Organiser », rien ne bouge tout seul
+            if (!editing) Smoothly(LoadLayout);   // pendant « Organiser », rien ne bouge tout seul
         }
 
         void LoadLayout()
@@ -345,7 +354,7 @@ namespace MyDashboard.RegieApp
             if (!Pages.Exists(config, key)) return;
             if (autoKey == null && key != Pages.Game) { config.PageAt = key; manualKey = null; SaveConfig(); }
             else manualKey = key;
-            LoadLayout();
+            Smoothly(LoadLayout);
         }
 
         void NextPage(int dir)
@@ -655,26 +664,18 @@ namespace MyDashboard.RegieApp
         void RenderThemeTools(StackPanel sp)
         {
             sp.Children.Add(PanelTitle("Thème"));
-            var row = new WrapPanel();
-            foreach (var th in Themes.All)
-            {
-                var t = th;
-                bool on = t.Id == (config.Theme ?? "");
-                var dots = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 5, 10, 5) };
-                dots.Children.Add(new Border { Width = 22, Height = 14, CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(1), BorderBrush = Ui.Faint, Margin = new Thickness(0, 0, 7, 0), Background = new LinearGradientBrush(new GradientStopCollection { new GradientStop(t.Bg, 0.5), new GradientStop(t.Accent, 0.5) }, 0) });
-                dots.Children.Add(Ui.Label(t.Name, 12, Ui.Text, FontWeights.SemiBold));
-                var c = Ui.Button(dots, () => { config.Theme = t.Id; config.ThemeBg = config.ThemeAccent = ""; SaveConfig(); ApplyTheme(); RenderEditBar(null); }, Ui.Hover, Ui.Track, 8);
-                c.BorderThickness = new Thickness(1.5); c.BorderBrush = on ? Ui.Accent : Brushes.Transparent;
-                c.Margin = new Thickness(0, 0, 6, 6);
-                row.Children.Add(c);
-            }
-            sp.Children.Add(row);
+            sp.Children.Add(ThemeRow(config.Theme, id => { config.Theme = id; config.ThemeBg = config.ThemeAccent = ""; TryTheme(false); }));
+            var follow = new WrapPanel();
+            follow.Children.Add(Chip(config.MusicAccent ? "✓ Suivre la pochette de la musique" : "Suivre la pochette de la musique", () => { config.MusicAccent = !config.MusicAccent; SaveConfig(); WatchCover(); RenderEditBar(null); }, config.MusicAccent, "La couleur principale prend celle du morceau en cours ; sans musique, celle du thème revient"));
+            follow.Children.Add(Chip(config.GameAccent ? "✓ Suivre le jeu lancé" : "Suivre le jeu lancé", () => { config.GameAccent = !config.GameAccent; gameTintFor = null; SaveConfig(); WatchCover(); RenderEditBar(null); }, config.GameAccent, "Pendant une partie, la couleur principale vient de l'affiche ou de l'icône du jeu. À la fin, celle du thème revient"));
+            sp.Children.Add(follow);
             ColorField(sp, "Couleur principale, par exemple #1DB954", config.ThemeAccent, v => config.ThemeAccent = v);
             ColorField(sp, "Couleur du fond, par exemple #101820", config.ThemeBg, v => config.ThemeBg = v);
             var cards = new WrapPanel();
             string[] names = { "Cartes normales", "Cartes sans fond", "Cartes marquées" };
             for (int i = 0; i < names.Length; i++) { int v = i; cards.Children.Add(Chip(names[i], () => { config.ThemeCards = v; SaveConfig(); ApplyTheme(); RenderEditBar(null); }, config.ThemeCards == v)); }
             sp.Children.Add(cards);
+            NightThemeTools(sp);
         }
 
         void ColorField(StackPanel sp, string hint, string value, Action<string> set)
