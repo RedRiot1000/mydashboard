@@ -392,7 +392,7 @@ namespace MyDashboard.RegieApp
                     case "page": case "dispo": return layoutKey == Pages.Resolve(config, p) ? 1 : 0;
                     case "mutegen": return mixer.MasterMuted ? 2 : 0;
                     case "muteapp": AppRow row; return !apps.TryGetValue(p ?? "", out row) ? 3 : row.Data.Muted ? 2 : 0;
-                    case Mix.Id: return mixOn.Length > 0 && mixOn == p ? 1 : 0;
+                    case Mix.Id: return !still && Mix.Active(Mix.Parse(p), OpenNow(), MasterNow(), Mix.Parse(mixOn)) ? 1 : 0;
                     case "seul": return mutedForGame != null ? 1 : 0;
                     case "lag": case "fermerjeu": return liveGame == null ? 3 : 0;
                     case "srvstart": case "srvstop": case "srvrestart": case "srvsay":
@@ -510,6 +510,7 @@ namespace MyDashboard.RegieApp
                 }
                 box.ContextMenu = menu;
             }
+            if (a == Mix.Id) box.ContextMenu = MixMenu(b, say, text => { p = text; box.ToolTip = Mix.Text(text); });
 
             var w = new Widget { Place = b, View = box };
             w.Tick = () =>

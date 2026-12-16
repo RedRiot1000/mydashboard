@@ -95,12 +95,111 @@ namespace MyDashboard.RegieApp
             if (k.StartsWith("#")) return -1;   // les sons de Windows : seulement si on les a choisis
             return mix.TryGetValue(Others, out v) ? v : -1;
         }
+
+        /// <summary>Deux boutons à la suite s'ajoutent : « Ingame » puis « NoYoutube » garde le volume du jeu, et ne change que le navigateur.</summary>
+        public static string Merge(string before, string then)
+        {
+            var d = Parse(before); var n = Parse(then);
+            if (n.ContainsKey(Others)) foreach (var k in d.Keys.Where(k => k.StartsWith(App)).ToList()) d.Remove(k);
+            foreach (var x in n) d[x.Key] = x.Value;
+            return Format(d);
+        }
+
+        /// <summary>Une appli ouverte, et son volume réel de 0 à 1 (0 si elle est coupée).</summary>
+        public class Open { public string Key; public bool Game; public double Volume; }
+
+        static bool Same(double real, int wanted) { return Math.Abs(real * 100 - wanted) < 1.5; }
+
+        /// <summary>
+        /// Les volumes du PC sont-ils ceux de ce bouton ? Ce qui est ouvert se compare au vrai volume ; pour une appli fermée,
+        /// compte ce qui a été demandé en dernier (noted), sinon deux boutons différents s'allumeraient ensemble.
+        /// </summary>
+        public static bool Active(Dictionary<string, int> mix, ICollection<Open> open, double master, Dictionary<string, int> noted)
+        {
+            if (mix.Count == 0) return false;
+            int v;
+            if (mix.TryGetValue(Master, out v) && !Same(master, v)) return false;
+            foreach (var a in open) { v = VolumeFor(mix, a.Key, a.Game); if (v >= 0 && !Same(a.Volume, v)) return false; }
+            foreach (var x in mix)
+            {
+                if (x.Key == Master || x.Key == Others || x.Key.StartsWith(App)) continue;
+                if (open.Any(a => x.Key == Game ? a.Game : !a.Game && Family(a.Key) == x.Key)) continue;
+                if (!noted.TryGetValue(x.Key, out v) || v != x.Value) return false;
+            }
+            return true;
+        }
+
+        /// <summary>Le même bouton, avec les volumes du moment : les lignes cochées le restent, celles des applis fermées ne bougent pas.</summary>
+        public static string Retake(string text, ICollection<Open> open, double master)
+        {
+            var d = Parse(text);
+            foreach (var k in d.Keys.ToList())
+            {
+                if (k == Master) { d[k] = (int)Math.Round(master * 100); continue; }
+                var a = open.FirstOrDefault(x => k == Game ? x.Game : k.StartsWith(App) ? App + K(x.Key) == k : !x.Game && Family(x.Key) == k);
+                if (a != null) d[k] = (int)Math.Round(a.Volume * 100);
+            }
+            return Format(d);
+        }
     }
 
     public partial class RegieBoard
     {
         string mixOn = "";   // le dernier réglage appliqué par un bouton : il s'applique aussi, une fois, aux applis qui s'ouvrent ensuite
         readonly HashSet<string> mixDone = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        Dictionary<string, Tuple<float, bool>> mixBack;   // les volumes d'avant le dernier bouton (« » = le général)
+
+        List<Mix.Open> OpenNow()
+        {
+            string tracked = liveGame == null ? "" : liveGame.Exe ?? "";
+            var res = new List<Mix.Open>();
+            foreach (var a in apps.Values.Select(x => x.Data)) { try { res.Add(new Mix.Open { Key = a.Key, Game = MixGame(a, tracked), Volume = a.Muted ? 0 : a.Volume }); } catch { } }
+            return res;
+        }
+
+        double MasterNow() { return mixer.MasterMuted ? 0 : mixer.MasterVolume; }
+
+        /// <summary>Clic droit, « Remettre les volumes d'avant ».</summary>
+        void MixUndo()
+        {
+            if (still || mixBack == null) return;
+            var back = mixBack; mixBack = null; mixOn = "";
+            RefreshApps();
+            foreach (var row in apps.Values)
+            {
+                Tuple<float, bool> v;
+                if (back.TryGetValue(row.Data.Key, out v)) { try { row.Data.Volume = v.Item1; row.Data.Muted = v.Item2; SyncApp(row); } catch { } }
+            }
+            Tuple<float, bool> m;
+            if (back.TryGetValue("", out m)) { mixer.MasterVolume = m.Item1; mixer.MasterMuted = m.Item2; SyncMaster(); }
+        }
+
+        /// <summary>Le clic droit d'un bouton de volumes : y mettre les volumes du moment, ou revenir en arrière.</summary>
+        ContextMenu MixMenu(BlockPlace b, Action<string, bool> say, Action<string> changed)
+        {
+            var menu = new ContextMenu();
+            menu.Opened += (s, e) =>
+            {
+                menu.Items.Clear();
+                string now = Widgets.Get(b, "p");
+                MenuAdd(menu, "Y mettre les volumes du moment", () =>
+                {
+                    if (still || editing) return;
+                    RefreshApps();
+                    string text = Mix.Retake(now, OpenNow(), MasterNow());
+                    if (text == now) { say("Déjà ces volumes", false); return; }
+                    b.Opt["p"] = text; b.Opt["pn"] = Mix.Text(text);
+                    SaveWidgets();
+                    mixOn = Mix.Merge(mixOn, text);
+                    changed(text);
+                    say("Gardé", false);
+                }, now.Length > 0);
+                MenuAdd(menu, "Remettre les volumes d'avant", () => { MixUndo(); say("Remis", false); }, mixBack != null);
+            };
+            menu.Items.Add(new MenuItem());   // sans ligne, Windows n'ouvre pas le menu
+            return menu;
+        }
 
         string TrackedGame()
         {
@@ -115,14 +214,19 @@ namespace MyDashboard.RegieApp
             if (still) return true;
             var mix = Mix.Parse(text);
             UnmuteAfterGame();
+            string before = mixOn;
             mixOn = ""; RefreshApps();   // les applis ouvertes à l'instant
+            var back = new Dictionary<string, Tuple<float, bool>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var a in apps.Values.Select(x => x.Data)) { try { back[a.Key] = Tuple.Create(a.Volume, a.Muted); } catch { } }
+            back[""] = Tuple.Create(mixer.MasterVolume, mixer.MasterMuted);
+            mixBack = back;
             mixDone.Clear();
             string tracked = TrackedGame();
             bool game = !mix.ContainsKey(Mix.Game);
             foreach (var row in apps.Values) game |= MixOne(row, mix, tracked);
             int v;
             if (mix.TryGetValue(Mix.Master, out v)) { mixer.MasterVolume = v / 100f; if (v > 0) mixer.MasterMuted = false; SyncMaster(); }
-            mixOn = text;
+            mixOn = Mix.Merge(before, text);
             return game;
         }
 

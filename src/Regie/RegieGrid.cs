@@ -774,6 +774,49 @@ namespace MyDashboard.RegieApp
         bool palMoved, palOk;
         int palX, palY, palW, palH;
 
+        /// <summary>Un widget de la palette tel qu'il sera sur le tableau, avec des valeurs d'exemple. Null s'il n'a rien à montrer d'avance.</summary>
+        public FrameworkElement Preview(PalItem it)
+        {
+            var d = Widgets.Def(it.Kind);
+            if (d == null || it.Kind == Widgets.Stream || it.Kind == Widgets.Mur) return null;   // ceux-là copient une vraie fenêtre
+            var b = new BlockPlace { Id = it.Kind + "#apercu", W = d.W, H = d.H, Opt = new Dictionary<string, string>(it.Opt) };
+            try
+            {
+                var w = BuildWidgetCore(b);
+                ApplyLook(w);
+                if (w.Demo != null) w.Demo(); else if (w.Tick != null) w.Tick();
+                double cw = board.ActualWidth > 0 ? board.ActualWidth / Blocks.Cols : 60, ch = board.ActualHeight > 0 ? board.ActualHeight / Blocks.Rows : 36;
+                var view = w.View;
+                view.Width = d.W * cw; view.Height = d.H * ch; view.IsHitTestVisible = false; view.ToolTip = null;
+                return new Viewbox { Child = view, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, MaxWidth = 340, MaxHeight = 230, HorizontalAlignment = HorizontalAlignment.Left };
+            }
+            catch { return null; }
+            finally { actPress.Remove(b.Id); groupKids.Remove(b.Id); }
+        }
+
+        /// <summary>L'infobulle d'un élément de la palette : son aperçu et ce qu'il fait. Dessinée seulement au survol.</summary>
+        ToolTip PreviewTip(FrameworkElement owner, PalItem it, string how)
+        {
+            var tip = new ToolTip { Placement = System.Windows.Controls.Primitives.PlacementMode.Left, HorizontalOffset = -8 };
+            tip.SetResourceReference(StyleProperty, typeof(ToolTip));
+            owner.ToolTipOpening += (s, e) => { tip.Content = PreviewBox(it, how); };
+            tip.Closed += (s, e) => { tip.Content = " "; };   // un aperçu animé ne tourne pas dans le vide
+            tip.Content = " ";
+            ToolTipService.SetInitialShowDelay(owner, 250); ToolTipService.SetShowDuration(owner, 60000);
+            return tip;
+        }
+
+        public StackPanel PreviewBox(PalItem it, string how)
+        {
+            var sp = new StackPanel { MaxWidth = 340 };
+            var view = Preview(it);
+            if (view != null) { view.Margin = new Thickness(0, 4, 0, 10); sp.Children.Add(view); }
+            sp.Children.Add(Ui.Label(it.Title, 13, Ui.Text, FontWeights.SemiBold));
+            foreach (var line in new[] { it.Tip, how })
+                if (!string.IsNullOrEmpty(line)) sp.Children.Add(new TextBlock { Text = line, TextWrapping = TextWrapping.Wrap, Foreground = line == how ? Ui.Faint : Ui.Dim, FontSize = 12, Margin = new Thickness(0, 3, 0, 0) });
+            return sp;
+        }
+
         /// <summary>Un widget de la palette : chaque clic ou glisser en pose un nouvel exemplaire.</summary>
         FrameworkElement PaletteItemChip(PalItem it)
         {
@@ -781,9 +824,9 @@ namespace MyDashboard.RegieApp
             t.Margin = new Thickness(10, 5, 10, 5);
             var chip = new Border
             {
-                Background = Ui.Hover, BorderBrush = Ui.Accent, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Margin = new Thickness(0, 0, 6, 6), Child = t, Cursor = Cursors.Hand,
-                ToolTip = (string.IsNullOrEmpty(it.Tip) ? "" : it.Tip + "\n") + "Glisse-le sur le tableau, ou clique pour le poser à la première place libre."
+                Background = Ui.Hover, BorderBrush = Ui.Accent, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Margin = new Thickness(0, 0, 6, 6), Child = t, Cursor = Cursors.Hand
             };
+            chip.ToolTip = PreviewTip(chip, it, "Glisse-le sur le tableau, ou clique pour le poser à la première place libre.");
             string temp = null;
             chip.MouseLeftButtonDown += (s, e) =>
             {

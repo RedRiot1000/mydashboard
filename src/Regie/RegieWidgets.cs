@@ -594,7 +594,7 @@ namespace MyDashboard.RegieApp
             mid.ColumnDefinitions.Add(new ColumnDefinition());
             mid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             mid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var name = Ui.Label(app == null ? "Général" : app.Length == 0 ? "Appli à choisir" : app, 12.5, Ui.Text, FontWeights.SemiBold);
+            var name = Ui.Label(app == null ? "Général" : app.Length == 0 ? "Appli à choisir" : char.ToUpper(app[0]) + app.Substring(1), 12.5, Ui.Text, FontWeights.SemiBold);
             name.TextTrimming = TextTrimming.CharacterEllipsis;
             var bar = new VolumeBar { Margin = new Thickness(0, 4, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             mid.Children.Add(name); mid.Children.Add(bar);
@@ -603,7 +603,13 @@ namespace MyDashboard.RegieApp
             var pct = Ui.Label("", 12, Ui.Dim, FontWeights.SemiBold);
             pct.VerticalAlignment = VerticalAlignment.Center; pct.MinWidth = 38; pct.TextAlignment = TextAlignment.Right;
             Grid.SetColumn(pct, 2); g.Children.Add(pct);
+            Color ownAccent;
+            if (Look.Vivid(b) && !Look.Hex(Widgets.Get(b, "lkacc"), out ownAccent)) bar.OnColor();
             Func<AppAudio> find = () => { AppRow r; return app != null && app.Length > 0 && apps.TryGetValue(app, out r) ? r.Data : null; };
+            // la vraie icône de l'appli, dès qu'elle a été vue ; fermée, celle de Discord ou Spotify se trouve quand même
+            bool iconSet = false;
+            Action<FrameworkElement> wear = v => { iconSet = true; icon.Background = Brushes.Transparent; icon.Child = v; };
+            if (app != null) { string known = Mix.Family(app); if (known == "discord" || known == "spotify") { wear(Look.View(known, null)); iconSet = false; } }
             bar.ValueChanged += v =>
             {
                 if (still || editing) return;
@@ -631,6 +637,10 @@ namespace MyDashboard.RegieApp
                 double f = Math.Max(9, Math.Min(14, compact ? inner * 0.55 : inner * 0.3));
                 name.FontSize = f; pct.FontSize = Math.Max(9, f * 0.95); pct.MinWidth = f * 3;
                 mid.Margin = new Thickness(Math.Min(10, side * 0.35), 0, Math.Min(8, side * 0.3), 0);
+                // le petit logo du coin a sa place : il ne recouvre ni le pourcentage, ni l'icône
+                double corner = Widgets.Get(b, "lklogo").Length == 0 ? 0 : Math.Max(0, LogoSize(b, bw, bh) + 8 - volBox.Padding.Right);
+                bool logoLeft = Widgets.Get(b, "lkpos") == "hg" || Widgets.Get(b, "lkpos") == "bg";
+                icon.Margin = new Thickness(logoLeft ? corner : 0, 0, 0, 0); pct.Margin = new Thickness(0, 0, logoLeft ? 0 : corner, 0);
                 if (compact)
                 {
                     Grid.SetColumnSpan(name, 1); Grid.SetRow(bar, 0); Grid.SetColumn(bar, 1); Grid.SetColumnSpan(bar, 1);
@@ -656,7 +666,8 @@ namespace MyDashboard.RegieApp
                 {
                     bool muted; double vol; bool there = true;
                     if (app == null) { muted = mixer.MasterMuted; vol = mixer.MasterVolume; }
-                    else { var a = find(); there = a != null; muted = there && a.Muted; vol = there ? a.Volume : 0; if (there && !string.IsNullOrEmpty(a.Name)) name.Text = a.Name; }
+                    else { var a = find(); there = a != null; muted = there && a.Muted; vol = there ? a.Volume : 0; if (there && !string.IsNullOrEmpty(a.Name)) name.Text = a.Name;
+                        if (!iconSet && there) { var real = AppIcon(a.ExePath); if (real != null) wear(new Image { Source = real, Stretch = Stretch.Uniform }); } }
                     if (!bar.Dragging) bar.Value = vol;
                     bar.Muted = muted;
                     bar.Opacity = there ? 1 : 0.35;

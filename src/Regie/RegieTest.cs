@@ -748,6 +748,25 @@ var auto = new Config { AutoLayout = true, LayoutGame = new List<BlockPlace> { n
                 check(Mix.VolumeFor(mxa, "RustClient", true) == 100 && Mix.VolumeFor(mxa, "Discord", false) == 90 && Mix.VolumeFor(mxa, "Spotify.exe", false) == 20 && Mix.VolumeFor(mxa, "brave", false) == 0 && Mix.VolumeFor(mxa, "VLC", false) == 35 && Mix.VolumeFor(mxa, "truc", false) == 10 && Mix.VolumeFor(mxa, "#system", false) == -1, "Volumes d'un bouton : chaque appli a le sien");
                 check(Mix.VolumeFor(Mix.Parse(Mix.InGame), "vlc", false) == -1 && Mix.VolumeFor(Mix.Parse("spotify=5"), "RustClient", true) == -1 && Mix.VolumeFor(Mix.Parse("jeu=50;app:rustclient=70"), "RustClient", true) == 70, "Volumes d'un bouton : ce qui n'est pas coché ne bouge pas");
                 check(Mix.IsGame("RustClient", null, "RustClient.exe", null) && Mix.IsGame("cs2", "E:\\Steam\\steamapps\\common\\cs2.exe", "", null) && Mix.IsGame("truc", null, "", new[] { "truc" }) && !Mix.IsGame("Discord", null, "Discord", null) && !Mix.IsGame("wallpaper64", "E:\\Steam\\steamapps\\common\\w.exe", "", null) && !Mix.IsGame("vlc", "C:\\VLC\\vlc.exe", "", null) && !Mix.IsGame("#system", null, "", null), "Volumes d'un bouton : le jeu est reconnu, pas Discord ni un fond d'écran animé");
+                Func<string, bool, double, Mix.Open> mo75 = (k75, g75, v75) => new Mix.Open { Key = k75, Game = g75, Volume = v75 };
+                var op75 = new List<Mix.Open> { mo75("RustClient", true, 1), mo75("Discord", false, 1), mo75("Spotify", false, .2), mo75("brave", false, 0) };
+                var no75 = new Dictionary<string, int>();
+                check(Mix.Active(Mix.Parse(Mix.LowMusic), op75, 1, no75) && !Mix.Active(Mix.Parse(Mix.InGame), op75, 1, no75) && Mix.Active(Mix.Parse("navigateur=0"), op75, 1, no75) && !Mix.Active(Mix.Parse("navigateur=100"), op75, 1, no75) && !Mix.Active(Mix.Parse("general=100;jeu=100"), op75, .6, no75) && !Mix.Active(no75, op75, 1, no75), "Volumes d'un bouton : il s'allume d'après les vrais volumes");
+                op75[2].Volume = .35;
+                check(!Mix.Active(Mix.Parse(Mix.LowMusic), op75, 1, Mix.Parse(Mix.LowMusic)), "Volumes d'un bouton : un volume changé à la main l'éteint");
+                op75.RemoveAt(2);
+                check(Mix.Active(Mix.Parse(Mix.LowMusic), op75, 1, Mix.Parse(Mix.LowMusic)) && !Mix.Active(Mix.Parse(Mix.InGame), op75, 1, Mix.Parse(Mix.LowMusic)) && !Mix.Active(Mix.Parse(Mix.InGame), op75, 1, no75), "Volumes d'un bouton : Spotify fermé, seul le dernier demandé s'allume");
+                var mg75 = Mix.Parse(Mix.Merge(Mix.LowMusic, "navigateur=100"));
+                check(mg75.Count == 4 && mg75["jeu"] == 100 && mg75["spotify"] == 20 && mg75["navigateur"] == 100 && Mix.Merge("", "jeu=50") == "jeu=50" && !Mix.Parse(Mix.Merge("app:vlc=35;jeu=80", "autres=100")).ContainsKey("app:vlc"), "Volumes d'un bouton : deux boutons à la suite s'ajoutent");
+                var rt75 = Mix.Parse(Mix.Retake("general=100;jeu=50;spotify=20;navigateur=80", op75, .7));
+                check(rt75.Count == 4 && rt75["general"] == 70 && rt75["jeu"] == 100 && rt75["spotify"] == 20 && rt75["navigateur"] == 0, "Volumes d'un bouton : reprendre les volumes du moment, sans toucher aux applis fermées");
+                var vv75 = new BlockPlace { Id = "volapp#1", Opt = new Dictionary<string, string> { { "lkfond", "spotify" } } };
+                var vd75 = new BlockPlace { Id = "volapp#2", Opt = new Dictionary<string, string> { { "lkfondx", "#080C14" } } };
+                check(Look.Vivid(vv75) && !Look.Vivid(vd75) && !Look.Vivid(new BlockPlace { Id = "volapp#3" }), "Apparence : un fond coloré est reconnu, pas un fond sombre");
+                var pb75 = new RegieBoard(new Config { Layout = new List<BlockPlace>() }, true);
+                int seen75 = 0, none75 = 0; string lay75 = pb75.LayoutText;
+                foreach (var pi75 in Widgets.Palette().Concat(Acts.Palette())) { var fe75 = pb75.Preview(pi75); if (fe75 == null) { none75++; continue; } fe75.Measure(new System.Windows.Size(340, 230)); fe75.Arrange(new System.Windows.Rect(0, 0, 340, 230)); fe75.UpdateLayout(); seen75++; }
+                check(seen75 > 100 && none75 <= 4 && pb75.LayoutText == lay75 && pb75.WidgetCount == 0, "Palette : " + seen75 + " aperçus au survol, sans rien poser sur le tableau (" + none75 + " sans aperçu)");
                 var mxp = Acts.Palette().Where(x8 => x8.Opt["a"] == Mix.Id).ToList();
                 check(mxp.Count == 3 && mxp.Any(x8 => x8.Opt.ContainsKey("nom") && x8.Opt["nom"] == "Low Spotify" && Mix.Text(x8.Opt["p"]).Contains("Spotify 20 %")), "Volumes d'un bouton : deux modèles prêts à poser");
 

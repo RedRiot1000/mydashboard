@@ -150,6 +150,14 @@ namespace MyDashboard.RegieApp
             MouseWheel += (s, e) => { SetValue(value + (e.Delta > 0 ? 0.02 : -0.02), true); e.Handled = true; };
         }
 
+        /// <summary>Posée sur une carte colorée : blanc sur rail sombre, l'accent du thème s'y verrait mal.</summary>
+        public void OnColor()
+        {
+            track.Background = new SolidColorBrush(Color.FromArgb(0x60, 0, 0, 0));
+            fill.Background = Brushes.White; meter.Background = new SolidColorBrush(Color.FromArgb(0xB0, 255, 255, 255));
+            knob.Stroke = new SolidColorBrush(Color.FromArgb(0x50, 0, 0, 0)); knob.StrokeThickness = 1;
+        }
+
         void SetFromMouse(double x)
         {
             double w = Math.Max(1, ActualWidth - 14);

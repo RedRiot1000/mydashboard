@@ -100,6 +100,13 @@ namespace MyDashboard.RegieApp
             return true;
         }
 
+        /// <summary>Un fond franchement coloré (vert, bleu, orange…) : les textes gris y deviennent illisibles.</summary>
+        public static bool Vivid(BlockPlace b)
+        {
+            Color f;
+            return Hex(Value(b, "fond"), out f) && Themes.Light(f) >= 0.2 && Themes.Light(f) < 0.6 && Opacity(b) >= 0.5;
+        }
+
         public static double Opacity(BlockPlace b) { int n; return int.TryParse(Widgets.Get(b, "lkop"), out n) ? Math.Max(5, Math.Min(100, n)) / 100.0 : 1; }
 
         public static readonly string[] Fonts = { "|D'origine", "Bahnschrift|Bahnschrift", "Impact|Impact", "Arial Black|Arial Black", "Trebuchet MS|Trebuchet", "Georgia|Georgia", "Consolas|Consolas", "Courier New|Machine à écrire", "Comic Sans MS|Comic", "Segoe Print|Feutre", "Segoe Script|Manuscrite",
@@ -470,6 +477,13 @@ namespace MyDashboard.RegieApp
     {
         // ---------------------------------------------------------------- appliquer l'apparence
 
+        /// <summary>Le côté du petit logo posé dans un coin, pour un widget de cette taille.</summary>
+        static double LogoSize(BlockPlace b, double w, double h)
+        {
+            string size = Widgets.Get(b, "lktaille");
+            return Math.Max(12, Math.Min(72, Math.Min(w, h) * (size == "p" ? 0.2 : size == "g" ? 0.42 : 0.3)));
+        }
+
         /// <summary>Applique l'apparence choisie à un petit widget : fond dessiné derrière, titre, logo, couleur et police du texte.</summary>
         void ApplyLook(Widget w)
         {
@@ -527,7 +541,6 @@ namespace MyDashboard.RegieApp
                     wrap.Children.Add(t);
                 }
                 FrameworkElement badge = null;
-                string size = Widgets.Get(b, "lktaille");
                 if (logo.Length > 0)
                 {
                     badge = Look.View(logo, Widgets.Get(b, "lklogof"));
@@ -541,7 +554,7 @@ namespace MyDashboard.RegieApp
                 wrap.SizeChanged += (s, e) =>
                 {
                     double least = Math.Min(wrap.ActualWidth, wrap.ActualHeight);
-                    if (badge != null) badge.Width = badge.Height = Math.Max(12, Math.Min(72, least * (size == "p" ? 0.2 : size == "g" ? 0.42 : 0.3)));
+                    if (badge != null) badge.Width = badge.Height = LogoSize(b, wrap.ActualWidth, wrap.ActualHeight);
                     var m = plate == null ? new Thickness(0) : Look.Inset(plate.Shape, wrap.ActualWidth, wrap.ActualHeight);
                     bool under = Widgets.Get(b, "lktitp").StartsWith("b");
                     double more = Math.Min(pad, least * .3);
@@ -569,6 +582,10 @@ namespace MyDashboard.RegieApp
                 t.Main = new SolidColorBrush(c); t.Dark = Themes.Light(c) < 0.45;
                 t.Soft = new SolidColorBrush(Color.FromArgb(0xC8, c.R, c.G, c.B)); t.Faint = new SolidColorBrush(Color.FromArgb(0x90, c.R, c.G, c.B));
             }
+            else if (Look.Vivid(b))
+            {
+                t.Soft = new SolidColorBrush(Color.FromArgb(0xE6, 255, 255, 255)); t.Faint = new SolidColorBrush(Color.FromArgb(0xC0, 255, 255, 255));
+            }
             Color c2;
             if (Look.Hex(Widgets.Get(b, "lktxt2"), out c2))
             {
@@ -581,7 +598,7 @@ namespace MyDashboard.RegieApp
             if (g == "n" || g == "i") t.Weight = FontWeights.Normal;
             if (g == "i" || g == "gi") t.Style = FontStyles.Italic;
             if (Look.Hex(Widgets.Get(b, "lkacc"), out c)) t.Accent = new SolidColorBrush(c);
-            if (t.Main == null && t.Font == null && t.Accent == null && g.Length == 0) return;
+            if (t.Main == null && t.Soft == null && t.Font == null && t.Accent == null && g.Length == 0) return;
             var view = w.View;
             Action tick = w.Tick, demo = w.Demo;
             Action paint = () => Paint(view, t, false);
@@ -595,11 +612,11 @@ namespace MyDashboard.RegieApp
             var tb = o as TextBlock;
             if (tb != null)
             {
-                if (t.Main != null && !(t.Dark && onButton))
+                if (!(t.Dark && onButton))
                 {
-                    if (ReferenceEquals(tb.Foreground, Ui.Text)) tb.Foreground = t.Main;
-                    else if (ReferenceEquals(tb.Foreground, Ui.Dim)) tb.Foreground = t.Soft;
-                    else if (ReferenceEquals(tb.Foreground, Ui.Faint)) tb.Foreground = t.Faint;
+                    if (t.Main != null && ReferenceEquals(tb.Foreground, Ui.Text)) tb.Foreground = t.Main;
+                    else if (t.Soft != null && ReferenceEquals(tb.Foreground, Ui.Dim)) tb.Foreground = t.Soft;
+                    else if (t.Faint != null && ReferenceEquals(tb.Foreground, Ui.Faint)) tb.Foreground = t.Faint;
                 }
                 string f = tb.FontFamily == null ? "" : tb.FontFamily.Source ?? "";
                 if (!f.Contains("MDL2") && !f.Contains("Icons"))

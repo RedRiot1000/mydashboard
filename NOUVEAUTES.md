@@ -3,6 +3,23 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut, et chacune commence par son résumé.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.7.5 — 16 décembre 2026
+> Dans la Régie, les boutons de volumes disent enfin la vérité, les volumes colorés se lisent bien, et la palette montre chaque widget avant de le poser.
+
+### Nouveau
+- **Régie : un aperçu de chaque widget dans la palette.** Dans « Organiser », survole un nom : tu vois le widget avec des valeurs d'exemple.
+- **Régie : clic droit sur un bouton de volumes.** Tu peux y mettre les volumes du moment, ou revenir à ceux d'avant l'appui.
+
+### Amélioré
+- **Régie : un bouton de volumes s'allume quand les volumes sont vraiment les siens.** Si tu bouges un curseur à la main, il s'éteint.
+  - Plusieurs boutons peuvent être allumés ensemble, par exemple « Ingame » et « NoYoutube ».
+  - Pour une appli fermée, c'est le dernier bouton utilisé qui compte.
+- **Régie : les volumes d'applis sur fond coloré se lisent bien.** Le pourcentage et la barre passent en blanc, et le petit logo ne cache plus le pourcentage.
+- **Régie : chaque volume d'appli montre l'icône de son appli** au lieu d'une note de musique.
+
+### Corrigé
+- **Régie : deux boutons de volumes à la suite ne s'annulent plus.** Après « Ingame » puis « NoYoutube », un jeu lancé ensuite prend bien le volume prévu par « Ingame ».
+
 ## 0.7.4 — 16 décembre 2026
 > La Veille cherche un produit dans plusieurs boutiques et te prévient quand c'est moins cher ailleurs, et la Régie gagne neuf widgets.
 

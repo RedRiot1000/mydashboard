@@ -259,7 +259,8 @@ namespace MyDashboard.RegieApp
                     var added = items[items.Count - 1];
                     if (NeedsSetup(added)) ShowWidgetOptions(added, () => { GroupSave(g, items); ShowGroupEditor(g); });
                     else ShowGroupEditor(g);
-                }, false, it.Tip);
+                }, false);
+                chip.ToolTip = PreviewTip(chip, it, "Clique pour l'ajouter au groupe.");
                 chip.Margin = new Thickness(0, 0, 5, 5);
                 pal.Children.Add(chip);
             }
