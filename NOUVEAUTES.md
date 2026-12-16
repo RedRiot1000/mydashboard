@@ -3,6 +3,31 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut, et chacune commence par son résumé.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.7.4 — 16 décembre 2026
+> La Veille cherche un produit dans plusieurs boutiques et te prévient quand c'est moins cher ailleurs, et la Régie gagne neuf widgets.
+
+### Nouveau
+- **Veille de sites : suivre un produit, au meilleur prix.** Écris sa marque et son modèle : MyDashboard compare les boutiques et t'annonce les baisses, avec le nom de la boutique.
+  - Dans « Veille de sites », choisis « Un produit, au meilleur prix ». Tu peux aussi coller l'adresse de sa page.
+  - Il cherche sur achatmoinscher.com, Bing Shopping, LDLC, Rue du Commerce, E.Leclerc et Alternate. Les deux premiers donnent aussi des prix d'Amazon, Fnac, Darty, Cdiscount, Boulanger et d'autres.
+  - La livraison est comptée quand le site l'indique.
+  - L'occasion, les ruptures, les vendeurs inconnus et les modèles proches sont rangés à part : « C'est lui » les ajoute, « × » écarte un prix qui n'est pas le bon.
+  - La recherche se refait deux fois par jour. Avec un seuil, tu n'es prévenu qu'en dessous.
+- **Veille de sites : « Chercher moins cher ailleurs ».** Le bouton est sur chaque prix que tu suis déjà. Tu es prévenu si une autre boutique fait mieux que ta page.
+- **Régie : neuf widgets de plus.** Ils sont dans la palette de « Organiser ».
+  - **Prix suivi** : un prix de ta Veille, sa courbe et la boutique la moins chère.
+  - **Météo des prochaines heures** : la température heure par heure et le risque de pluie.
+  - **Anniversaires** : les prochains de ta liste, avec l'âge si tu mets l'année.
+  - **Habitude de la semaine** : une pastille par jour, et le nombre de jours d'affilée.
+  - **Tableau de score** : un clic ajoute un point, un clic droit en enlève un.
+  - **Roue à tourner** : elle choisit un jeu, une carte ou un nom dans ta liste.
+  - **Test de réflexes** : clique dès que ça passe au vert. Il garde ton record.
+  - **Mes dernières vidéos** : les images de tes clips et enregistrements. Un clic les lance.
+  - **Programmes gourmands** : ce qui occupe le processeur, ou la mémoire.
+
+### Bon à savoir
+- **Vérifie toujours le prix sur le site avant d'acheter.** Un prix peut avoir changé depuis la recherche, et une boutique peut modifier sa page au point de ne plus être lue.
+
 ## 0.7.3 — 16 décembre 2026
 > Tes jeux portent enfin leur vrai nom partout, la Régie gagne neuf widgets, et ces notes de mise à jour se lisent plus facilement.
 

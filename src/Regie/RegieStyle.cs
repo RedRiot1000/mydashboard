@@ -1290,6 +1290,13 @@ namespace MyDashboard.RegieApp
                 add(Widgets.SemaineJeu, 8, 6, ""); add(Widgets.TopJeux, 8, 8, "lkacc=#FF7A45"); add(Widgets.Derniere, 8, 4, "");
                 add(Widgets.SemaineJeu, 10, 3, "j=30"); add(Widgets.Lune, 3, 3, "leg=0"); add(Widgets.Soleil, 5, 3, ""); add(Widgets.Pomodoro, 3, 3, ""); add(Widgets.Rappel, 3, 3, "");
             }
+            else if (mode == 31)
+            {
+                add(Widgets.Prix, 7, 5, ""); add(Widgets.Score, 8, 5, ""); add(Widgets.Habitude, 9, 5, "nom=Sport;lkacc=#1FD6A0");
+                add(Widgets.Roue, 6, 8, "lkacc=#FF7A45"); add(Widgets.Gourmands, 6, 8, ""); add(Widgets.Anniv, 6, 8, "lkacc=#FF5FA8"); add(Widgets.Gourmands, 6, 8, "m=ram;lkacc=#1FD6A0");
+                add(Widgets.Heures, 10, 6, ""); add(Widgets.Clips, 9, 6, ""); add(Widgets.Reflexe, 5, 6, "");
+                add(Widgets.Roue, 7, 5, "lkacc=#6C4AD0"); add(Widgets.Heures, 7, 5, "n=24;lkacc=#FFD36B"); add(Widgets.Prix, 3, 3, ""); add(Widgets.Score, 4, 3, "nom=Soirée CS2"); add(Widgets.Habitude, 3, 2, "");
+            }
             else if (mode == 25)
             {
                 foreach (var a in "aig ann vol pile let geant".Split(' ')) add(Widgets.Heure, 4, 4, "sec=" + (a == "aig" || a == "ann" ? "1" : "") + ";allure=" + a);

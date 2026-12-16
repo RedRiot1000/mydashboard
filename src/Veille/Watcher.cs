@@ -19,6 +19,7 @@ namespace MyDashboard.VeilleApp
         public string Before, After;          // prix / texte : ancienne et nouvelle valeur
         public List<string> Added = new List<string>(), Removed = new List<string>();   // page entière
         public bool Alert;                    // a déclenché une alerte
+        public string Where;                  // produit : la boutique où ce prix a été trouvé (vide : sur la page suivie)
     }
 
     /// <summary>Un relevé de prix (pour la courbe).</summary>
@@ -33,7 +34,8 @@ namespace MyDashboard.VeilleApp
     {
         public string Id, Name, Url;
         public string Link;                   // page à ouvrir quand Url est un flux ou une source technique (sinon vide)
-        public string Mode = "page";          // prix, texte, page, flux
+        public string Mode = "page";          // prix, texte, page, flux, produit (pas de page : seulement les boutiques)
+        public ShopSearch Shop;               // prix et produit : le même produit cherché ailleurs (null = pas demandé)
         public string Text = "";              // texte : ce qu'on cherche
         public bool WhenAppears = true;       // texte : prévenir quand il apparaît (sinon quand il disparaît)
         public string PriceContext = "";      // prix : texte juste avant le prix choisi
@@ -99,6 +101,7 @@ namespace MyDashboard.VeilleApp
                     foreach (var h in w.History) h.When = h.When.ToLocalTime();
                     if (w.Prices == null) w.Prices = new List<PricePoint>();
                     foreach (var q in w.Prices) q.T = q.T.ToLocalTime();
+                    if (w.Shop != null) { w.Shop.Last = w.Shop.Last.ToLocalTime(); foreach (var o in w.Shop.Offers) o.Seen = o.Seen.ToLocalTime(); }
                 }
             }
             catch { }
@@ -430,6 +433,19 @@ namespace MyDashboard.VeilleApp
             Apply(w, p, true);
         }
 
+        /// <summary>Vérifie la page, puis les autres boutiques si c'est demandé et que c'est l'heure (« now » : tout de suite, au plus toutes les dix minutes).</summary>
+        public static List<WatchChange> CheckFull(Watch w, bool now)
+        {
+            var l = new List<WatchChange>();
+            if (w.Mode != "produit") { var c = Check(w); if (c != null) l.Add(c); }
+            if (w.Shop != null && (DateTime.Now - w.Shop.Last).TotalMinutes >= (now ? 10 : Shops.EveryMinutes))
+            {
+                try { var c = Shops.Refresh(w, false); if (c != null) l.Add(c); }
+                catch (Exception ex) { if (w.Mode == "produit") { w.Error = ex.Message; w.Fails++; w.LastCheck = DateTime.Now; } }
+            }
+            return l;
+        }
+
         /// <summary>Vérifie une page. Renvoie le changement (null si rien n'a changé ou en cas d'erreur).</summary>
         public static WatchChange Check(Watch w)
         {
@@ -510,14 +526,17 @@ namespace MyDashboard.VeilleApp
                         break;
                     }
             }
-            if (ch != null)
-            {
-                w.LastChange = ch.When;
-                if (ch.Alert) w.Unseen = true;
-                w.History.Insert(0, ch);
-                if (w.History.Count > 50) w.History.RemoveRange(50, w.History.Count - 50);
-            }
+            if (ch != null) Keep(w, ch);
             return ch;
+        }
+
+        /// <summary>Note un changement dans l'historique de la veille.</summary>
+        public static void Keep(Watch w, WatchChange ch)
+        {
+            w.LastChange = ch.When;
+            if (ch.Alert) w.Unseen = true;
+            w.History.Insert(0, ch);
+            if (w.History.Count > 50) w.History.RemoveRange(50, w.History.Count - 50);
         }
 
         /// <summary>
@@ -550,7 +569,7 @@ namespace MyDashboard.VeilleApp
             if (w.Prices != null && w.Prices.Count > 0) l.AddRange(w.Prices);
             else
             {
-                var hist = w.History.Where(c => c.After != null).OrderBy(c => c.When).ToList();
+                var hist = w.History.Where(c => c.After != null && (w.Mode == "produit" || c.Where == null)).OrderBy(c => c.When).ToList();
                 double a, b;
                 if (hist.Count > 0 && TryMoney(hist[0].Before, out a)) l.Add(new PricePoint { T = w.Added != DateTime.MinValue && w.Added < hist[0].When ? w.Added : hist[0].When.AddHours(-1), V = a });
                 foreach (var c in hist) if (TryMoney(c.After, out b)) l.Add(new PricePoint { T = c.When, V = b });
@@ -562,11 +581,12 @@ namespace MyDashboard.VeilleApp
         /// <summary>Ce qui s'affiche dans l'alerte.</summary>
         public static string Describe(Watch w, WatchChange c)
         {
-            if (w.Mode == "prix")
+            if (w.Mode == "prix" && c.Where != null) return "moins cher ailleurs : " + c.After + " chez " + c.Where + " (ta page : " + c.Before + ")";
+            if (w.Mode == "prix" || w.Mode == "produit")
             {
                 double a, b;
                 string arrow = TryMoney(c.Before, out a) && TryMoney(c.After, out b) ? (b < a ? " (baisse de " + Money(a - b) + ")" : " (hausse de " + Money(b - a) + ")") : "";
-                return c.Before + " → " + c.After + arrow;
+                return c.Before + " → " + c.After + arrow + (c.Where != null ? " chez " + c.Where : "");
             }
             if (w.Mode == "texte") return "« " + w.Text + " » " + (c.After == "présent" ? "est apparu" : "a disparu");
             if (w.Mode == "flux")
@@ -604,7 +624,7 @@ namespace MyDashboard.VeilleApp
         public static bool Due(Watch w, DateTime now)
         {
             if (w.Paused) return false;
-            int min = Math.Max(15, w.Minutes);
+            int min = Math.Max(w.Mode == "produit" ? Shops.EveryMinutes : 15, w.Minutes);
             if (w.Fails > 0) min = Math.Min(min * (1 << Math.Min(w.Fails, 4)), 24 * 60);   // site en panne : on espace
             return (now - w.LastCheck).TotalMinutes >= min;
         }
@@ -625,9 +645,9 @@ namespace MyDashboard.VeilleApp
                 if (todo.Count == 0) return 0;
                 foreach (var w in todo)
                 {
-                    var c = Check(w);
-                    if (c != null) changed++;
-                    if (c != null && c.Alert && Changed != null) Changed(w, c);
+                    var l = CheckFull(w, false);
+                    if (l.Count > 0) changed++;
+                    foreach (var c in l) if (c.Alert && Changed != null) Changed(w, c);
                     Thread.Sleep(1500);
                 }
                 Save();

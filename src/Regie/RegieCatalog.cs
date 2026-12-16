@@ -24,7 +24,8 @@ namespace MyDashboard.RegieApp
                             Salon = "salon", Personne = "personne", Stream = "stream", Mur = "mur", Msgs = "msgs", SrvList = "srvs",
                             Cadre = "cadre", Forme = "forme",
                             Onde = "onde", Anneaux = "anneaux", Mois = "mois", Progres = "progres", Compteur = "compteur", Tirage = "tirage", Ciel = "ciel", Ailleurs = "ailleurs",
-                            Lune = "lune", Soleil = "soleil", Diapo = "diapo", Liste = "liste", Pomodoro = "pomo", Rappel = "rappel", SemaineJeu = "semjeu", TopJeux = "topjeux", Derniere = "derniere";
+                            Lune = "lune", Soleil = "soleil", Diapo = "diapo", Liste = "liste", Pomodoro = "pomo", Rappel = "rappel", SemaineJeu = "semjeu", TopJeux = "topjeux", Derniere = "derniere",
+                            Prix = "prix", Score = "score", Roue = "roue", Habitude = "habitude", Gourmands = "gourmands", Clips = "clips", Anniv = "anniv", Heures = "heures", Reflexe = "reflexe";
 
         static WDef D(string kind, string title, string family, int w, int h) { return new WDef { Kind = kind, Title = title, Family = family, W = w, H = h }; }
 
@@ -46,6 +47,8 @@ namespace MyDashboard.RegieApp
             D(Lune, "Lune", "Temps", 4, 6), D(Soleil, "Soleil", "Temps", 7, 6), D(Pomodoro, "Concentration", "Temps", 5, 7), D(Rappel, "Rappel", "Temps", 7, 4),
             D(Liste, "Liste à cocher", "Infos", 7, 8), D(Diapo, "Diaporama", "Décor", 9, 8),
             D(SemaineJeu, "Temps de jeu par jour", "Jeu", 8, 6), D(TopJeux, "Mes jeux les plus joués", "Jeu", 7, 8), D(Derniere, "Dernière partie", "Jeu", 7, 4),
+            D(Prix, "Prix suivi", "Infos", 7, 5), D(Anniv, "Anniversaires", "Infos", 7, 6), D(Heures, "Météo des prochaines heures", "Infos", 10, 5), D(Habitude, "Habitude de la semaine", "Temps", 7, 4),
+            D(Score, "Tableau de score", "Jeu", 8, 5), D(Roue, "Roue à tourner", "Jeu", 6, 8), D(Reflexe, "Test de réflexes", "Jeu", 6, 4), D(Clips, "Mes dernières vidéos", "Jeu", 10, 6), D(Gourmands, "Programmes gourmands", "PC", 7, 7),
             D(Salon, "Qui est en vocal", "Discord", 6, 6), D(Personne, "Une personne du vocal", "Discord", 7, 3), D(Mur, "Tous les streams", "Discord", 14, 12), D(Stream, "Un stream", "Discord", 10, 9), D(Msgs, "Derniers messages", "Discord", 7, 6),
         };
 
@@ -102,7 +105,7 @@ namespace MyDashboard.RegieApp
                 case Salon: return Get(b, "vus") == "parle" ? "Qui parle" : "Qui est en vocal";
                 case Personne: return Get(b, "pn").Length > 0 ? "Vocal : " + Get(b, "pn") : "Une personne du vocal";
                 case Compteur: return Get(b, "nom").Length > 0 ? "Compteur : " + OneLine(Get(b, "nom")) : "Compteur";
-                case Liste: case Rappel: return Get(b, "nom").Length > 0 ? Def(kind).Title + " : " + OneLine(Get(b, "nom")) : Def(kind).Title;
+                case Liste: case Rappel: case Score: case Habitude: return Get(b, "nom").Length > 0 ? Def(kind).Title + " : " + OneLine(Get(b, "nom")) : Def(kind).Title;
                 case Ailleurs: return "Heure : " + ZoneName(Get(b, "z", "Eastern Standard Time"));
                 case Disque: return "Espace libre " + Get(b, "d", "C") + ":";
                 case Groupe: return Get(b, "titre").Length > 0 ? "Groupe : " + Get(b, "titre") : "Groupe";
@@ -203,6 +206,16 @@ namespace MyDashboard.RegieApp
             l.Add(P(SemaineJeu, "Temps de jeu par jour", "Jeu", "Tes sept derniers jours en barres, d'après « Pourquoi ça lag ? »"));
             l.Add(P(TopJeux, "Mes jeux les plus joués", "Jeu", "Le classement de la semaine, du mois ou depuis le début"));
             l.Add(P(Derniere, "Dernière partie", "Jeu", "À quoi tu as joué, combien de temps, et si ça a lagué"));
+            l.Add(P(Prix, "Prix suivi", "Infos", "Un prix de ta Veille de sites : la courbe, et la boutique la moins chère"));
+            l.Add(P(Heures, "Météo des prochaines heures", "Infos", "Température heure par heure et risque de pluie (open-meteo.com)"));
+            l.Add(P(Anniv, "Anniversaires", "Infos", "Les prochains de ta liste, avec l'âge si tu mets l'année"));
+            l.Add(P(Habitude, "Habitude de la semaine", "Temps", "Une pastille par jour, et le nombre de jours d'affilée", "nom", "Sport"));
+            l.Add(P(Score, "Tableau de score", "Jeu", "Les points entre potes : un clic ajoute, un clic droit enlève"));
+            l.Add(P(Roue, "Roue à tourner", "Jeu", "Elle tourne et choisit pour vous : un jeu, une carte, qui paie"));
+            l.Add(P(Reflexe, "Test de réflexes", "Jeu", "Clique dès que ça passe au vert. Il garde ton record"));
+            l.Add(P(Clips, "Mes dernières vidéos", "Jeu", "Les images de tes clips et enregistrements du module Capture. Un clic les lance"));
+            l.Add(P(Gourmands, "Qui occupe le processeur", "PC", "Les programmes qui travaillent le plus en ce moment"));
+            l.Add(P(Gourmands, "Qui prend la mémoire", "PC", "Les programmes qui prennent le plus de mémoire", "m", "ram"));
             foreach (var sk in new[] { "|Étoiles", "part|Constellation", "aur|Aurore", "vag|Vagues", "bul|Bulles", "neige|Neige", "pluie|Pluie" })
                 l.Add(P(Ciel, "Fond animé : " + sk.Split('|')[1].ToLowerInvariant(), "Décor", "Un décor qui bouge doucement. Il peut passer derrière les widgets", "s", sk.Split('|')[0]));
             return l;
@@ -249,6 +262,15 @@ namespace MyDashboard.RegieApp
                 case Rappel: return new List<OptDef> { O("nom", "Rappel", "text", "Bois un coup, étire-toi, regarde au loin…"), O("min", "Rythme", "choice", null, "20|20 minutes", "30|30 minutes", "45|45 minutes", "|Toutes les heures", "90|1 h 30", "120|2 heures", "180|3 heures"), O("quand", "Quand", "choice", null, "|Tout le temps", "jeu|Seulement pendant une partie suivie"), O("son", "Sonnerie", "choice", null, "|Avec", "0|Sans, juste le message") };
                 case Liste: return new List<OptDef> { O("nom", "Titre", "text", "À faire, Courses, Wipe…"), O("raz", "Chaque matin", "choice", null, "|Garder ce qui est coché", "jour|Tout décocher") };
                 case Diapo: return new List<OptDef> { O("dos", "Dossier d'images", "folder"), O("t", "Changer d'image", "choice", null, "10|Toutes les 10 secondes", "|Toutes les 30 secondes", "60|Chaque minute", "300|Toutes les 5 minutes", "1800|Toutes les 30 minutes"), O("ord", "Ordre", "choice", null, "|Au hasard", "nom|Par nom de fichier"), O("cadr", "Cadrage", "choice", null, "|Remplit tout le widget", "1|Image entière") };
+                case Prix: return new List<OptDef> { O("vw", "Prix", "pick:veille", "Ceux que tu suis dans « Veille de sites ». Sans choix : le premier.") };
+                case Heures: return new List<OptDef> { O("ville", "Ville", "text"), O("n", "Durée", "choice", null, "|12 heures", "24|24 heures", "48|Deux jours") };
+                case Anniv: return new List<OptDef> { O("liste", "Anniversaires", "text", "Séparés par des virgules : Léa 12/03, Max 04/11/1998. L'année est facultative.") };
+                case Habitude: return new List<OptDef> { O("nom", "Habitude", "text", "Sport, lecture, se coucher tôt…") };
+                case Score: return new List<OptDef> { O("nom", "Titre", "text", "Facultatif"), O("eq", "Noms", "text", "De deux à six, séparés par des virgules : Kévin, Léa, Max"), O("pts", "Points", "text", "Dans le même ordre. Mets 0 pour repartir de zéro.") };
+                case Roue: return new List<OptDef> { O("liste", "Les choix", "text", "Séparés par des virgules : Rust, CS2, Valheim") };
+                case Reflexe: return new List<OptDef> { O("best", "Record (en millisecondes)", "text", "Vide pour l'effacer.") };
+                case Clips: return new List<OptDef> { O("quoi", "Afficher", "choice", null, "|Les clips et les enregistrements", "clips|Les clips seulement") };
+                case Gourmands: return new List<OptDef> { O("m", "Mesure", "choice", null, "|Processeur", "ram|Mémoire") };
                 case SemaineJeu: return new List<OptDef> { O("j", "Période", "choice", null, "|7 jours", "14|14 jours", "30|30 jours") };
                 case TopJeux: return new List<OptDef> { O("p", "Période", "choice", null, "|7 jours", "mois|30 jours", "tout|Depuis le début") };
                 case Compteur: return new List<OptDef> { O("nom", "Nom", "text", "Victoires, morts, cafés…"), O("n", "Valeur", "text", "Mets 0 pour le remettre à zéro.") };

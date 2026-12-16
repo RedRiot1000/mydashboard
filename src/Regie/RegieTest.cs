@@ -641,6 +641,22 @@ var auto = new Config { AutoLayout = true, LayoutGame = new List<BlockPlace> { n
                 string st9 = json.Serialize(Share.Import(Share.Export(sl9)));
                 check(st9.Contains("soleil#") && st9.Contains("liste#") && !st9.Contains("45.76") && !st9.Contains("SECRET"), "Partage : ni ta ville, ni ta liste, ni ton dossier d'images");
 
+                // ---------------- prix, score, roue, habitude, anniversaires, météo des heures
+                var sc5 = RegieBoard.ScoreOf("Kévin, Léa ,, Max", "3,x"); var se5 = RegieBoard.ScoreOf("", "");
+                check(sc5.Count == 3 && sc5[0].Value == 3 && sc5[1].Value == 0 && sc5[1].Key == "Léa" && sc5[2].Value == 0 && se5.Count == 2 && RegieBoard.ScoreOf("a,b", "0").All(z5 => z5.Value == 0), "Score : noms et points lus, deux équipes au moins, 0 remet tout à zéro");
+                check(RegieBoard.WheelAt(0, 4) == 0 && RegieBoard.WheelAt(10, 4) == 3 && RegieBoard.WheelAt(350, 4) == 0 && RegieBoard.WheelAt(100, 4) == 2 && RegieBoard.WheelAt(-80, 4) == 0 && RegieBoard.WheelAt(5, 0) == -1, "Roue : la part sous la flèche est la bonne");
+                var hd5 = RegieBoard.HabitDays("2026-12-14,2026-12-15,n'importe quoi,2026-12-12");
+                check(hd5.Count == 3 && RegieBoard.Streak(hd5, new DateTime(2026, 12, 15)) == 2 && RegieBoard.Streak(hd5, new DateTime(2026, 12, 16)) == 2 && RegieBoard.Streak(hd5, new DateTime(2026, 12, 17)) == 0, "Habitude : la série tient tant que la journée n'est pas finie");
+                var bd5 = RegieBoard.ParseBirthdays("Léa 12/03, Jean-Max : 29/02/2000; Raté 31/02, x, Max 4/11");
+                check(bd5.Count == 3 && bd5[1].Name == "Jean-Max" && bd5[1].Year == 2000 && bd5[1].Next(new DateTime(2026, 2, 1)) == new DateTime(2026, 2, 28) && bd5[1].Next(new DateTime(2028, 1, 1)) == new DateTime(2028, 2, 29) && bd5[0].Next(new DateTime(2026, 3, 12)) == new DateTime(2026, 3, 12) && bd5[0].Next(new DateTime(2026, 3, 13)).Year == 2027, "Anniversaires : dates lues, 29 février compris, le jour même compte");
+                var wh5 = RegieBoard.ParseHours("{\"hourly\":{\"time\":[\"2026-12-16T08:00\",\"2026-12-16T09:00\",\"2026-12-16T10:00\",\"2026-12-16T11:00\"],\"temperature_2m\":[1.2,2.6,3,null],\"weather_code\":[0,61,3,3],\"precipitation_probability\":[0,70,null,5]}}", new DateTime(2026, 12, 16, 9, 40, 0));
+                check(wh5.Count == 2 && wh5[0].At.Hour == 9 && wh5[0].Temp == 3 && wh5[0].Rain == 70 && wh5[1].Rain == 0, "Météo des heures : part de l'heure en cours, s'arrête à un trou");
+                check(RegieBoard.ReflexWord(214) == "Très rapide" && RegieBoard.ReflexWord(900) == "Va te coucher", "Réflexes : le mot suit le temps");
+                var pv5 = Blocks.Normalize(null); foreach (var q5 in pv5.Where(x5 => Blocks.OnGrid(x5.Id))) q5.Hidden = true;
+                foreach (var kv5 in new[] { "anniv|liste", "roue|liste", "score|eq", "heures|ville", "prix|vw", "habitude|js" }) Blocks.Show(pv5, Blocks.Add(pv5, kv5.Split('|')[0], new Dictionary<string, string> { { kv5.Split('|')[1], "SECRET" } }).Id);
+                string se6 = json.Serialize(Share.Import(Share.Export(pv5)));
+                check(se6.Contains("anniv#") && se6.Contains("habitude#") && !se6.Contains("SECRET"), "Partage : ni tes anniversaires, ni tes potes, ni ta ville, ni tes prix");
+
                 // ---------------- notes de mise à jour
                 var nt9 = Changelog.Parse("# x\n## 1.2.3 — 4 mai\n> En bref.\n\n### Nouveau\n- **Un.** deux\n  - détail\n## 1.2.2 — 3 mai\n- **Vieux titre.** Suite\n- autre chose\n");
                 check(nt9.Count == 2 && nt9[0].Short == "En bref." && string.Join(",", nt9[0].Lines.Select(x8 => x8.Level)) == "0,1,2" && nt9[1].Short == "Vieux titre  ·  autre chose", "Notes de mise à jour : résumé, genres et détail sont reconnus");

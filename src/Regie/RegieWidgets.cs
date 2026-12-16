@@ -235,6 +235,15 @@ namespace MyDashboard.RegieApp
                 case Widgets.SemaineJeu: return BuildWeekPlay(b);
                 case Widgets.TopJeux: return BuildTopGames(b);
                 case Widgets.Derniere: return BuildLastGame(b);
+                case Widgets.Prix: return BuildPrice(b);
+                case Widgets.Score: return BuildScore(b);
+                case Widgets.Roue: return BuildWheel(b);
+                case Widgets.Habitude: return BuildHabit(b);
+                case Widgets.Gourmands: return BuildEaters(b);
+                case Widgets.Clips: return BuildClips(b);
+                case Widgets.Anniv: return BuildBirthdays(b);
+                case Widgets.Heures: return BuildHours(b);
+                case Widgets.Reflexe: return BuildReflex(b);
             }
             return new Widget { Place = b, View = Shell_(new TextBlock { Text = b.Id, Foreground = Ui.Dim }) };
         }
@@ -254,7 +263,8 @@ namespace MyDashboard.RegieApp
                 case Widgets.Personne: return Widgets.Get(b, "qui").Length == 0;
                 case Widgets.Serveur: return Widgets.Get(b, "srv").Length == 0;
                 case Widgets.Note: return Widgets.Get(b, "note").Length == 0;
-                case Widgets.Meteo: return Widgets.Get(b, "ville").Length == 0;
+                case Widgets.Meteo: case Widgets.Heures: return Widgets.Get(b, "ville").Length == 0;
+                case Widgets.Anniv: case Widgets.Roue: return Widgets.Get(b, "liste").Length == 0;
                 case Widgets.Rebours: return Widgets.Get(b, "date").Length == 0;
                 case Widgets.Alarme: return Widgets.Get(b, "h").Length == 0;
                 case Widgets.Texte: return Widgets.Get(b, "nom").Length == 0;
@@ -1036,21 +1046,31 @@ namespace MyDashboard.RegieApp
             return "";
         }
 
+        /// <summary>Où est cette ville (open-meteo.com, sans compte) : seul son nom est envoyé. Faux si elle est inconnue.</summary>
+        static bool FindTown(string city, out string lat, out string lon, out string name)
+        {
+            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+            lat = lon = null; name = city;
+            using (var wc = new WebClient { Encoding = System.Text.Encoding.UTF8 })
+            {
+                var geo = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(wc.DownloadString("https://geocoding-api.open-meteo.com/v1/search?count=1&language=fr&name=" + Uri.EscapeDataString(city)));
+                object res;
+                if (!geo.TryGetValue("results", out res) || !(res is System.Collections.ArrayList) || ((System.Collections.ArrayList)res).Count == 0) return false;
+                var place = (Dictionary<string, object>)((System.Collections.ArrayList)res)[0];
+                lat = Convert.ToDouble(place["latitude"], CultureInfo.InvariantCulture).ToString("0.###", CultureInfo.InvariantCulture);
+                lon = Convert.ToDouble(place["longitude"], CultureInfo.InvariantCulture).ToString("0.###", CultureInfo.InvariantCulture);
+                name = Convert.ToString(place["name"]);
+                return true;
+            }
+        }
+
         /// <summary>Météo d'une ville par open-meteo.com (sans compte) : seul le nom de la ville est envoyé.</summary>
         static Forecast FetchWeather(string city)
         {
-            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-            var ser = new JavaScriptSerializer();
+            string lat, lon, name;
+            if (!FindTown(city, out lat, out lon, out name)) return new Forecast { Now = "?", Sky = "Ville introuvable", City = city };
             using (var wc = new WebClient { Encoding = System.Text.Encoding.UTF8 })
-            {
-                var geo = ser.Deserialize<Dictionary<string, object>>(wc.DownloadString("https://geocoding-api.open-meteo.com/v1/search?count=1&language=fr&name=" + Uri.EscapeDataString(city)));
-                object res;
-                if (!geo.TryGetValue("results", out res) || !(res is System.Collections.ArrayList) || ((System.Collections.ArrayList)res).Count == 0) return new Forecast { Now = "?", Sky = "Ville introuvable", City = city };
-                var place = (Dictionary<string, object>)((System.Collections.ArrayList)res)[0];
-                string lat = Convert.ToDouble(place["latitude"], CultureInfo.InvariantCulture).ToString("0.###", CultureInfo.InvariantCulture);
-                string lon = Convert.ToDouble(place["longitude"], CultureInfo.InvariantCulture).ToString("0.###", CultureInfo.InvariantCulture);
-                return ParseForecast(wc.DownloadString("https://api.open-meteo.com/v1/forecast?timezone=auto&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min&forecast_days=5&latitude=" + lat + "&longitude=" + lon), Convert.ToString(place["name"]));
-            }
+                return ParseForecast(wc.DownloadString("https://api.open-meteo.com/v1/forecast?timezone=auto&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min&forecast_days=5&latitude=" + lat + "&longitude=" + lon), name);
         }
 
         public class WeatherDay { public DateTime Day; public int Code, Min, Max; }

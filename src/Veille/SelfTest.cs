@@ -174,6 +174,55 @@ namespace MyDashboard.VeilleApp
                 check(Watcher.Apply(wf, Watcher.Parse(atomShort), false) == null && Watcher.Apply(wf, Watcher.Parse(atom2), false) == null, "Entrées sorties du flux puis revenues : pas de fausse alerte");
                 check(Watcher.Apply(wf, Watcher.Parse(Page("1", "1", "x", 1)), false) == null && wf.Error != null, "Le flux devient une page ordinaire : erreur signalée, pas d'alerte");
 
+                // ---------------------------------------------------------------- le même produit ailleurs (pages inventées, aucun réseau)
+                check(Shops.Num("1 227,66 €") == 1227.66 && Shops.Num("268,99€") == 268.99 && Shops.Num("1.299,00 €") == 1299 && Shops.Num("rien") <= 0, "Prix lus : milliers, virgule, rien");
+                Func<string, string, int> mt = Shops.Match;
+                check(mt("Sony WH-1000XM5", "Casque audio Sony WH1000XM5 NOIR Bluetooth") == 2, "Même produit malgré le tiret et la couleur");
+                check(mt("Sony WH-1000XM5", "Sony WH-1000XM4 Noir") == 0, "Autre modèle : écarté");
+                check(mt("Sony WH-1000XM5", "Okuli Coussinets pour Sony WH-1000XM5 - Noir") < 2 && mt("Dyson V8 Absolute", "Filtres HEPA pour aspirateur Dyson V8 Absolute") < 2 && mt("PlayStation 5 Slim", "Sony PlayStation 5 Slim Vertical Stand") < 2, "Accessoires : jamais pris pour le produit");
+                check(mt("Logitech G915 TKL", "Logitech G G915 TKL clavier") == 2 && mt("Logitech G915 TKL", "Logitech G915 X Lightspeed TKL") < 2 && mt("Logitech G915 TKL", "Logitech G - G915 TKL X") < 2, "G915 et G915 X ne sont pas confondus");
+                check(mt("ASUS Prime Radeon RX 9070 XT", "ASUS Prime Radeon RX 9070 XT OC Edition 16GB") == 2 && mt("ASUS Prime Radeon RX 9070 XT", "ASUS Prime Radeon RX 9070 GRE OC") < 2, "9070 XT et 9070 GRE ne sont pas confondues");
+
+                string card = "<p class=\"product-category\">11 e-boutiques</p><h4 class=\"product-name\"> <a onclick=\"ia(1);\" href=\"/comparateur-de-prix-Casque/x.html\" >SONY Casque WH1000XM5 Noir </a></h4><p class=\"product-price\">269,79€</p>";
+                var cl = Shops.ComparatorList(card);
+                check(cl.Count == 1 && cl[0].Price == 269.79 && cl[0].Title == "SONY Casque WH1000XM5 Noir" && cl[0].Url == "https://www.achatmoinscher.com/comparateur-de-prix-Casque/x.html", "Comparateur : liste des fiches lue");
+                Func<string, string, string, string> shopHtml = (site, pr, all) => "<form method=\"post\" action=\"/voir_produit.php\"><span class=\"site\"><img class=\"lazy\" alt=\"" + site + "\"/></span><p class=\"prix\">" + pr + "</p><p class=\"text-dark h6 liv_incl\">" + all + " livraison incluse</p></form><h3 class=\"titreMarchand\"> Sony WH-1000XM5</h3>";
+                var cs = Shops.ComparatorShops(shopHtml("darty", "269,99€", "269,99€") + shopHtml("Fnac", "209,00€", "217,29€"), "x", "https://exemple.test/");
+                check(cs.Count == 2 && cs[0].Site == "Darty" && cs[0].Ship == 0 && cs[1].Ship == 8.29 && cs[1].Total() == 217.29, "Comparateur : boutiques, prix et livraison lus");
+                string real = Convert.ToBase64String(Encoding.UTF8.GetBytes("https%3a%2f%2fwww.amazon.fr%2fdp%2fX1")).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+                var bi = Shops.Bing("<div data-offerId=\"1\"><a href=\"https://www.bing.com/aclick?ld=a&amp;u=" + real + "&amp;n=1\"><div class=\"br-offTtl b\"><span title=\"Sony WH-1000XM5\">Sony…</span></div><div class=\"br-price\">268,99 €</div><span class=\"br-offSlrTxt\">Amazon FR</span></a></div>");
+                check(bi.Count == 1 && bi[0].Site == "Amazon" && bi[0].Price == 268.99 && bi[0].Url == "https://www.amazon.fr/dp/X1", "Bing Shopping : boutique, prix et vraie adresse (sans passer par la publicité)");
+                check(Shops.RealLink("https://exemple.test/a?u=pas-du-base64!") == "https://exemple.test/a?u=pas-du-base64!", "Lien bizarre : laissé tel quel");
+                var le = Shops.Leclerc("<article data-x=\"1\" data-product-card class=\"c\"><a tabindex=\"0\" href=\"/fp/abc?offerId=2\" class=\"t\" title=\"Logitech G915\">L</a><span>Prix barré 210,39€, nouveau prix 187,89€, remise</span></article>");
+                check(le.Count == 1 && le[0].Price == 187.89 && le[0].Url == "https://www.e.leclerc/fp/abc?offerId=2", "Leclerc : le nouveau prix, pas le prix barré");
+                check(Shops.ComparatorList("<html>").Count + Shops.ComparatorShops("", "", "").Count + Shops.Bing(null).Count + Shops.Leclerc("x").Count + Shops.Ldlc("", "a", "b").Count + Shops.Alternate("").Count + Shops.DenicheurShops("", "").Count == 0, "Page vide ou changée : rien, sans erreur");
+
+                Func<string, string, double, ShopOffer> offer = (src, site, v) => new ShopOffer { Source = src, Site = site, Title = "Sony WH-1000XM5", Price = v, Ship = 0, Url = "https://exemple.test/", Sure = true, Seen = t0 };
+                var rk = Shops.Rank("Sony WH-1000XM5", new List<ShopOffer> { offer("Bing Shopping", "Fnac", 209), offer("Bing Shopping", "Boutique Inconnue", 99), offer("achatmoinscher.com", "Rebuy Boutique", 150) });
+                check(rk.First(x => x.Site == "Fnac").Sure && !rk.First(x => x.Site == "Boutique Inconnue").Sure && rk.First(x => x.Site == "Rebuy Boutique").Note.StartsWith("occasion"), "Vendeur inconnu et occasion : à vérifier, pas comptés d'office");
+                var none = new List<string>();
+                var sw = new Watch { Mode = "produit", Name = "Casque", Shop = new ShopSearch { Query = "Sony WH-1000XM5" } };
+                var sc0 = Shops.Update(sw, new List<ShopOffer> { offer("LDLC", "LDLC", 280), offer("Alternate", "Alternate", 270) }, none, true, t0);
+                check(sc0 == null && sw.Number == 270 && Shops.Good(sw).Count == 2, "Produit : premier relevé sans alerte, le moins cher gardé");
+                var sc1 = Shops.Update(sw, new List<ShopOffer> { offer("LDLC", "LDLC", 240), offer("Alternate", "Alternate", 270) }, none, false, t0.AddHours(12));
+                check(sc1 != null && sc1.Alert && sc1.Where == "LDLC" && sw.Number == 240 && sw.Unseen && Watcher.Describe(sw, sc1).EndsWith("chez LDLC"), "Baisse dans une boutique : alerte avec son nom (" + (sc1 == null ? "rien" : Watcher.Describe(sw, sc1)) + ")");
+                var sc2 = Shops.Update(sw, new List<ShopOffer> { offer("Alternate", "Alternate", 270) }, new List<string> { "LDLC" }, false, t0.AddHours(24));
+                check(sc2 == null && sw.Number == 240 && sw.Error == null, "Un site en panne : son dernier prix est gardé, pas de fausse hausse");
+                var sc3 = Shops.Update(sw, new List<ShopOffer> { offer("LDLC", "LDLC", 260) }, none, false, t0.AddHours(36));
+                check(sc3 != null && !sc3.Alert && sw.Number == 260, "Le prix remonte : noté sans alerte");
+                sw.Shop.No.Add(offer("LDLC", "LDLC", 1).Key()); sw.Shop.Offers.Add(offer("Alternate", "Alternate", 300)); Shops.Recount(sw);
+                check(sw.Number == 300 && Shops.Good(sw).All(x => x.Site != "LDLC"), "« Ce n'est pas lui » : la boutique ne compte plus");
+                Shops.Update(sw, new List<ShopOffer>(), none, false, t0.AddHours(48));
+                check(sw.Number == 300 && sw.Error != null, "Plus vendu nulle part : dernier prix gardé, et c'est dit");
+
+                var pwatch = new Watch { Mode = "prix", Name = "Casque", Value = "300,00 €", Number = 300, Shop = new ShopSearch { Query = "Sony WH-1000XM5" } };
+                check(Shops.Update(pwatch, new List<ShopOffer> { offer("LDLC", "LDLC", 299.5) }, none, false, t0) == null, "Moins d'un euro d'écart : pas dérangé pour rien");
+                var e1 = Shops.Update(pwatch, new List<ShopOffer> { offer("LDLC", "LDLC", 250) }, none, false, t0);
+                check(e1 != null && e1.Alert && pwatch.Number == 300 && Watcher.Describe(pwatch, e1).StartsWith("moins cher ailleurs : 250"), "Page suivie, moins cher ailleurs : " + (e1 == null ? "rien" : Watcher.Describe(pwatch, e1)));
+                check(Shops.Update(pwatch, new List<ShopOffer> { offer("LDLC", "LDLC", 250) }, none, false, t0) == null, "Même bonne affaire : annoncée une seule fois");
+                pwatch.Below = 200;
+                check(Shops.Update(pwatch, new List<ShopOffer> { offer("LDLC", "LDLC", 220) }, none, false, t0) == null && Shops.Update(pwatch, new List<ShopOffer> { offer("LDLC", "LDLC", 190) }, none, false, t0) != null, "Avec un seuil : prévenu seulement en dessous");
+
                 if (!string.IsNullOrEmpty(url))
                 {
                     var t = DateTime.Now;

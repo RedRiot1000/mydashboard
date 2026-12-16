@@ -576,6 +576,9 @@ namespace MyDashboard.RegieApp
                     case "pick:note":
                         if (!still) foreach (var p in NotesApp.Store.Sorted(NotesApp.Store.Pages).Where(x => !x.IsBoard).Take(40)) l.Add(new KeyValuePair<string, string>(p.Id, string.IsNullOrEmpty(p.Title) ? "Sans titre" : p.Title));
                         break;
+                    case "pick:veille":
+                        if (!still) lock (VeilleApp.Watcher.All) foreach (var vw in VeilleApp.Watcher.All.Where(x => x.Mode == "prix" || x.Mode == "produit")) l.Add(new KeyValuePair<string, string>(vw.Id, vw.Name ?? "Sans nom"));
+                        break;
                     case "pick:membre":
                         foreach (var r in members.Values.Where(x => x.Data != null && (discord == null || x.Data.Id != discord.SelfId))) l.Add(new KeyValuePair<string, string>(r.Data.Id, r.Data.Name));
                         // ceux déjà choisis dans un widget gardent leur nom même absents

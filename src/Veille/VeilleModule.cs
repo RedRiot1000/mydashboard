@@ -18,7 +18,7 @@ namespace MyDashboard.VeilleApp
         VeillePage page;
         public override string Id { get { return "veille"; } }
         public override string Title { get { return "Veille de sites"; } }
-        public override string Blurb { get { return "Prévient quand une page change : un prix qui baisse, un produit de retour, une annonce."; } }
+        public override string Blurb { get { return "Prévient quand une page change ou qu'un prix baisse, et cherche le même produit moins cher ailleurs."; } }
         public override string Glyph { get { return ""; } }
         public override Color[] Colors { get { return VeillePage.Palette; } }
         protected override FrameworkElement Build() { page = new VeillePage(Shell.Current.Still); return page; }
@@ -34,7 +34,7 @@ namespace MyDashboard.VeilleApp
             {
                 if (Shell.Current == null) return;
                 var text = Watcher.Describe(w, c);
-                if (w.Mode == "prix" && w.Below > 0) text += " · sous ton seuil de " + Watcher.Money(w.Below);
+                if ((w.Mode == "prix" || w.Mode == "produit") && w.Below > 0) text += " · sous ton seuil de " + Watcher.Money(w.Below);
                 Shell.Current.Notify(w.Name, text, Id);
                 if (page != null) page.Refresh();
             }));
@@ -47,11 +47,11 @@ namespace MyDashboard.VeilleApp
             List<Watch> l; lock (Watcher.All) l = Watcher.All.ToList();
             if (l.Count == 0) return null;
             int news = l.Count(w => w.Unseen);
-            return new HomeStatus(l.Count + " page" + (l.Count > 1 ? "s" : "") + " surveillée" + (l.Count > 1 ? "s" : "") + (news > 0 ? " · " + news + " changement" + (news > 1 ? "s" : "") + " à voir" : ""), news > 0 ? HomeStatus.Tone.Warn : HomeStatus.Tone.Good);
+            return new HomeStatus(l.Count + (l.Any(w => w.Mode == "produit") ? (l.Count > 1 ? " veilles" : " veille") : " page" + (l.Count > 1 ? "s" : "") + " surveillée" + (l.Count > 1 ? "s" : "")) + (news > 0 ? " · " + news + " changement" + (news > 1 ? "s" : "") + " à voir" : ""), news > 0 ? HomeStatus.Tone.Warn : HomeStatus.Tone.Good);
         }
     }
 
-    public class VeillePage : Grid
+    public partial class VeillePage : Grid
     {
         public static readonly Color[] Palette = { Modules.C("#0E7490"), Modules.C("#06B6D4"), Modules.C("#22D3EE") };
         static readonly Color Green = Modules.C("#34D399"), Red = Modules.C("#F87171"), Amber = Modules.C("#FBBF24");
@@ -73,12 +73,12 @@ namespace MyDashboard.VeilleApp
             titleRow.Children.Add(Ui.GlyphTile("", 42, 20, 13, Palette));
             var tt = new StackPanel { Margin = new Thickness(13, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             tt.Children.Add(Ui.Text("Veille de sites", 22, FontWeights.Bold, "Text", new Thickness(0)));
-            tt.Children.Add(Ui.Text("Prévenu quand une page change", 12, FontWeights.Normal, "FaintText", new Thickness(0, -2, 0, 0)));
+            tt.Children.Add(Ui.Text("Prévenu quand une page change, ou quand un produit est moins cher ailleurs", 12, FontWeights.Normal, "FaintText", new Thickness(0, -2, 0, 0)));
             titleRow.Children.Add(tt);
             DockPanel.SetDock(titleRow, Dock.Top); outer.Children.Add(titleRow);
             content.Children.Add(addBox);
             content.Children.Add(listBox);
-            var note = Ui.Text("MyDashboard vérifie les pages tant qu'il est ouvert (réduit près de l'horloge, ça suffit), sans jamais aller plus vite qu'une fois par quart d'heure par page. Il lit la page comme un navigateur, sans compte ni connexion : une page qui demande d'être connecté, ou qui s'affiche entièrement en JavaScript, peut ne pas marcher.", 11.5, FontWeights.Normal, "FaintText", new Thickness(4, 4, 0, 0));
+            var note = Ui.Text("MyDashboard vérifie les pages tant qu'il est ouvert (réduit près de l'horloge, ça suffit), sans jamais aller plus vite qu'une fois par quart d'heure par page, et deux fois par jour pour chercher un produit. Il lit la page comme un navigateur, sans compte ni connexion : une page qui demande d'être connecté, ou qui s'affiche entièrement en JavaScript, peut ne pas marcher.", 11.5, FontWeights.Normal, "FaintText", new Thickness(4, 4, 0, 0));
             note.TextWrapping = TextWrapping.Wrap;
             content.Children.Add(note);
             outer.Children.Add(new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
@@ -159,6 +159,7 @@ namespace MyDashboard.VeilleApp
         /// <summary>Ce que « Ouvrir » montre : pour un flux, la nouveauté pas encore vue, sinon la page d'origine (jamais le fichier du flux).</summary>
         static string OpenTarget(Watch w)
         {
+            if (w.Mode == "produit") { var b = Shops.Good(w).FirstOrDefault(); if (b != null) return b.Url; }
             if (w.Mode == "flux")
             {
                 var last = w.History.FirstOrDefault();
@@ -180,19 +181,23 @@ namespace MyDashboard.VeilleApp
         {
             addBox.Children.Clear();
             var sp = new StackPanel();
+            bool product = kind == "produit";
+            var kinds = Chips("vw-kind", new[] { new[] { "page", "Une page" }, new[] { "produit", "Un produit, au meilleur prix" } }, kind, v => { if (kind == v) return; kind = v; info = null; draft = null; preset = null; Dispatcher.BeginInvoke(new Action(BuildAdd)); });
+            kinds.Margin = new Thickness(0, 0, 0, 8); kinds.IsEnabled = !reading; sp.Children.Add(kinds);
             var line = new DockPanel();
-            var go = Ui.Button("Primary", Ui.IconLabel("", "Lire la page"), ReadPage); go.Margin = new Thickness(0, 0, 0, 6); go.IsEnabled = !still && !reading;
+            var go = product ? Ui.Button("Primary", Ui.IconLabel("\uE721", "Chercher les prix"), FindProduct) : Ui.Button("Primary", Ui.IconLabel("", "Lire la page"), ReadPage); go.Margin = new Thickness(0, 0, 0, 6); go.IsEnabled = !still && !reading;
             DockPanel.SetDock(go, Dock.Right); line.Children.Add(go);
-            var f = Field("Colle l'adresse de la page (https://…)", url, 0, v => url = v.Trim());
+            var f = Field(product ? "Nom du produit (marque et modèle), ou adresse de sa page" : "Colle l'adresse de la page (https://…)", url, 0, v => url = v.Trim());
             f.HorizontalAlignment = HorizontalAlignment.Stretch; f.Margin = new Thickness(0, 0, 8, 6);
-            f.KeyDown += (s, e) => { if (e.Key == Key.Enter) ReadPage(); };
+            f.KeyDown += (s, e) => { if (e.Key == Key.Enter) { if (product) FindProduct(); else ReadPage(); } };
             line.Children.Add(f);
             sp.Children.Add(line);
-            addStatus = Small(reading ? "Lecture de la page…" : "");
+            addStatus = Small(reading ? (product ? "Recherche dans les boutiques… (une dizaine de secondes)" : "Lecture de la page…") : "");
             if (!reading) addStatus.Visibility = Visibility.Collapsed;
             sp.Children.Add(addStatus);
-            if (info != null && draft != null) sp.Children.Add(BuildSetup());
-            addBox.Children.Add(Section("Surveiller une page", info == null ? "Une fiche produit, une page d'annonces, un site d'actualité… ou colle la page d'un projet GitHub, la fiche Steam d'un jeu, un mod Factorio ou du Workshop, un flux RSS : MyDashboard suit alors ses nouveautés." : null, sp));
+            if (product && draft != null) sp.Children.Add(BuildProduct());
+            else if (info != null && draft != null) sp.Children.Add(BuildSetup());
+            addBox.Children.Add(Section(product ? "Suivre un produit" : "Surveiller une page", product ? (draft != null ? null : "MyDashboard cherche le même produit dans d'autres boutiques, compte la livraison quand elle est connue, et te prévient quand c'est moins cher.") : info == null ? "Une fiche produit, une page d'annonces, un site d'actualité… ou colle la page d'un projet GitHub, la fiche Steam d'un jeu, un mod Factorio ou du Workshop, un flux RSS : MyDashboard suit alors ses nouveautés." : null, sp));
         }
 
         void Status(string text) { addStatus.Text = text; addStatus.Foreground = new SolidColorBrush(Red); addStatus.Visibility = Visibility.Visible; }
@@ -385,7 +390,7 @@ namespace MyDashboard.VeilleApp
             var del = Ui.Button("Ghost", Ui.IconLabel("", ""), () => Remove(w)); del.ToolTip = "Arrêter de surveiller cette page";
             foreach (var b in new[] { check, openB, pause, del }) { b.IsEnabled = !still; acts.Children.Add(b); }
             DockPanel.SetDock(acts, Dock.Right); top.Children.Add(acts);
-            var ic = Ui.GlyphTile(w.Mode == "prix" ? "" : w.Mode == "texte" ? "" : w.Mode == "flux" ? "\uE789" : "", 38, 17, 11, Palette); ic.Margin = new Thickness(0, 0, 12, 0); ic.VerticalAlignment = VerticalAlignment.Top;
+            var ic = Ui.GlyphTile(w.Mode == "produit" ? "\uE7BF" : w.Mode == "prix" ? "" : w.Mode == "texte" ? "" : w.Mode == "flux" ? "\uE789" : "", 38, 17, 11, Palette); ic.Margin = new Thickness(0, 0, 12, 0); ic.VerticalAlignment = VerticalAlignment.Top;
             if (w.Paused) ic.Opacity = 0.4;
             DockPanel.SetDock(ic, Dock.Left); top.Children.Add(ic);
             var tx = new StackPanel();
@@ -399,25 +404,27 @@ namespace MyDashboard.VeilleApp
                 nl.Children.Add(badge);
             }
             tx.Children.Add(nl);
-            string what = w.Mode == "prix" ? "Prix" + (w.Below > 0 ? " (alerte sous " + Watcher.Money(w.Below) + ")" : "") : w.Mode == "texte" ? "« " + w.Text + " » (alerte quand il " + (w.WhenAppears ? "apparaît" : "disparaît") + ")" : w.Mode == "flux" ? "Chaque nouveauté" : "Toute la page";
-            var sub = Ui.Text(Host(string.IsNullOrEmpty(w.Link) ? w.Url : w.Link) + "  ·  " + what + "  ·  " + (w.Paused ? "en pause" : Every(w.Minutes)), 11.5, FontWeights.Normal, "FaintText", new Thickness(0, 1, 0, 0)); sub.TextTrimming = TextTrimming.CharacterEllipsis;
+            string what = w.Mode == "produit" ? "Meilleur prix" + (w.Below > 0 ? " (alerte sous " + Watcher.Money(w.Below) + ")" : "") : w.Mode == "prix" ? "Prix" + (w.Below > 0 ? " (alerte sous " + Watcher.Money(w.Below) + ")" : "") : w.Mode == "texte" ? "« " + w.Text + " » (alerte quand il " + (w.WhenAppears ? "apparaît" : "disparaît") + ")" : w.Mode == "flux" ? "Chaque nouveauté" : "Toute la page";
+            var sub = Ui.Text((w.Mode == "produit" ? "Toutes les boutiques" : Host(string.IsNullOrEmpty(w.Link) ? w.Url : w.Link)) + "  ·  " + what + "  ·  " + (w.Paused ? "en pause" : Every(w.Minutes)), 11.5, FontWeights.Normal, "FaintText", new Thickness(0, 1, 0, 0)); sub.TextTrimming = TextTrimming.CharacterEllipsis;
             tx.Children.Add(sub);
             top.Children.Add(tx);
             sp.Children.Add(top);
 
             // valeur actuelle
             var val = new WrapPanel { Margin = new Thickness(50, 10, 0, 0) };
-            var big = Ui.Text(w.Mode == "texte" ? (w.Value == "présent" ? "Présent sur la page" : "Absent de la page") : w.Value, w.Mode == "prix" ? 22 : 15, FontWeights.Bold, "Text", new Thickness(0, 0, 14, 0));
+            var big = Ui.Text(w.Mode == "texte" ? (w.Value == "présent" ? "Présent sur la page" : "Absent de la page") : w.Value, w.Mode == "prix" || w.Mode == "produit" ? 22 : 15, FontWeights.Bold, "Text", new Thickness(0, 0, 14, 0));
             if (w.Mode == "texte") big.Foreground = new SolidColorBrush((w.Value == "présent") == w.WhenAppears ? Green : Modules.C("#9AA0B4"));
             if (w.Value.Length > 0) val.Children.Add(big);
+            var top1 = w.Mode == "produit" ? Shops.Good(w).FirstOrDefault() : null;
+            if (top1 != null) val.Children.Add(Ui.Text("chez " + top1.Site, 14, FontWeights.SemiBold, "Text", new Thickness(-6, 7, 14, 0)));
             var last = w.History.FirstOrDefault();
-            var meta = Ui.Text("Vérifié " + Ago(w.LastCheck) + (last != null ? "  ·  dernier changement " + Ago(last.When) : "  ·  pas de changement depuis le " + w.Added.ToString("d MMM", Fr)), 12, FontWeights.Normal, "SubText", new Thickness(0, w.Mode == "prix" ? 9 : 2, 0, 0));
+            var meta = Ui.Text("Vérifié " + Ago(w.LastCheck) + (last != null ? "  ·  dernier changement " + Ago(last.When) : "  ·  pas de changement depuis le " + w.Added.ToString("d MMM", Fr)), 12, FontWeights.Normal, "SubText", new Thickness(0, w.Mode == "prix" || w.Mode == "produit" ? 9 : 2, 0, 0));
             val.Children.Add(meta);
             sp.Children.Add(val);
             if (w.Error != null) { var er = Small("Dernière vérification ratée : " + w.Error); er.Foreground = new SolidColorBrush(Amber); er.Margin = new Thickness(50, 6, 0, 0); sp.Children.Add(er); }
 
             // courbe du prix + seuil modifiable
-            if (w.Mode == "prix")
+            if (w.Mode == "prix" || w.Mode == "produit")
             {
                 var series = Watcher.PriceSeries(w);
                 if (series.Count > 0)
@@ -444,17 +451,19 @@ namespace MyDashboard.VeilleApp
                     if (Math.Abs(nb - w.Below) < 0.004) return;
                     w.Below = nb;
                     if (demo == null) Watcher.Save();
-                    Shell.Current.Toast(nb > 0 ? "« " + w.Name + " » : alerte quand le prix passe sous " + Watcher.Money(nb) : "« " + w.Name + " » : alerte à chaque changement de prix", "");
+                    Shell.Current.Toast(nb > 0 ? "« " + w.Name + " » : alerte quand le prix passe sous " + Watcher.Money(nb) : "« " + w.Name + " » : alerte " + (w.Mode == "produit" ? "à chaque baisse" : "à chaque changement de prix"), "");
                     Dispatcher.BeginInvoke(new Action(Refresh));
                 };
                 bf.KeyDown += (s, e) => { if (e.Key == System.Windows.Input.Key.Enter) saveBelow(); };
                 bf.LostFocus += (s, e) => saveBelow();
                 bf.Margin = new Thickness(0, 0, 8, 0);
                 tr.Children.Add(bf);
-                tr.Children.Add(Small("€  (vide = prévenir à chaque changement ; Entrée pour enregistrer)"));
+                tr.Children.Add(Small("€  (vide = prévenir à chaque " + (w.Mode == "produit" ? "baisse" : "changement") + " ; Entrée pour enregistrer)"));
                 foreach (FrameworkElement el in tr.Children) { el.VerticalAlignment = VerticalAlignment.Center; if (el is TextBlock) el.Margin = new Thickness(0, 0, 8, 0); }
                 sp.Children.Add(tr);
             }
+
+            ShopPart(sp, w);
 
             // historique
             if (w.History.Count > 0)
@@ -486,7 +495,7 @@ namespace MyDashboard.VeilleApp
         {
             if (still) return;
             Shell.Current.Toast("Vérification de « " + w.Name + " »…", "");
-            Task.Run(() => Watcher.Check(w)).ContinueWith(t => Dispatcher.BeginInvoke(new Action(() =>
+            Task.Run(() => Watcher.CheckFull(w, true).OrderByDescending(x => x.Alert).FirstOrDefault()).ContinueWith(t => Dispatcher.BeginInvoke(new Action(() =>
             {
                 Watcher.Save();
                 var c = t.Result;
@@ -523,6 +532,7 @@ namespace MyDashboard.VeilleApp
             var e = new Watch { Id = "e", Name = "Annonces RTX 4070 — Leboncoin", Url = "https://www.leboncoin.fr/recherche?text=rtx%204070", Mode = "page", Value = "", Minutes = 60, LastCheck = now.AddMinutes(-40), Added = now.AddDays(-1), Error = "le site répond « 403 Forbidden » (il bloque peut-être les robots)", Paused = false };
             var f = new Watch { Id = "f", Name = "Versions de godotengine/godot", Url = "https://github.com/godotengine/godot/releases.atom", Link = "https://github.com/godotengine/godot", Mode = "flux", Value = "4.8 stable", Minutes = 180, LastCheck = now.AddMinutes(-25), Added = now.AddDays(-20), Unseen = true };
             f.History.Add(new WatchChange { When = now.AddHours(-3), Alert = true, After = "https://github.com/godotengine/godot/releases/tag/4.8", Added = new List<string> { "4.8 stable" } });
+            if (i == 3 || i == 4) { DemoProduct(i, now, a); return; }
             demo = new List<Watch> { f, a, b, c, e };
             if (i == 0) open.Add("c");
             if (i == 1 || i == 2)
