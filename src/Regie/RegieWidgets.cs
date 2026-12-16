@@ -19,7 +19,9 @@ namespace MyDashboard.RegieApp
     public partial class RegieBoard
     {
         /// <summary>Un exemplaire affiché : sa vue, ce qu'il rafraîchit chaque seconde, et ce qu'il montre en exemple dans l'éditeur.</summary>
-        class Widget { public BlockPlace Place; public FrameworkElement View; public Action Tick, Demo, Peak; public bool Voice; public FrameworkElement Screen; public Action<List<string>, List<StreamTiler.RECT>, double, double> Wall; }
+        class Widget { public BlockPlace Place; public FrameworkElement View; public Action Tick, Demo, Peak; public bool Voice; public FrameworkElement Screen; public Action<List<string>, List<StreamTiler.RECT>, double, double> Wall;
+            // ce que le widget montre, pour qu'une autre présentation puisse le redessiner
+            public TextBlock Value, Caption; public Func<List<LookItem>> Items; public Func<List<double>> Series; public Func<DateTime> Now; public string Title, Empty; public FrameworkElement[] Keep; public bool Bare; public Action Repaint; }
 
         readonly Dictionary<string, Widget> widgets = new Dictionary<string, Widget>();
         /// <summary>Nombre de widgets qui n'ont pas pu se construire (pour les tests).</summary>
@@ -145,7 +147,7 @@ namespace MyDashboard.RegieApp
         {
             TextBlock v, l;
             var sp = Big(out v, out l, label);
-            var w = new Widget { Place = b, View = Scaled(sp, v, l) };
+            var w = new Widget { Place = b, View = Scaled(sp, v, l), Value = v, Caption = l };
             w.Tick = () => { v.Text = text() ?? "—"; v.Foreground = color != null ? color() : Ui.Text; };
             if (demo != null) w.Demo = () => { v.Text = demo(); v.Foreground = Ui.Text; };
             return w;
@@ -175,7 +177,7 @@ namespace MyDashboard.RegieApp
             return w;
         }
 
-        Widget BuildWidgetCore(BlockPlace b)
+        Widget BuildWidgetPlain(BlockPlace b)
         {
             switch (Blocks.KindOf(b.Id))
             {
@@ -318,7 +320,7 @@ namespace MyDashboard.RegieApp
             row.Children.Add(Mini("Zéro", () => { if (still || editing) return; Stopwatches.Reset(b); SaveWidgets(); paint(); }, false, "Remet à zéro"));
             var sp = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             sp.Children.Add(top); sp.Children.Add(row); sp.Children.Add(laps);
-            var w = new Widget { Place = b, View = Shell_(Fit(sp, 2.5)) };
+            var w = new Widget { Place = b, View = Shell_(Fit(sp, 2.5)), Value = time, Caption = name, Keep = new FrameworkElement[] { row } };
             w.Tick = paint;
             return w;
         }
@@ -347,7 +349,7 @@ namespace MyDashboard.RegieApp
             var view = Scaled(sp, v, l);
             view.Cursor = Cursors.Hand;
             view.ToolTip = "Clic : allumer ou éteindre l'alarme";
-            var w = new Widget { Place = b, View = view };
+            var w = new Widget { Place = b, View = view, Value = v, Caption = l };
             Action paint = () =>
             {
                 int min = WidgetTime.ParseClock(Widgets.Get(b, "h"));
@@ -376,7 +378,16 @@ namespace MyDashboard.RegieApp
             var dock = new DockPanel();
             var head = Ui.SectionTitle("MINUTEURS"); DockPanel.SetDock(head, Dock.Top); dock.Children.Add(head);
             dock.Children.Add(new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
-            var w = new Widget { Place = b, View = Shell_(dock, 12) };
+            var w = new Widget { Place = b, View = Shell_(dock, 12), Title = "Minuteurs", Empty = "Aucun minuteur lancé" };
+            w.Items = () => still && rtimers.Count == 0
+                ? new[] { "Pizza|12:40|.7", "Four|3:05|.25", "Pause|24:10|.9" }.Select(x => new LookItem { Name = x.Split('|')[0], Value = x.Split('|')[1], Share = double.Parse(x.Split('|')[2], CultureInfo.InvariantCulture) }).ToList()
+                : rtimers.Select(t => new LookItem
+                {
+                    Name = Timers.Label(t), Value = t.Ringing ? "Terminé" : Countdown.Format(Timers.Left(t, DateTime.Now)), Share = t.Ringing ? 1 : Math.Max(0.0, Math.Min(1.0, Timers.Left(t, DateTime.Now) / (double)Math.Max(1, t.Seconds))), Alert = t.Ringing,
+                    Tint = t.Ringing ? Color.FromRgb(0xFF, 0x9A, 0x3D) : (Color?)null, Sub = t.Ringing ? "clic : vu" : "",
+                    Click = t.Ringing ? () => { Timers.Seen(rtimers, t); SaveTimers(); RenderTimers(); } : (Action)null, Right = () => { rtimers.Remove(t); SaveTimers(); RenderTimers(); },
+                }).ToList();
+            if (Shows.Is(b)) w.View.ToolTip = "Clic sur un minuteur terminé : vu. Clic droit : le retirer";
             w.Tick = () =>
             {
                 var now = DateTime.Now;
@@ -446,7 +457,7 @@ namespace MyDashboard.RegieApp
         {
             TextBlock v, l;
             var sp = Big(out v, out l, " ");
-            var w = new Widget { Place = b, View = Scaled(sp, v, l, 0.36) };
+            var w = new Widget { Place = b, View = Scaled(sp, v, l, 0.36), Value = v, Caption = l };
             w.Tick = () =>
             {
                 var g = liveGame;
@@ -703,7 +714,7 @@ namespace MyDashboard.RegieApp
         {
             TextBlock v, l;
             var sp = Big(out v, out l, "reçu  ·  envoyé");
-            var w = new Widget { Place = b, View = Scaled(sp, v, l, 0.3) };
+            var w = new Widget { Place = b, View = Scaled(sp, v, l, 0.3), Value = v, Caption = l };
             w.Tick = () =>
             {
                 NetRate.Want();
@@ -742,8 +753,10 @@ namespace MyDashboard.RegieApp
             dock.Children.Add(new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
             var w = new Widget { Place = b, View = Shell_(dock, 12) };
             string sig = null;
+            var lastRows = new List<KeyValuePair<string, string>>();
             Action<List<KeyValuePair<string, string>>> show = rows =>
             {
+                lastRows = rows;
                 string s = string.Join("|", rows.Select(r => r.Key + r.Value));
                 if (s == sig) return;
                 sig = s;
@@ -774,6 +787,12 @@ namespace MyDashboard.RegieApp
                 catch { }
                 show(rows);
             };
+            w.Title = "Batteries"; w.Empty = "Ouvre « Batteries » une fois";
+            w.Items = () => lastRows.Select(r =>
+            {
+                double pc = Number(r.Value); bool known = !double.IsNaN(pc);
+                return new LookItem { Name = r.Key, Value = r.Value, Share = known ? pc / 100 : 0, Tint = !known ? Color.FromRgb(0x78, 0x82, 0x94) : pc < 20 ? Bad5 : pc < 45 ? Color.FromRgb(0xFF, 0xB8, 0x4A) : Good5 };
+            }).ToList();
             w.Demo = () => show(new List<KeyValuePair<string, string>> { new KeyValuePair<string, string>("Arctis Nova 3P", "64 %"), new KeyValuePair<string, string>("Manette Xbox", "éteint"), new KeyValuePair<string, string>("Souris", "38 % ⚡") });
             return w;
         }
@@ -806,8 +825,12 @@ namespace MyDashboard.RegieApp
             var sp = new StackPanel();
             sp.Children.Add(headRow); sp.Children.Add(info); sp.Children.Add(players); sp.Children.Add(buttons); sp.Children.Add(note);
             var w = new Widget { Place = b, View = Shell_(new ScrollViewer { Content = sp, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, 12) };
+            w.Keep = new FrameworkElement[] { buttons, note }; w.Empty = id.Length == 0 ? "Roue dentée : choisis le serveur" : "Serveur introuvable";
+            SrvRow last = null;
+            w.Items = () => last == null ? new List<LookItem>() : new List<LookItem> { ServerItem(last) };
             Action<SrvRow> show = r =>
             {
+                last = r;
                 if (r == null) { info.Text = id.Length == 0 ? "Roue dentée : choisis le serveur" : "Introuvable"; dot.Fill = Ui.Faint; players.Text = ""; start.Visibility = stop.Visibility = Visibility.Collapsed; return; }
                 name.Text = r.Name; info.Text = r.Info;
                 dot.Fill = r.Off ? Ui.Faint : r.Busy ? Orange : Ui.Green;
@@ -822,6 +845,11 @@ namespace MyDashboard.RegieApp
             return w;
         }
 
+        static LookItem ServerItem(SrvRow r)
+        {
+            return new LookItem { Name = r.Name, Value = r.Info, Sub = r.Players == null ? "" : string.Join(", ", r.Players.Select(p => p.Name)), Share = r.Off ? 0 : 1, Tint = r.Off ? Color.FromRgb(0x78, 0x82, 0x94) : r.Busy ? Color.FromRgb(0xFF, 0xB8, 0x4A) : Good5 };
+        }
+
         Widget BuildServerList(BlockPlace b)
         {
             bool onlyOn = Widgets.Get(b, "vus") == "on", buttons = Widgets.Get(b, "btn") != "0";
@@ -834,11 +862,16 @@ namespace MyDashboard.RegieApp
             var w = new Widget { Place = b, View = Shell_(dock, 10) };
             string armed = null, sig = null;
             DateTime armedWhen = DateTime.MinValue;
+            var lastRows = new List<SrvRow>();
+            w.Title = "Serveurs"; w.Empty = "Aucun serveur en route";
+            w.Items = () => lastRows.Select(r => { var it = ServerItem(r); it.Click = () => { try { Shell.Current.BringToFront(); Shell.Current.Navigate("serveurs"); } catch { } }; return it; }).ToList();
+            if (Shows.Is(b)) w.View.ToolTip = "Clic : ouvrir les Serveurs dans MyDashboard";
             Action<List<SrvRow>> show = null;
             show = rows =>
             {
                 if (armed != null && (DateTime.Now - armedWhen).TotalSeconds > 4) armed = null;
                 var seen = rows.Where(r => !onlyOn || !r.Off).ToList();
+                lastRows = seen;
                 string s = armed + "|" + (int)(w.View.ActualWidth / 30) + "|" + string.Join(";", seen.Select(r => r.Id + r.Name + r.Info));
                 if (s == sig) return;      // rien de neuf : les boutons ne sont pas refaits sous la souris
                 sig = s;
@@ -1017,8 +1050,12 @@ namespace MyDashboard.RegieApp
             view.MouseLeftButtonUp += (s, e) => { if (still || editing) return; try { Shell.Current.BringToFront(); Shell.Current.Navigate("veille"); } catch { } };
             var w = new Widget { Place = b, View = view };
             string sig = null;
+            var lastRows = new List<string[]>();
+            w.Title = "Veille de sites"; w.Empty = "Aucune page surveillée";
+            w.Items = () => lastRows.Select(r => new LookItem { Name = r[0], Value = r[1], Sub = r[2], Alert = r[3] == "1", Tint = r[3] == "1" ? Color.FromRgb(0xFF, 0xB8, 0x4A) : (Color?)null }).ToList();
             Action<List<string[]>> show = rows =>
             {
+                lastRows = rows;
                 string s = string.Join("|", rows.Select(r => string.Join("~", r)));
                 if (s == sig) return;
                 sig = s;
@@ -1183,7 +1220,7 @@ namespace MyDashboard.RegieApp
             };
             w.Demo = () =>
             {
-                var f = new Forecast { Now = "7 °C", Sky = "Peu nuageux  ·  3 / 9 °C", City = city.Length == 0 ? "Lille" : city };
+                var f = new Forecast { Now = "7 °C", Sky = "Peu nuageux  ·  3 / 9 °C", City = city.Length == 0 ? "Lyon" : city };
                 int[] sky = { 2, 61, 0, 3, 71 };
                 for (int i = 0; i < sky.Length; i++) f.Days.Add(new WeatherDay { Day = DateTime.Today.AddDays(i), Code = sky[i], Min = 3 - i, Max = 9 - i });
                 show(f);
@@ -1195,7 +1232,7 @@ namespace MyDashboard.RegieApp
         {
             TextBlock v, l;
             var sp = Big(out v, out l, " ");
-            var w = new Widget { Place = b, View = Scaled(sp, v, l, 0.38) };
+            var w = new Widget { Place = b, View = Scaled(sp, v, l, 0.38), Value = v, Caption = l };
             w.Tick = () =>
             {
                 if (WidgetTime.ShiftRef(b) == null && !still) { WidgetTime.Rebase(b, DateTime.Today); SaveWidgets(); }   // posé sans passer par les réglages

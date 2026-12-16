@@ -111,6 +111,9 @@ namespace MyDashboard.RegieApp
                 face.InvalidateVisual();
             };
             var wd = Drawn(b, face);
+            wd.Empty = "Aucun prix suivi. Clic : ouvrir la Veille";
+            wd.Items = () => name == null ? new List<LookItem>() : new List<LookItem> { new LookItem { Name = name, Value = money, Sub = shop + (shop.Length > 0 && gap.Length > 0 ? "  ·  " : "") + gap, Alert = fresh, Tint = down ? Good5 : (Color?)null } };
+            wd.Series = () => pts.Select(p => p.V).ToList();
             int wait = 0;
             wd.Tick = () =>
             {
@@ -200,13 +203,16 @@ namespace MyDashboard.RegieApp
                 bool wide = w > h * 1.5;
                 double foot = wide ? 0 : Math.Min(34, h * .16), r = Math.Min(wide ? h : h - foot, wide ? w * .6 : w) / 2 - 6, cx = wide ? r + 6 : w / 2, cy = (h - foot) / 2 + 3, part = 360.0 / pool.Length;
                 if (r < 10) return;
+                string how = Allure(b);
+                if (how == "amp") { DrawBulbs(dc, cx, cy, r * .93, turning); r *= .85; }
                 double hu, sa, va; Look.ToHsv(ink.A, out hu, out sa, out va);
                 for (int i = 0; i < pool.Length; i++)
                 {
                     // des teintes voisines de l'accent, qui alternent
                     var col = Look.Hsv((hu + i * Math.Min(300.0 / pool.Length, 42)) % 360, Math.Max(.45, sa * .8), i % 2 == 0 ? .86 : .66);
                     double a0 = angle + i * part;
-                    if (pool.Length == 1) dc.DrawEllipse(new SolidColorBrush(col), null, new Point(cx, cy), r, r);
+                    var fill = how == "neon" ? Ink.Mix(Look.Hsv((hu + i * Math.Min(300.0 / pool.Length, 42)) % 360, .8, 1), Color.FromRgb(0x0A, 0x0C, 0x16), .82) : col; var rim = how == "neon" ? Look.Hsv((hu + i * Math.Min(300.0 / pool.Length, 42)) % 360, .7, 1) : Color.FromArgb(0x50, 0, 0, 0);
+                    if (pool.Length == 1) dc.DrawEllipse(new SolidColorBrush(fill), null, new Point(cx, cy), r, r);
                     else
                     {
                         var g = new StreamGeometry();
@@ -217,13 +223,15 @@ namespace MyDashboard.RegieApp
                             c.ArcTo(Pen2.At(cx, cy, r, a0 + part), new Size(r, r), 0, part > 180, SweepDirection.Clockwise, true, false);
                         }
                         g.Freeze();
-                        dc.DrawGeometry(new SolidColorBrush(col), new Pen(new SolidColorBrush(Color.FromArgb(0x50, 0, 0, 0)), 1), g);
+                        if (how == "neon") dc.DrawGeometry(null, new Pen(Fx.B(rim, .22), 6), g);
+                        dc.DrawGeometry(new SolidColorBrush(fill), new Pen(new SolidColorBrush(rim), how == "neon" ? 1.6 : 1), g);
                     }
                     dc.PushTransform(new RotateTransform(a0 + part / 2 - 90, cx, cy));
                     Line(dc, pool[i], cx + r * .93, cy, r * .62, Math.Max(8, Math.Min(r * .15, r * part * .011)), Brushes.White, ink.Bold, TextAlignment.Right);
                     dc.Pop();
                 }
-                dc.DrawEllipse(null, new Pen(new SolidColorBrush(Color.FromArgb(0x60, 255, 255, 255)), Math.Max(1.5, r * .025)), new Point(cx, cy), r, r);
+                if (how == "neon") foreach (var z in new[] { 10.0, 5 }) dc.DrawEllipse(null, new Pen(Fx.B(ink.A, .22 * Fx.Flicker(Time_)), z), new Point(cx, cy), r, r);
+                dc.DrawEllipse(null, new Pen(how == "neon" ? Fx.B(Fx.Lighter(ink.A, .6)) : new SolidColorBrush(Color.FromArgb(0x60, 255, 255, 255)), Math.Max(1.5, r * .025)), new Point(cx, cy), r, r);
                 dc.DrawEllipse(new SolidColorBrush(Color.FromRgb(0x14, 0x16, 0x24)), new Pen(Brushes.White, Math.Max(1.5, r * .03)), new Point(cx, cy), r * .16, r * .16);
                 var tip = new StreamGeometry();
                 using (var c = tip.Open()) { c.BeginFigure(new Point(cx, cy - r + r * .17), true, true); c.LineTo(new Point(cx - r * .09, cy - r - 4), true, true); c.LineTo(new Point(cx + r * .09, cy - r - 4), true, true); }
@@ -401,6 +409,8 @@ namespace MyDashboard.RegieApp
                 }
             });
             var wd = Drawn(b, face);
+            wd.Title = mem ? "Qui prend la mémoire" : "Qui occupe le processeur"; wd.Empty = "…";
+            wd.Items = () => l == null ? new List<LookItem>() : l.Select(x => new LookItem { Name = x.Name, Share = x.Value, Value = mem ? (x.Value >= 1 ? x.Value.ToString("0.0", FrC) + " Go" : Math.Round(x.Value * 1024) + " Mo") : (x.Value < 10 ? x.Value.ToString("0.0", FrC) : Math.Round(x.Value).ToString()) + " %" }).ToList();
             var read = DateTime.MinValue;
             wd.Tick = () =>
             {
@@ -430,10 +440,14 @@ namespace MyDashboard.RegieApp
             var root = new Grid(); root.Children.Add(grid); root.Children.Add(empty);
             var view = Shell_(root, 8);
             var tiles = new List<ClipTile>(); string sig = null; bool busy = false; DateTime read = DateTime.MinValue;
-            int cols = 1, rows = 1;
+            int cols = 1, rows = 1, turn = 0;
+            string how = Allure(b); DateTime turned = DateTime.Now;
+            if (how == "film") { var strip = new Face((dc, w, h, f) => DrawFilm(dc, w, h)); root.Children.Insert(0, strip); grid.Margin = new Thickness(0, 13, 0, 13); Live(strip); }
             Func<int> fits = () =>
             {
                 double w = Math.Max(40, view.ActualWidth - 16), h = Math.Max(30, view.ActualHeight - 16);
+                if (how == "une") { cols = rows = 1; return 6; }
+                if (how == "film") { rows = 1; cols = Math.Max(1, Math.Min(6, (int)Math.Round(w / Math.Max(60, (h - 26) * 1.55)))); return cols; }
                 cols = Math.Max(1, Math.Min(6, (int)Math.Round(w / 190))); rows = Math.Max(1, Math.Min(6, (int)Math.Round(h / (w / cols * .6))));
                 return cols * rows;
             };
@@ -443,7 +457,7 @@ namespace MyDashboard.RegieApp
                 grid.Children.Clear();
                 grid.Columns = cols; grid.Rows = rows;
                 empty.Visibility = tiles.Count == 0 && sig != null ? Visibility.Visible : Visibility.Collapsed;
-                foreach (var x in tiles.Take(n))
+                foreach (var x in how == "une" && tiles.Count > 0 ? new[] { tiles[turn % tiles.Count] } : tiles.Take(n))
                 {
                     var tile = x;
                     var g = new Grid();
@@ -456,6 +470,8 @@ namespace MyDashboard.RegieApp
                     var box = new Border { Margin = new Thickness(4), CornerRadius = new CornerRadius(10), Background = Ui.Hover, Child = g, Cursor = Cursors.Hand, ToolTip = "Clic : regarder cette vidéo" };
                     g.SizeChanged += (s, e) => g.Clip = new RectangleGeometry(new Rect(0, 0, g.ActualWidth, g.ActualHeight), 10, 10);
                     box.MouseLeftButtonUp += (s, e) => { if (still || editing) return; e.Handled = true; CaptureApp.Library.Open(tile.Path); };
+                    if (how == "film") { box.Margin = new Thickness(3); Magnify(box, 1.05, .5); }
+                    if (how == "une") { t.FontSize = Math.Max(13, Math.Min(26, view.ActualHeight * .1)); m.FontSize = Math.Max(10.5, t.FontSize * .62); if (tile.Img == null) g.Background = new LinearGradientBrush(Fx.Darker(Ink.Of(b).A, .25), Fx.Darker(Ink.Of(b).B, .35), 45); FadeIn(g); }
                     grid.Children.Add(box);
                 }
             };
@@ -463,6 +479,7 @@ namespace MyDashboard.RegieApp
             var wd = new Widget { Place = b, View = view };
             wd.Tick = () =>
             {
+                if (how == "une" && tiles.Count > 1 && !Frozen && !view.IsMouseOver && (DateTime.Now - turned).TotalSeconds >= 7) { turned = DateTime.Now; turn++; draw(); }
                 if (busy || !view.IsVisible || view.ActualWidth < 10 || (DateTime.Now - read).TotalSeconds < 30) return;
                 busy = true; read = DateTime.Now;
                 int n = fits(); string was = sig;
@@ -527,6 +544,12 @@ namespace MyDashboard.RegieApp
                 }
             });
             var wd = Drawn(b, face);
+            wd.Title = "Anniversaires"; wd.Empty = "Roue dentée : Léa 12/03, Max 04/11";
+            wd.Items = () => all.OrderBy(x => x.Next(DateTime.Today)).Select(x =>
+            {
+                var next = x.Next(DateTime.Today); int left = (int)(next - DateTime.Today).TotalDays;
+                return new LookItem { Name = x.Name, Value = left == 0 ? "aujourd'hui !" : left == 1 ? "demain" : "dans " + left + " j", Sub = x.Year > 0 ? next.Year - x.Year + " ans" : "", When = next.ToString("d MMM", FrC), Share = 1 - left / 366.0 };
+            }).ToList();
             var shown = DateTime.Today;
             wd.Tick = () => { if (shown == DateTime.Today) return; shown = DateTime.Today; face.InvalidateVisual(); };
             wd.Demo = () =>
@@ -570,6 +593,7 @@ namespace MyDashboard.RegieApp
                 var now = DateTime.Now;
                 var s = l.Where(x => x.At.AddHours(1) > now || still).Take(want).ToList();
                 if (s.Count < 2) return;
+                if (Shows.Is(b)) { DrawHours2(dc, w, h, ink, Allure(b), place, s); return; }
                 double head = Head5(dc, ink, place, w, h), top = head, cw = w / s.Count;
                 var wet = s.FirstOrDefault(x => x.Rain >= 50);
                 Line(dc, wet == null ? "Pas de pluie prévue" : wet == s[0] ? "Pluie en ce moment" : "Pluie vers " + wet.At.Hour + " h", w - 2, head * .45, w * .55, Math.Min(13, head * .52), wet == null ? ink.Faint : new SolidColorBrush(Color.FromRgb(0x5C, 0xB4, 0xFF)), ink.Bold, TextAlignment.Right);
@@ -643,6 +667,7 @@ namespace MyDashboard.RegieApp
             var face = new Face((dc, w, h, f) =>
             {
                 var ink = Ink.Of(b); int best = Int(b, "best", 0);
+                if (Shows.Is(b)) { DrawReflex2(dc, w, h, ink, Allure(b), step, last, best); return; }
                 if (step == 1 || step == 2)
                 {
                     var c = step == 2 ? Good5 : Color.FromRgb(0xC8, 0x3E, 0x4E);

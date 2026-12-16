@@ -34,6 +34,7 @@ namespace MyDashboard.RegieApp
             var face = new Face((dc, w, h, f) =>
             {
                 var ink = Ink.Of(b);
+                if (Shows.Is(b)) { DrawWave2(dc, w, h, ink, how, ago); return; }
                 if (how == "cercle")
                 {
                     double r = Math.Min(w, h) / 2 - 2, inner = r * .52;
@@ -115,11 +116,12 @@ namespace MyDashboard.RegieApp
         Widget BuildRings(BlockPlace b)
         {
             string[] keys = { "cpu", "gpu", "ram", "vram" }, names = { "Processeur", "Graphique", "Mémoire", "Mém. graph." };
-            int n = Widgets.Get(b, "nb") == "4" ? 4 : 3;
+            int n = Widgets.Get(b, "nb") == "4" || Allure(b) == "rad" ? 4 : 3;
             var v = new double[] { -1, -1, -1, -1 };
             var face = new Face((dc, w, h, f) =>
             {
                 var ink = Ink.Of(b);
+                if (DrawRings2(dc, w, h, ink, Allure(b), v, names, n)) return;
                 double hue, sat, val;
                 Look.ToHsv(ink.A, out hue, out sat, out val);
                 sat = Math.Max(.55, sat); val = Math.Max(.85, val);
@@ -204,7 +206,7 @@ namespace MyDashboard.RegieApp
                 int cells, at;
                 double share = Elapsed(what, DateTime.Now, out cells, out at);
                 string pct = Math.Floor(share * 100) + " %";
-                if (how == "ann") { f.Go(share, true); DrawMeter(dc, w, h, f, b, "ann", pct, label, null); return; }
+                if (how == "ann" || Shows.Is(b)) { f.Go(share, true); DrawMeter(dc, w, h, f, b, how, pct, label, null); return; }
                 var ink = Ink.Of(b);
                 double top = h * .46;
                 double fs = Pen2.Text(dc, pct, 2, top * .5, w * .4, top, ink.Main, ink.Bold, 60, TextAlignment.Left);
@@ -312,6 +314,7 @@ namespace MyDashboard.RegieApp
             var face = new Face((dc, w, h, f) =>
             {
                 var ink = Ink.Of(b);
+                if (Shows.Is(b)) { DrawLuck2(dc, w, h, ink, Allure(b), what, pool, at, known, rolling, tilt); return; }
                 double s = Math.Min(w, h) * .74, cx = w / 2, cy = h / 2;
                 if (what == "liste")
                 {
@@ -381,7 +384,8 @@ namespace MyDashboard.RegieApp
             var face = new Face((dc, w, h, f) =>
             {
                 var ink = Ink.Of(b);
-                double t = still || pace == 0 ? 37.4 : (DateTime.Now - born).TotalSeconds * pace;
+                double t = Frozen || pace == 0 ? 37.4 : (DateTime.Now - born).TotalSeconds * pace;
+                if (DrawSky2(dc, w, h, ink, how, t)) return;
                 int many = (int)Math.Max(14, Math.Min(90, w * h / 9000));
                 if (how == "vag")
                 {
@@ -460,7 +464,7 @@ namespace MyDashboard.RegieApp
             {
                 // douze à vingt images par seconde, et seulement quand on le voit
                 var beat = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(how == "pluie" ? 45 : 80) };
-                beat.Tick += (s, e) => { if (Seen) face.InvalidateVisual(); };
+                beat.Tick += (s, e) => { if (Seen && !Frozen) face.InvalidateVisual(); };
                 face.Loaded += (s, e) => beat.Start();
                 face.Unloaded += (s, e) => beat.Stop();
             }
@@ -474,7 +478,10 @@ namespace MyDashboard.RegieApp
             string id = Widgets.Get(b, "z", "Eastern Standard Time");
             TimeZoneInfo zone;
             try { zone = TimeZoneInfo.FindSystemTimeZoneById(id); } catch { zone = TimeZoneInfo.Local; }
-            return FaceClock(b, () => TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, zone), Widgets.ZoneName(id));
+            Func<DateTime> there = () => TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, zone);
+            var w = FaceClock(b, there, Widgets.ZoneName(id));
+            w.Now = there; w.Title = Widgets.ZoneName(id);
+            return w;
         }
 
         // ---------------------------------------------------------------- choisir une présentation
@@ -482,16 +489,16 @@ namespace MyDashboard.RegieApp
         /// <summary>Les présentations d'un widget, en petit : on voit ce qu'on choisit.</summary>
         void AllureRow(StackPanel sp, BlockPlace first, Action<string> set)
         {
-            var o = Widgets.Options(first).FirstOrDefault(x => x.Key == "allure");
+            var o = Widgets.Options(first).FirstOrDefault(x => x.Key == Shows.Key(Blocks.KindOf(first.Id)));
             if (o == null) return;
             sp.Children.Add(PanelTitle("Présentation"));
             var row = new WrapPanel();
-            string now = Allure(first);
+            string key = o.Key, now = Widgets.Get(first, key);
             foreach (var c in o.Choices)
             {
                 string val = c.Split('|')[0];
                 var copy = new BlockPlace { Id = first.Id, Opt = new Dictionary<string, string>(first.Opt) };
-                copy.Opt["allure"] = val;
+                copy.Opt[key] = val;
                 FrameworkElement view;
                 try { var w = BuildWidgetCore(copy); ApplyLook(w); if (w.Demo != null) w.Demo(); else if (w.Tick != null) w.Tick(); view = w.View; }
                 catch { continue; }

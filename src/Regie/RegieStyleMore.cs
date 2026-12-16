@@ -181,13 +181,15 @@ namespace MyDashboard.RegieApp
             Double = Ch("lkdouble", "Dessin du cadre", "|Simple", "1|Double", "c|Coins seulement", "b|En bas seulement", "g|À gauche seulement"),
             TexteEffet = Ch("lkto", "Effet du texte", "|Aucun", "1|Ombre", "2|Ombre forte", "n|Lueur"), Relief = Ch("lkrel", "Matière", "|Plate", "g|Verre", "b|Brillante", "r|En relief", "c|En creux", "v|Assombrie en bas"),
             Anim = Ch("lkanim", "Animation", "|Aucune", "r|Respire", "c|Clignote", "a|Arc-en-ciel", "t|Tirets qui tournent"), Vis = Ch("lkvis", "Transparence de l'élément", "|Aucune", "80|Légère", "60|Moyenne", "35|Forte"),
+            Vie = Ch("lkvie", "Effet animé", "|Aucun", "com|Comètes", "cou|Arc-en-ciel", "ref|Reflet", "hal|Halo", "bra|Braises", "eti|Étincelles", "nei|Neige", "sca|Balayage", "ond|Ondes", "son|Suit le son", "flo|Flotte", "bal|Se balance", "bat|Bat comme un cœur"),
+            Clic = Ch("clic", "Effet au clic", "|Aucun", "ond|Onde", "ecl|Éclats", "reb|Rebond", "fla|Flash"), Surv = Ch("surv", "Sous la souris", "|Contour", "gro|Grossit", "lue|Lueur", "pen|Penche"),
             Incl = Ch("lkincl", "Incliner", "|Droit", "-6|-6°", "-3|-3°", "3|3°", "6|6°"), Marge = Ch("lkmarge", "Marge autour du contenu", "|Normale", "5|Petite", "12|Moyenne", "22|Grande"),
             TitreTaille = Ch("lktitt", "Taille du titre", "p|Petite", "|Normale", "g|Grande", "gg|Très grande");
 
         static IEnumerable<OptDef> Extra2()
         {
             return new[] { O("lktxt2", "Texte : seconde couleur", "text"), Aura, O("lkaurc", "Couleur du halo", "text"), O("lkaurc2", "Seconde couleur du halo", "text"), O("lkgrad3", "Troisième couleur du dégradé", "text"), Motif, O("lkmotc", "Couleur du motif", "text"), MotifTaille, Filtre, Voile, Miroir, Double, O("lkcadre2", "Cadre : seconde couleur", "text"),
-                           TexteEffet, O("lkacc", "Couleur des barres et courbes", "text"), Relief, Anim, Vis, Incl, Marge, TitreTaille, O("lktitc", "Couleur du titre", "text") };
+                           TexteEffet, O("lkacc", "Couleur des barres et courbes", "text"), Relief, Anim, Vie, Vis, Incl, Marge, TitreTaille, O("lktitc", "Couleur du titre", "text") };
         }
 
         /// <summary>Les réglages qui n'existent que dans l'onglet « Personnaliser » (la fenêtre d'un widget de groupe reste courte).</summary>

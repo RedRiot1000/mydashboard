@@ -41,6 +41,8 @@ namespace MyDashboard.RegieApp
         public bool TabsOff;                                       // pas d'onglets en haut hors de « Organiser »
         public string PageAt = "", MainPage = "";                    // page affichée hors partie ; nom donné à la principale
         public Dictionary<string, string> GamesSeen = new Dictionary<string, string>();   // jeux déjà suivis : programme -> nom
+        public Dictionary<string, string> PageThemes = new Dictionary<string, string>();   // thème propre à une disposition (clé de la page ; « principale » pour la principale)
+        [ScriptIgnore] public string PageTheme;                      // celui de la disposition affichée, null : le thème général
         public string Theme = "", ThemeAccent = "", ThemeBg = "";    // thème, et couleurs précises par-dessus
         public int ThemeCards;                 // cartes : 0 normales, 1 sans fond, 2 marquées
         public int ToastPlace = 4, ToastFrom;  // notifications : où elles apparaissent (4 = en bas au milieu), de quel côté elles arrivent
@@ -74,6 +76,7 @@ namespace MyDashboard.RegieApp
         public bool WheelButtons = true;       // la molette change le volume au-dessus d'un bouton
         public bool EdgeGlow = true;           // les bords de l'écran 2 brillent pour une alerte
         public bool SmoothPages = true;        // les dispositions se fondent l'une dans l'autre
+        public string Motion = "";             // animations : "" = ralenties pendant une partie, "v" = toujours fluides, "0" = arrêtées
         public int Dim, DimNight = -1;         // assombrir la Régie, de 0 à 70 % ; le soir (-1 = pareil)
         public bool NightThemeOn;              // un autre thème le soir
         public string NightTheme = "noir", NightTown = "", NightFrom = "21:00", NightTo = "07:00";

@@ -227,6 +227,7 @@ namespace MyDashboard.RegieApp
         public List<BlockPlace> Layout, LayoutGame;
         public List<LayoutPage> Pages;
         public List<string> MainIds, DispoHidden;
+        public Dictionary<string, string> PageThemes;
         public string PageAt, MainPage, Theme, ThemeAccent, ThemeBg;
         public int ThemeCards;
         public bool AutoLayout;
@@ -234,7 +235,7 @@ namespace MyDashboard.RegieApp
         public static BoardCopy Of(Config c)
         {
             return new BoardCopy { Layout = c.Layout, LayoutGame = c.LayoutGame, Pages = c.Pages, MainIds = c.MainIds, DispoHidden = c.DispoHidden, PageAt = c.PageAt, MainPage = c.MainPage,
-                                   Theme = c.Theme, ThemeAccent = c.ThemeAccent, ThemeBg = c.ThemeBg, ThemeCards = c.ThemeCards, AutoLayout = c.AutoLayout };
+                                   PageThemes = c.PageThemes, Theme = c.Theme, ThemeAccent = c.ThemeAccent, ThemeBg = c.ThemeBg, ThemeCards = c.ThemeCards, AutoLayout = c.AutoLayout };
         }
 
         public void Put(Config c)
@@ -242,7 +243,7 @@ namespace MyDashboard.RegieApp
             c.Layout = Layout ?? new List<BlockPlace>(); c.LayoutGame = LayoutGame ?? new List<BlockPlace>(); c.Pages = Pages ?? new List<LayoutPage>();
             c.MainIds = MainIds ?? new List<string>(); c.DispoHidden = DispoHidden ?? new List<string>();
             c.PageAt = PageAt ?? ""; c.MainPage = MainPage ?? ""; c.Theme = Theme ?? ""; c.ThemeAccent = ThemeAccent ?? ""; c.ThemeBg = ThemeBg ?? "";
-            c.ThemeCards = ThemeCards; c.AutoLayout = AutoLayout;
+            c.ThemeCards = ThemeCards; c.AutoLayout = AutoLayout; c.PageThemes = PageThemes ?? new Dictionary<string, string>();
             RegieApp.Pages.Clean(c);
         }
 

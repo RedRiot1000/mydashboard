@@ -237,9 +237,9 @@ namespace MyDashboard.RegieApp
         public void ShowState(int i)
         {
             placeholder.Visibility = i == 1 ? Visibility.Visible : Visibility.Collapsed;
-            board.Visibility = i == 0 || (i >= 3 && i <= 57) ? Visibility.Visible : Visibility.Collapsed;
+            board.Visibility = i == 0 || (i >= 3 && i <= 99) ? Visibility.Visible : Visibility.Collapsed;
             if (i >= 6 && i <= 37) board.DemoWidgetLayout(i - 6);                 // petits widgets : tableau, éditeur, réglages d'un bouton
-            if (i >= 38 && i <= 57) board.DemoSmart(i);
+            if (i >= 38 && i <= 99) board.DemoSmart(i);
             if (i == 3) board.OpenSettings();
             if (i == 20) board.OpenSettingsTab("Discord");
             if ((i == 4 || i == 5) && !board.Editing) board.ToggleEdit();   // démo du mode « Organiser »

@@ -57,6 +57,21 @@ namespace MyDashboard.RegieApp
             // une page supprimée entre-temps : surtout ne pas écrire dans la principale à sa place
         }
 
+        static string ThemeKey(string key) { return string.IsNullOrEmpty(key) ? "principale" : key; }
+
+        /// <summary>Le thème propre à cette disposition ; null : elle suit le thème général.</summary>
+        public static string ThemeOf(Config c, string key)
+        {
+            string t;
+            return c.PageThemes != null && c.PageThemes.TryGetValue(ThemeKey(key), out t) && t != null ? Themes.Get(t).Id : null;
+        }
+
+        public static void SetTheme(Config c, string key, string theme)
+        {
+            if (c.PageThemes == null) c.PageThemes = new Dictionary<string, string>();
+            if (theme == null) c.PageThemes.Remove(ThemeKey(key)); else c.PageThemes[ThemeKey(key)] = theme;
+        }
+
         public static string Name(Config c, string key)
         {
             if (key == Game) return "En jeu";
@@ -188,9 +203,10 @@ namespace MyDashboard.RegieApp
         public static bool Remove(Config c, string key)
         {
             var p = Find(c, key);
-            if (p != null) { c.Pages.Remove(p); c.DispoHidden.Remove(key); return true; }
+            if (p != null) { c.Pages.Remove(p); c.DispoHidden.Remove(key); SetTheme(c, key, null); return true; }
             if (key != Main || (p = Heir(c)) == null) return false;
             c.Layout = p.Blocks; c.MainPage = p.Name;
+            SetTheme(c, Main, ThemeOf(c, p.Id)); SetTheme(c, p.Id, null);
             c.MainIds = new List<string> { p.Id };
             if (!string.IsNullOrEmpty(p.From)) c.MainIds.Add(p.From);
             c.Pages.Remove(p);
@@ -271,11 +287,12 @@ namespace MyDashboard.RegieApp
         public static void Pick(Config c, out Color bg, out Color a, out Color a2)
         {
             bool evening = Evening(c);
-            var t = Get(evening ? c.NightTheme : c.Theme);
+            bool own = c.PageTheme != null;           // la disposition affichée a ses couleurs à elle
+            var t = Get(evening ? c.NightTheme : own ? c.PageTheme : c.Theme);
             bg = t.Bg; a = t.Accent; a2 = t.Accent2;
             Color x;
-            if (!evening && Look.Hex(c.ThemeBg, out x)) bg = Cap(x, 0.16);
-            if (!evening && Look.Hex(c.ThemeAccent, out x)) { a = Cap(x, 0.55); a2 = Mix(a, Colors.White, 0.22); }
+            if (!evening && !own && Look.Hex(c.ThemeBg, out x)) bg = Cap(x, 0.16);
+            if (!evening && !own && Look.Hex(c.ThemeAccent, out x)) { a = Cap(x, 0.55); a2 = Mix(a, Colors.White, 0.22); }
             if ((c.MusicAccent || c.GameAccent) && Cover != null) { a = Cap(Cover.Value, 0.5); a2 = Mix(a, Colors.White, 0.22); }
         }
 
@@ -288,7 +305,7 @@ namespace MyDashboard.RegieApp
 
         static void Set(Brush b, Color c) { var s = b as SolidColorBrush; if (s != null && !s.IsFrozen && s.Color != c) s.Color = c; }
 
-        public static bool Plain(Config c) { return Evening(c) ? string.IsNullOrEmpty(c.NightTheme) : string.IsNullOrEmpty(c.Theme) && string.IsNullOrEmpty(c.ThemeBg); }
+        public static bool Plain(Config c) { return Evening(c) ? string.IsNullOrEmpty(c.NightTheme) : c.PageTheme != null ? c.PageTheme.Length == 0 : string.IsNullOrEmpty(c.Theme) && string.IsNullOrEmpty(c.ThemeBg); }
 
         public static void Apply(Config c)
         {
@@ -307,7 +324,7 @@ namespace MyDashboard.RegieApp
             var g = Ui.AccentFill as LinearGradientBrush;
             if (g != null && !g.IsFrozen && g.GradientStops.Count == 2)
             {
-                bool own = (Evening(c) ? !string.IsNullOrEmpty(c.NightTheme) : !string.IsNullOrEmpty(c.Theme) || !string.IsNullOrEmpty(c.ThemeAccent)) || ((c.MusicAccent || c.GameAccent) && Cover != null);
+                bool own = (Evening(c) ? !string.IsNullOrEmpty(c.NightTheme) : c.PageTheme != null ? c.PageTheme.Length > 0 : !string.IsNullOrEmpty(c.Theme) || !string.IsNullOrEmpty(c.ThemeAccent)) || ((c.MusicAccent || c.GameAccent) && Cover != null);
                 g.GradientStops[0].Color = own ? a : Ui.Rgb(0x58, 0x65, 0xF2); g.GradientStops[1].Color = a2;
             }
         }
@@ -341,6 +358,7 @@ namespace MyDashboard.RegieApp
         void LoadLayout()
         {
             layoutKey = WantedPage();
+            PageTheme();
             picked.Clear();      // les mêmes noms de widgets existent dans d'autres dispositions
             layout = Pages.Load(config, layoutKey);
             ApplyLayout();
@@ -556,7 +574,7 @@ namespace MyDashboard.RegieApp
             int at = config.Pages.FindIndex(x => x.Id == key);
             bool game = key == Pages.Game;
             MenuAdd(menu, "Renommer", () => NameIt(key), !game);
-            MenuAdd(menu, "Dupliquer", () => AddPage(Pages.Load(config, key), Pages.Name(config, key)));
+            MenuAdd(menu, "Dupliquer", () => AddPage(Pages.Load(config, key), Pages.Name(config, key), Pages.ThemeOf(config, key)));
             menu.Items.Add(new Separator());
             MenuAdd(menu, "Vers la gauche", () => MoveTab(key, config.Pages[at - 1].Id), at > 0);
             MenuAdd(menu, "Vers la droite", () => MoveTab(key, config.Pages[at + 1].Id), at >= 0 && at + 1 < config.Pages.Count);
@@ -570,9 +588,16 @@ namespace MyDashboard.RegieApp
         {
             var menu = new ContextMenu();
             MenuAdd(menu, "Disposition vide", () => AddPage(null, null));
-            MenuAdd(menu, "Copie de « " + Pages.Name(config, layoutKey) + " »", () => AddPage(layout, Pages.Name(config, layoutKey)));
+            MenuAdd(menu, "Copie de « " + Pages.Name(config, layoutKey) + " »", () => AddPage(layout, Pages.Name(config, layoutKey), Pages.ThemeOf(config, layoutKey)));
             menu.Items.Add(new Separator());
-            foreach (var d in Boards.All) { string name = d.Name; MenuAdd(menu, "Toute prête : " + name, () => AddPage(Boards.Make(name), name)); }
+            MenuAdd(menu, "Toutes prêtes, en image…", () => ShowGallery(""));
+            foreach (var f in Models.Families)
+            {
+                string fam = f;
+                var sub = new MenuItem { Header = fam };
+                foreach (var d in Boards.All.Where(x => x.Family == fam)) { var def = d; MenuAdd(sub, def.Name, () => TakeBoard(def, true, null)); }
+                menu.Items.Add(sub);
+            }
             return menu;
         }
 
@@ -590,7 +615,7 @@ namespace MyDashboard.RegieApp
             string shown = layoutKey;
             if (!layoutIsGame) row.Children.Add(Chip("Renommer", () => NameIt(shown), false, "Le nom s'écrit directement dans l'onglet"));
             row.Children.Add(Chip("+ Vide", () => AddPage(null, null), false, "Une nouvelle disposition, à remplir"));
-            row.Children.Add(Chip("+ Copie de celle-ci", () => AddPage(layout, Pages.Name(config, shown)), false, "Une nouvelle disposition, avec les mêmes widgets pour commencer"));
+            row.Children.Add(Chip("+ Copie de celle-ci", () => AddPage(layout, Pages.Name(config, shown), Pages.ThemeOf(config, shown)), false, "Une nouvelle disposition, avec les mêmes widgets pour commencer"));
             RenderShareTools(row);
             sp.Children.Add(row);
 
@@ -625,10 +650,11 @@ namespace MyDashboard.RegieApp
         }
 
         /// <summary>Un nouvel onglet, ouvert aussitôt, son nom prêt à être écrit. Sans blocs : vide.</summary>
-        public string AddPage(List<BlockPlace> blocks, string name)
+        public string AddPage(List<BlockPlace> blocks, string name, string theme = null)
         {
             var p = Pages.Add(config, blocks, name);
             if (p == null) { RenderEditBar("Seize dispositions de plus au maximum : supprimes-en une d'abord."); return null; }
+            if (theme != null && (theme.Length > 0 || Pages.ThemeOf(config, layoutKey) == "")) Pages.SetTheme(config, p.Id, theme);
             SaveConfig();
             pickGame = false; tabNaming = editing ? p.Id : null;
             GoPage(p.Id);
@@ -664,13 +690,22 @@ namespace MyDashboard.RegieApp
         void RenderThemeTools(StackPanel sp)
         {
             sp.Children.Add(PanelTitle("Thème"));
-            sp.Children.Add(ThemeRow(config.Theme, id => { config.Theme = id; config.ThemeBg = config.ThemeAccent = ""; TryTheme(false); }));
+            bool own = config.PageTheme != null;
+            var who = new WrapPanel();
+            who.Children.Add(Chip("Pour toutes les dispositions", () => { if (own) { SetPageTheme(null); RenderEditBar(null); } }, !own, own ? "Celle-ci reprend le thème commun" : "Le thème commun, pour celles qui n'ont pas le leur"));
+            who.Children.Add(Chip("Pour « " + Pages.Name(config, layoutKey) + " » seulement", () => { if (!own) { SetPageTheme(config.Theme ?? ""); RenderEditBar(null); } }, own, "Cette disposition garde ses couleurs à elle, les autres ne changent pas"));
+            sp.Children.Add(who);
+            sp.Children.Add(ThemeRow(own ? config.PageTheme : config.Theme, id =>
+            {
+                if (own) { Pages.SetTheme(config, layoutKey, id); PageTheme(); } else { config.Theme = id; config.ThemeBg = config.ThemeAccent = ""; }
+                TryTheme(false);
+            }));
             var follow = new WrapPanel();
             follow.Children.Add(Chip(config.MusicAccent ? "✓ Suivre la pochette de la musique" : "Suivre la pochette de la musique", () => { config.MusicAccent = !config.MusicAccent; SaveConfig(); WatchCover(); RenderEditBar(null); }, config.MusicAccent, "La couleur principale prend celle du morceau en cours ; sans musique, celle du thème revient"));
             follow.Children.Add(Chip(config.GameAccent ? "✓ Suivre le jeu lancé" : "Suivre le jeu lancé", () => { config.GameAccent = !config.GameAccent; gameTintFor = null; SaveConfig(); WatchCover(); RenderEditBar(null); }, config.GameAccent, "Pendant une partie, la couleur principale vient de l'affiche ou de l'icône du jeu. À la fin, celle du thème revient"));
             sp.Children.Add(follow);
-            ColorField(sp, "Couleur principale, par exemple #1DB954", config.ThemeAccent, v => config.ThemeAccent = v);
-            ColorField(sp, "Couleur du fond, par exemple #101820", config.ThemeBg, v => config.ThemeBg = v);
+            if (!own) ColorField(sp, "Couleur principale, par exemple #1DB954", config.ThemeAccent, v => config.ThemeAccent = v);
+            if (!own) ColorField(sp, "Couleur du fond, par exemple #101820", config.ThemeBg, v => config.ThemeBg = v);
             var cards = new WrapPanel();
             string[] names = { "Cartes normales", "Cartes sans fond", "Cartes marquées" };
             for (int i = 0; i < names.Length; i++) { int v = i; cards.Children.Add(Chip(names[i], () => { config.ThemeCards = v; SaveConfig(); ApplyTheme(); RenderEditBar(null); }, config.ThemeCards == v)); }

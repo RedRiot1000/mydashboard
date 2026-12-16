@@ -382,7 +382,7 @@ namespace MyDashboard.RegieApp
                 for (int i = 0; i < lags; i++) x.Verdicts.Add(i == 0 ? "pc" : "net");
                 l.Add(x);
             };
-            add("Rust", 0, 8, 2.4, 2); add("ROB RUN", 1, 20, 3.1, 0); add("Rust", 2, 20, 1.5, 0); add("Factorio", 3, 14, 4.2, 0); add("Counter-Strike 2", 4, 21, 1.2, 0); add("Phasmophobia", 5, 21, .9, 0); add("Factorio", 6, 18, 2.6, 0);
+            add("Rust", 0, 8, 2.4, 2); add("Terraria", 1, 20, 3.1, 0); add("Rust", 2, 20, 1.5, 0); add("Factorio", 3, 14, 4.2, 0); add("Counter-Strike 2", 4, 21, 1.2, 0); add("Phasmophobia", 5, 21, .9, 0); add("Factorio", 6, 18, 2.6, 0);
             return l;
         }
 
@@ -402,7 +402,7 @@ namespace MyDashboard.RegieApp
         {
             List<RustDiagApp.GameSession> src = null;
             int days = Int(b, "j", 7);
-            return PlayedWidget(b, new Face((dc, w, h, f) =>
+            var wp = PlayedWidget(b, new Face((dc, w, h, f) =>
             {
                 var ink = Ink.Of(b);
                 var l = src ?? PlayedNow();
@@ -422,13 +422,20 @@ namespace MyDashboard.RegieApp
                     Line(dc, days > 10 ? day.Day.ToString() : day.ToString("ddd", FrC).Substring(0, 1).ToUpper(FrC), cw * (i + .5), h - foot * .45, days > 10 ? 40 : cw, Math.Max(8, Math.Min(13, foot * .74)), now ? ink.Main : ink.Faint, ink.Bold, TextAlignment.Center);
                 }
             }), () => src = FakePlayed());
+            wp.Title = "Temps de jeu";
+            wp.Items = () =>
+            {
+                var l = src ?? PlayedNow();
+                return Enumerable.Range(0, days).Select(i => DateTime.Today.AddDays(i - days + 1)).Select(d => { double m = MinutesIn(l, d, d.AddDays(1)); return new LookItem { Name = days > 10 ? d.Day.ToString() : d.ToString("ddd", FrC).TrimEnd('.'), Value = m < 1 ? "—" : Span2(m), Share = m }; }).ToList();
+            };
+            return wp;
         }
 
         Widget BuildTopGames(BlockPlace b)
         {
             List<RustDiagApp.GameSession> src = null;
             string span = Widgets.Get(b, "p");
-            return PlayedWidget(b, new Face((dc, w, h, f) =>
+            var wp = PlayedWidget(b, new Face((dc, w, h, f) =>
             {
                 var ink = Ink.Of(b);
                 var from = span == "tout" ? DateTime.MinValue : DateTime.Today.AddDays(span == "mois" ? -29 : -6);
@@ -447,12 +454,19 @@ namespace MyDashboard.RegieApp
                     dc.DrawRoundedRectangle(new SolidColorBrush(Ink.Mix(ink.A, ink.B, n == 1 ? 0 : i / (double)(n - 1))), null, new Rect(2, yb, Math.Max(bar, (w - 4) * top[i].Value / top[0].Value), bar), bar / 2, bar / 2);
                 }
             }), () => src = FakePlayed());
+            wp.Title = span == "tout" ? "Mes jeux, depuis le début" : span == "mois" ? "Mes jeux sur 30 jours" : "Mes jeux sur 7 jours"; wp.Empty = "Aucune partie suivie";
+            wp.Items = () =>
+            {
+                var from = span == "tout" ? DateTime.MinValue : DateTime.Today.AddDays(span == "mois" ? -29 : -6);
+                return (src ?? PlayedNow()).Where(g => g.End >= from).GroupBy(g => g.Game).Select(g => new LookItem { Name = g.Key, Share = MinutesIn(g, from, DateTime.MaxValue) }).Where(x => x.Share >= 1).OrderByDescending(x => x.Share).Select(x => { x.Value = Span2(x.Share); return x; }).ToList();
+            };
+            return wp;
         }
 
         Widget BuildLastGame(BlockPlace b)
         {
             List<RustDiagApp.GameSession> src = null;
-            return PlayedWidget(b, new Face((dc, w, h, f) =>
+            var wp = PlayedWidget(b, new Face((dc, w, h, f) =>
             {
                 var ink = Ink.Of(b);
                 var last = (src ?? played ?? new List<RustDiagApp.GameSession>()).OrderByDescending(g => g.Start).FirstOrDefault();
@@ -472,6 +486,15 @@ namespace MyDashboard.RegieApp
                     Line(dc, txt[i], x + pw / 2, y, pw - ph * .4, Math.Max(8, Math.Min(ph * .5, pw / txt[i].Length * 1.65)), ink.Main, ink.Bold, TextAlignment.Center);
                 }
             }), () => src = FakePlayed());
+            wp.Empty = "Aucune partie suivie";
+            wp.Items = () =>
+            {
+                var last = (src ?? played ?? new List<RustDiagApp.GameSession>()).OrderByDescending(g => g.Start).FirstOrDefault();
+                if (last == null) return new List<LookItem>();
+                var day = last.Start.Date; string when = day == DateTime.Today ? "Aujourd'hui" : day == DateTime.Today.AddDays(-1) ? "Hier" : last.Start.ToString("dddd d MMMM", FrC);
+                return new List<LookItem> { new LookItem { Name = last.Game, When = char.ToUpper(when[0]) + when.Substring(1) + " à " + last.Start.ToString("HH:mm"), Value = Span2(last.Minutes), Sub = last.Lags == 0 ? "aucun lag" : last.Lags + (last.Lags > 1 ? " lags" : " lag") } };
+            };
+            return wp;
         }
     }
 }

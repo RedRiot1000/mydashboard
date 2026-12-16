@@ -33,6 +33,15 @@ namespace MyDashboard.RegieApp
             };
         }
 
+        /// <summary>Un champ posé sur une carte à l'encre choisie (papier clair…) : même encre, fond à peine marqué.</summary>
+        static void OnCard(TextBox box, BlockPlace b)
+        {
+            Color c;
+            if (!Look.TextColor(b, out c)) return;
+            box.Foreground = box.CaretBrush = new SolidColorBrush(c);
+            box.Background = new SolidColorBrush(Color.FromArgb(0x14, c.R, c.G, c.B)); box.BorderBrush = new SolidColorBrush(Color.FromArgb(0x24, c.R, c.G, c.B));
+        }
+
         /// <summary>Champ avec un texte d'aide gris tant qu'il est vide.</summary>
         static Grid Hinted(TextBox box, string hint)
         {

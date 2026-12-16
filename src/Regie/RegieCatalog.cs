@@ -229,7 +229,17 @@ namespace MyDashboard.RegieApp
             l.Add(P(Clips, "Mes dernières vidéos", "Jeu", "Les images de tes clips et enregistrements du module Capture. Un clic les lance"));
             l.Add(P(Gourmands, "Qui occupe le processeur", "PC", "Les programmes qui travaillent le plus en ce moment"));
             l.Add(P(Gourmands, "Qui prend la mémoire", "PC", "Les programmes qui prennent le plus de mémoire", "m", "ram"));
-            foreach (var sk in new[] { "|Étoiles", "part|Constellation", "aur|Aurore", "vag|Vagues", "bul|Bulles", "neige|Neige", "pluie|Pluie" })
+            l.Add(P(Morceau, "Musique sur verre", "Son", "La pochette floutée en fond, qui bouge doucement", "allure", "flou"));
+            l.Add(P(Morceau, "Cassette", "Son", "Les bobines tournent pendant la musique", "allure", "cas"));
+            l.Add(P(Morceau, "Égaliseur", "Son", "Le titre devant des barres qui suivent le son", "allure", "egal"));
+            l.Add(P(VolGen, "Volume à aiguille", "Son", "Un vieux cadran : l'aiguille suit le son", "allure", "aiguille"));
+            l.Add(P(Heure, "Heure en néon", "Temps", "Comme une enseigne allumée", "allure", "neon"));
+            l.Add(P(Heure, "Heure en orbites", "Temps", "Trois planètes : heures, minutes, secondes", "allure", "orb"));
+            l.Add(P(Mesure, "Thermomètre", "PC", "La température de la carte graphique", "m", "gpuc", "allure", "therm"));
+            l.Add(P(TopJeux, "Podium de mes jeux", "Jeu", "Les trois jeux les plus joués", "allure", "pod"));
+            l.Add(P(Meteo, "Météo en scène", "Infos", "Un vrai petit ciel : pluie, neige, soleil ou orage qui bougent (open-meteo.com)", "allure", "scene", "jours", "5"));
+            l.Add(P(Salon, "Vocal en bulles", "Discord", "Les photos flottent, et s'illuminent quand ça parle", "style", "bulles"));
+            foreach (var sk in new[] { "luc|Lucioles", "bra|Braises", "syn|Horizon néon", "hyp|Hyperespace", "|Étoiles", "part|Constellation", "aur|Aurore", "vag|Vagues", "bul|Bulles", "neige|Neige", "pluie|Pluie" })
                 l.Add(P(Ciel, "Fond animé : " + sk.Split('|')[1].ToLowerInvariant(), "Décor", "Un décor qui bouge doucement. Il peut passer derrière les widgets", "s", sk.Split('|')[0]));
             return l;
         }
@@ -241,6 +251,8 @@ namespace MyDashboard.RegieApp
         {
             var l = OptionsCore(b);
             string kind = Blocks.KindOf(b.Id);
+            Shows.Extend(kind, l);
+            if (kind == Act) { l.Add(Look.Clic); l.Add(Look.Surv); }
             if (Reactions.Can(kind)) l.AddRange(Reactions.Options(b));
             if (kind != Cadre) l.Add(O(Moments.Key, "Quand le montrer", "choice", "Le reste du temps, sa place reste libre. Dans une pile, il passe devant à ce moment-là.", Moments.Choices));
             l.AddRange(Look.Options(Blocks.KindOf(b.Id)));

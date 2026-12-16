@@ -24,7 +24,7 @@ namespace MyDashboard.RegieApp
     public static partial class Look
     {
         public static readonly string[] PartFond = { "fond", "lkgrad", "lkdir", "lkfimg", "lkfaj", "lkop", "lkgrad3", "lkmotif", "lkmotc", "lkmott", "lkfiltre", "lkvoile", "lkret", "lkaura", "lkaurc", "lkaurc2" }, PartCadre = { "cadre", "lkep", "lktrait", "lkcoin", "lkforme", "lkdouble", "lkcadre2" },
-                                        PartTexte = { "lktxt", "lktxt2", "lkpol", "lkgras", "lkto", "lkacc" }, PartEffet = { "lkombre", "lkluc", "lkrel", "lkanim", "lkvis", "lkincl", "lkmarge" };
+                                        PartTexte = { "lktxt", "lktxt2", "lkpol", "lkgras", "lkto", "lkacc" }, PartEffet = { "lkombre", "lkluc", "lkrel", "lkanim", "lkvie", "lkvis", "lkincl", "lkmarge" };
         public static readonly string[] AllKeys = PartFond.Concat(PartCadre).Concat(PartTexte).Concat(PartEffet).ToArray();
 
         public static string[] Part(string name)
@@ -87,7 +87,7 @@ namespace MyDashboard.RegieApp
         public static bool Plated(BlockPlace b)
         {
             string k = Blocks.KindOf(b.Id);
-            return k == Widgets.Cadre || k == Widgets.Forme || k == Widgets.Image || PartFond.Concat(PartCadre).Concat(PartEffet).Any(x => Value(b, x).Length > 0);
+            return k == Widgets.Cadre || k == Widgets.Forme || k == Widgets.Image || PartFond.Concat(PartCadre).Concat(PartEffet).Any(x => x != "lkvie" && Value(b, x).Length > 0);
         }
 
         /// <summary>La couleur du texte : celle choisie, sinon un texte sombre quand le fond choisi est clair.</summary>
@@ -493,7 +493,8 @@ namespace MyDashboard.RegieApp
             string soft = Widgets.Get(b, "lkto");
             int vis, tilt, pad;
             int.TryParse(Widgets.Get(b, "lkmarge"), out pad);
-            if (plated || logo.Length > 0 || title.Length > 0 || soft.Length > 0)
+            bool lively = Widgets.Get(b, "lkvie").Length > 0;
+            if (plated || lively || logo.Length > 0 || title.Length > 0 || soft.Length > 0)
             {
                 var wrap = new Grid();
                 var inner = w.View;
@@ -551,6 +552,7 @@ namespace MyDashboard.RegieApp
                     badge.Margin = new Thickness(5); badge.Width = badge.Height = 18;
                     wrap.Children.Add(badge);
                 }
+                if (lively) Enliven(wrap, b, plate == null ? null : plate.Shape, plate == null ? 0 : plate.Radius);
                 wrap.SizeChanged += (s, e) =>
                 {
                     double least = Math.Min(wrap.ActualWidth, wrap.ActualHeight);
@@ -559,7 +561,7 @@ namespace MyDashboard.RegieApp
                     bool under = Widgets.Get(b, "lktitp").StartsWith("b");
                     double more = Math.Min(pad, least * .3);
                     // un dessin ne touche pas les bords de sa carte
-                    if (plate != null && kind != Widgets.Ciel && (inner is Face || (kind == Widgets.Morceau && Allure(b) == "vin")) && (Look.Value(b, "fond") != "0" || Look.Value(b, "cadre").Length > 1)) more += least * .08;
+                    if (plate != null && kind != Widgets.Ciel && (inner is Face || w.Bare || (kind == Widgets.Morceau && Allure(b) == "vin")) && (Look.Value(b, "fond") != "0" || Look.Value(b, "cadre").Length > 1)) more += least * .08;
                     inner.Margin = new Thickness(m.Left + more, m.Top + more + (under ? 0 : top), m.Right + more, m.Bottom + more + (under ? top : 0));
                     if (box != null && plate != null) box.CornerRadius = new CornerRadius(Math.Max(0, Math.Min(plate.Radius, least / 2)));
                 };
@@ -917,8 +919,8 @@ namespace MyDashboard.RegieApp
                 sp.Children.Add(only);
             }
 
-            if (places.Count > 0 && places.All(x => Blocks.KindOf(x.Id) == kind)) AllureRow(sp, first, v => Restyle(ids, b => Look.Set(b, "allure", v)));
-            if (one && kind == Widgets.Ciel) PickRow(sp, "Décor", new[] { "|Étoiles", "part|Constellation", "aur|Aurore", "vag|Vagues", "bul|Bulles", "neige|Neige", "pluie|Pluie" }, Widgets.Get(first, "s"), v => Restyle(ids, b => Look.Set(b, "s", v)));
+            if (places.Count > 0 && places.All(x => Blocks.KindOf(x.Id) == kind)) AllureRow(sp, first, v => Restyle(ids, b => Look.Set(b, Shows.Key(kind), v)));
+            if (kind == "") PickRow(sp, "Décor", new[] { "|Étoiles", "part|Constellation", "aur|Aurore", "vag|Vagues", "bul|Bulles", "neige|Neige", "pluie|Pluie" }, Widgets.Get(first, "s"), v => Restyle(ids, b => Look.Set(b, "s", v)));
 
             var parts = new List<string> { "styles|Styles", "palettes|Palettes", "fond|Fond", "cadre|Cadre et forme" };
             if (small) parts.Add("texte|Texte");
@@ -1003,7 +1005,8 @@ namespace MyDashboard.RegieApp
                     pick(Look.Ombre);
                     if (now("lkombre").StartsWith("n")) ColorRow(sp, "Couleur de la lueur", now("lkluc"), v => set("lkluc", v), "Celle du cadre", null);
                     if (!small) break;
-                    pick(Look.Relief); pick(Look.Anim); pick(Look.Vis); pick(Look.Incl); pick(Look.Marge);
+                    if (kind == Widgets.Act) { pick(Look.Clic); pick(Look.Surv); }
+                    pick(Look.Vie); pick(Look.Relief); pick(Look.Anim); pick(Look.Vis); pick(Look.Incl); pick(Look.Marge);
                     break;
             }
             if (one && Blocks.Decor(first.Id))

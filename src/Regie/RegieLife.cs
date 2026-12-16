@@ -128,7 +128,7 @@ namespace MyDashboard.RegieApp
         Widget BuildRecords(BlockPlace b)
         {
             List<RustDiagApp.GameSession> src = null;
-            return PlayedWidget(b, new Face((dc, w, h, f) =>
+            var wp = PlayedWidget(b, new Face((dc, w, h, f) =>
             {
                 var ink = Ink.Of(b);
                 var l = src ?? played ?? new List<RustDiagApp.GameSession>();
@@ -155,6 +155,20 @@ namespace MyDashboard.RegieApp
                     if (dates) Line(dc, rows[i][2], w - 8, y, fs * 3.2, fs * .78, ink.Faint, ink.Face, TextAlignment.Right);
                 }
             }), () => src = FakeRecords());
+            wp.Empty = "Aucune partie suivie"; wp.Title = "Records";
+            wp.Items = () =>
+            {
+                var l = src ?? played ?? new List<RustDiagApp.GameSession>();
+                string exe = Widgets.Get(b, "jeu"), game = src != null ? "Rust" : exe.Length > 0 ? Pages.GameName(config, exe) : liveGame != null ? liveGame.Game : l.OrderByDescending(x => x.Start).Select(x => x.Game).FirstOrDefault();
+                var r = GameRecords.Of(l, game); var rows = new List<LookItem>(); wp.Title = game == null ? "Records" : "Records : " + game;
+                if (r.Count == 0) return rows;
+                rows.Add(new LookItem { Name = "Plus longue partie", Value = Span2(r.Long), When = r.LongAt.ToString("dd/MM") });
+                if (r.Ping > 0) rows.Add(new LookItem { Name = "Meilleur ping moyen", Value = Math.Round(r.Ping) + " ms", When = r.PingAt.ToString("dd/MM") });
+                if (r.Heat > 0) rows.Add(new LookItem { Name = "Carte la plus chaude", Value = Math.Round(r.Heat) + " °C", When = r.HeatAt.ToString("dd/MM") });
+                rows.Add(new LookItem { Name = "Temps total", Value = Span2(r.Total), When = r.Count + (r.Count > 1 ? " parties" : " partie") });
+                return rows;
+            };
+            return wp;
         }
 
         static List<RustDiagApp.GameSession> FakeRecords()
@@ -276,7 +290,9 @@ namespace MyDashboard.RegieApp
             int wait = 0;
             var wd = Drawn(b, face);
             wd.Tick = () => { if (wait++ % 3 == 0) face.InvalidateVisual(); };
-            wd.Demo = () => { fake = new List<KeyValuePair<string, double>> { P("Kévin", 2840), P("Scotty", 1910), P("Léa", 1220), P("Max", 260) }; face.InvalidateVisual(); };
+            wd.Title = "Temps de parole"; wd.Empty = "Personne n'a encore parlé";
+            wd.Items = () => { var l = fake ?? talk.Top(DateTime.Now); double all = Math.Max(1, l.Sum(x => x.Value)); return l.Select(x => new LookItem { Name = x.Key, Value = TalkClock.Text(x.Value) + " · " + Math.Round(x.Value / all * 100) + " %", Share = x.Value }).ToList(); };
+            wd.Demo = () => { fake = new List<KeyValuePair<string, double>> { P("Kévin", 2840), P("Alex", 1910), P("Léa", 1220), P("Max", 260) }; face.InvalidateVisual(); };
             return wd;
         }
 
@@ -375,13 +391,13 @@ namespace MyDashboard.RegieApp
 
         Widget BuildSongs(BlockPlace b)
         {
-            bool onlySpotify = Widgets.Get(b, "src") == "spotify";
+            bool onlySpotify = Widgets.Get(b, "src") == "spotify", asDemo = still;
             Func<bool, List<Diary.Song>> get = demo =>
             {
                 if (demo) { long t = DateTime.Now.Ticks; return new[] { "Around the World|Daft Punk", "Stressed Out|Twenty One Pilots", "Feel Good Inc.|Gorillaz", "Take On Me|a-ha" }.Select((x, i) => new Diary.Song { Title = x.Split('|')[0], Artist = x.Split('|')[1], At = t - i * TimeSpan.TicksPerMinute * 4 }).ToList(); }
                 return diary.Songs.Where(x => !onlySpotify || (x.App ?? "").IndexOf("spotify", StringComparison.OrdinalIgnoreCase) >= 0).Take(30).ToList();
             };
-            return ListWidget(b, demo => { var l = get(demo); return l.Count + "|" + (l.Count == 0 || demo ? 0 : l[0].At) + DateTime.Today.Day; }, (list, demo) =>
+            var ws = ListWidget(b, demo => { asDemo = demo; var l = get(demo); return l.Count + "|" + (l.Count == 0 || demo ? 0 : l[0].At) + DateTime.Today.Day; }, (list, demo) =>
             {
                 list.Children.Add(Ui.SectionTitle("MORCEAUX ÉCOUTÉS"));
                 var l = get(demo);
@@ -392,11 +408,15 @@ namespace MyDashboard.RegieApp
                     ListRow(list, x.Title, x.Artist, Diary.When(x.At, DateTime.Now), null, () => { if (still || editing) return; try { Clipboard.SetDataObject(name, true); } catch { } }, "Clic : copier « " + name + " »");
                 }
             });
+            ws.Title = "Morceaux écoutés"; ws.Empty = "Les morceaux écoutés s'ajouteront ici";
+            ws.Items = () => get(asDemo).Select(x => new LookItem { Name = x.Title, Sub = x.Artist ?? "", When = Diary.When(x.At, DateTime.Now), Click = () => { try { Clipboard.SetDataObject(string.IsNullOrEmpty(x.Artist) ? x.Title : x.Artist + " - " + x.Title, true); Toast(new DiscordNotification { Title = "Copié", Body = x.Title }, Ui.Accent, 3); } catch { } } }).ToList();
+            if (Shows.Is(b)) ws.View.ToolTip = "Clic sur un morceau : copier son nom";
+            return ws;
         }
 
         Widget BuildJournal(BlockPlace b)
         {
-            string what = Widgets.Get(b, "quoi");
+            string what = Widgets.Get(b, "quoi"); bool asDemo = still;
             Func<bool, List<Diary.Line>> get = demo =>
             {
                 long t = DateTime.Now.Ticks, m = TimeSpan.TicksPerMinute;
@@ -409,13 +429,16 @@ namespace MyDashboard.RegieApp
                 } : diary.Lines;
                 return all.Where(x => what.Length == 0 || (what == "1" ? x.Kind == 1 : x.Kind != 2)).Take(40).ToList();
             };
-            return ListWidget(b, demo => { var l = get(demo); return l.Count + "|" + (l.Count == 0 || demo ? 0 : l[0].At) + DateTime.Today.Day; }, (list, demo) =>
+            var ws = ListWidget(b, demo => { asDemo = demo; var l = get(demo); return l.Count + "|" + (l.Count == 0 || demo ? 0 : l[0].At) + DateTime.Today.Day; }, (list, demo) =>
             {
                 list.Children.Add(Ui.SectionTitle("HISTORIQUE"));
                 var l = get(demo);
                 if (l.Count == 0) list.Children.Add(ListEmpty("Rien à signaler. Les alertes de la Régie resteront ici."));
                 foreach (var x in l) ListRow(list, x.Title, x.Text, Diary.When(x.At, DateTime.Now), x.Kind == 1 ? Orange : x.Kind == 2 ? Ui.Green : Ui.Accent, null, null);
             });
+            ws.Title = "Historique"; ws.Empty = "Rien à signaler";
+            ws.Items = () => get(asDemo).Select(x => new LookItem { Name = x.Title, Sub = x.Text ?? "", When = Diary.When(x.At, DateTime.Now), Tint = x.Kind == 1 ? Color.FromRgb(0xFF, 0xB8, 0x4A) : x.Kind == 2 ? Good5 : (Color?)null }).ToList();
+            return ws;
         }
 
         // ---------------------------------------------------------------- molette sur un bouton
@@ -615,8 +638,12 @@ namespace MyDashboard.RegieApp
             p.AddHandler(UIElement.MouseLeftButtonUpEvent, new MouseButtonEventHandler((s, e) => show()), true);
             show();
             Explain(p, "Sert aussi au thème du soir, qui se choisit dans « Organiser », « Personnaliser ».");
+            var t3 = Ui.SectionTitle("ANIMATIONS"); t3.Margin = new Thickness(0, 4, 0, 4); p.Children.Add(t3);
+            var move = Choice(p, new[] { "Ralenties pendant une partie", "Toujours fluides", "Arrêtées" }, config.Motion == "v" ? 1 : config.Motion == "0" ? 2 : 0);
+            Explain(p, "Néons, vagues, reflets… Ils ne tournent que si la Régie est à l'écran.");
             return () =>
             {
+                config.Motion = move() == 1 ? "v" : move() == 2 ? "0" : "";
                 config.Dim = day(); config.DimNight = other() ? night() : -1;
                 config.NightMode = mode(); config.NightTown = town()[0];
                 if (WidgetTime.ParseClock(from.Text) >= 0) config.NightFrom = from.Text.Trim();

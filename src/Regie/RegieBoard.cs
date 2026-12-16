@@ -995,7 +995,7 @@ namespace MyDashboard.RegieApp
             SetStatus("Connecté à Discord", true);
             ShowChannel("Salon des potes", new List<VoiceMember>
             {
-                new VoiceMember { Id = "1", Name = "Scotty" },
+                new VoiceMember { Id = "1", Name = "Alex" },
                 new VoiceMember { Id = "2", Name = "Kévin", Streaming = true },
                 new VoiceMember { Id = "3", Name = "Léa", Muted = true },
                 new VoiceMember { Id = "4", Name = "Max" },

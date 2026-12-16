@@ -555,16 +555,19 @@ namespace MyDashboard.RegieApp
             }
             if (a == Mix.Id) box.ContextMenu = MixMenu(b, say, text => { p = text; box.ToolTip = Mix.Text(text) + alone; });
 
+            Color chosen; bool hasOwn = Look.Hex(Widgets.Get(b, "coulx"), out chosen); var named = ActColor(Widgets.Get(b, "coul")) as SolidColorBrush;
+            if (!hasOwn && !ReferenceEquals(named, Ui.Hover) && named != null) { hasOwn = true; chosen = named.Color; }
+            var skin = DressAct(b, box, g, sp, hasOwn ? chosen : (Color?)null);
             var w = new Widget { Place = b, View = box };
             w.Tick = () =>
             {
                 if (flashBox.Visibility == Visibility.Visible && DateTime.Now > flashUntil) flashBox.Visibility = Visibility.Collapsed;
                 string text;
                 int st = ActState(a, p, out text);
-                box.Background = st == 1 ? Ui.Accent : st == 2 ? Ui.Red : normal;
+                if (skin != null) skin(st); else box.Background = st == 1 ? Ui.Accent : st == 2 ? Ui.Red : normal;
                 box.Opacity = st == 3 ? 0.45 : 1;
                 label.Text = text ?? baseLabel;
-                label.Foreground = st == 1 || st == 2 ? Brushes.White : colored ? Ui.Text : Ui.Dim;
+                label.Foreground = st == 1 || st == 2 ? Brushes.White : colored || skin != null ? Ui.Text : Ui.Dim;
                 icon.Foreground = st == 1 || st == 2 ? Brushes.White : Ui.Text;
             };
             return w;

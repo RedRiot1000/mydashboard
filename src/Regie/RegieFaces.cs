@@ -20,10 +20,12 @@ namespace MyDashboard.RegieApp
         public static readonly DependencyProperty LevelProperty = DependencyProperty.Register("Level", typeof(double), typeof(Face), new FrameworkPropertyMetadata(0.0, FrameworkPropertyMetadataOptions.AffectsRender));
         public double Level { get { return (double)GetValue(LevelProperty); } }
 
-        readonly Action<DrawingContext, double, double, Face> draw;
+        /// <summary>Le dessin. Une autre présentation peut le remplacer sans toucher à la souris ni aux données.</summary>
+        public Action<DrawingContext, double, double, Face> Paint;
+        public static int Failed; public static string LastError;   // pour les tests
         double goal = double.NaN;
 
-        public Face(Action<DrawingContext, double, double, Face> draw) { this.draw = draw; ClipToBounds = true; }
+        public Face(Action<DrawingContext, double, double, Face> draw) { Paint = draw; ClipToBounds = true; }
 
         public void Go(double to, bool still)
         {
@@ -42,7 +44,8 @@ namespace MyDashboard.RegieApp
             double w = ActualWidth, h = ActualHeight;
             if (w < 6 || h < 6) return;
             dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, w, h));   // pour que la souris le trouve partout
-            draw(dc, w, h, this);
+            // un dessin raté laisse la case vide : il ne doit jamais arrêter MyDashboard
+            try { Paint(dc, w, h, this); } catch (Exception ex) { Failed++; LastError = ex.Message + " | " + (ex.StackTrace ?? "").Split('\n').Skip(1).FirstOrDefault(x => x.Contains("RegieBoard")); }
         }
     }
 
@@ -351,6 +354,7 @@ namespace MyDashboard.RegieApp
             if (warn != null) { ink.A = warn.Color; ink.B = Ink.Mix(warn.Color, Colors.White, .25); }
             double cx = w / 2, lv = f.Level;
             Brush value = warn ?? ink.Main;
+            if (DrawMeter2(dc, w, h, b, ink, how, text, label, value, lv)) return;
             if (how == "ann")
             {
                 double r = Math.Min(w, h) / 2 - 2, th = Math.Max(4, r * .15);
@@ -362,7 +366,7 @@ namespace MyDashboard.RegieApp
             else if (how == "cad")
             {
                 // un compteur de voiture : arc de 240°, graduations, aiguille
-                double r = Math.Min(w / 2, h / 1.62) - 3, cy = r + 3 + (h - r * 1.62) / 2 * .6, th = Math.Max(3, r * .09);
+                double r = Math.Min(w / 2, h / 1.8) - 3, cy = r + 3 + (h - r * 1.8) / 2 * .6, th = Math.Max(3, r * .09);
                 double rr = r - th;
                 Pen2.Gauge(dc, cx, cy, rr, th, -120, 240, lv, ink.Line(new Rect(cx - r, cy - r, r * 2, r * 2)), ink.A, ink.Rail);
                 for (int i = 0; i <= 10; i++) dc.DrawLine(Pen2.Round(i / 10.0 <= lv + .001 ? ink.Soft : ink.Rail, Math.Max(1, r * .018)), Pen2.At(cx, cy, rr - th * 1.3, -120 + i * 24), Pen2.At(cx, cy, rr - th * (i % 5 == 0 ? 2.5 : 1.9), -120 + i * 24));
@@ -467,13 +471,17 @@ namespace MyDashboard.RegieApp
                 var c = heat >= 2 ? ((SolidColorBrush)Ui.Red).Color : heat == 1 ? ((SolidColorBrush)Orange).Color : ink.A;
                 var p = new List<Point>();
                 for (int i = 0; i < vals.Count; i++) p.Add(new Point(w * i / (vals.Count - 1.0), vals[i] < 0 ? top : h - 3 - (h - 3 - top) * Math.Max(0, Math.Min(1, (vals[i] - lo) / (hi - lo)))));
-                dc.DrawGeometry(new LinearGradientBrush(Ink.Fade(c, .5), Ink.Fade(c, 0), 90), null, Pen2.Smooth(p, h));
-                var line = Pen2.Smooth(p, double.NaN);
-                dc.DrawGeometry(null, Pen2.Round(new SolidColorBrush(Ink.Fade(c, .22)), 7), line);
-                dc.DrawGeometry(null, Pen2.Round(new LinearGradientBrush(Ink.Fade(c, .55), c, 0), 2.4), line);
-                var end = p[p.Count - 1];
-                dc.DrawEllipse(new SolidColorBrush(Ink.Fade(c, .3)), null, new Point(end.X - 5, end.Y), 7, 7);
-                dc.DrawEllipse(Brushes.White, null, new Point(end.X - 5, end.Y), 2.6, 2.6);
+                if (Shows.Is(b)) DrawCurve2(dc, w, h, ink, Allure(b), p, c, top);
+                else
+                {
+                    dc.DrawGeometry(new LinearGradientBrush(Ink.Fade(c, .5), Ink.Fade(c, 0), 90), null, Pen2.Smooth(p, h));
+                    var line = Pen2.Smooth(p, double.NaN);
+                    dc.DrawGeometry(null, Pen2.Round(new SolidColorBrush(Ink.Fade(c, .22)), 7), line);
+                    dc.DrawGeometry(null, Pen2.Round(new LinearGradientBrush(Ink.Fade(c, .55), c, 0), 2.4), line);
+                    var end = p[p.Count - 1];
+                    dc.DrawEllipse(new SolidColorBrush(Ink.Fade(c, .3)), null, new Point(end.X - 5, end.Y), 7, 7);
+                    dc.DrawEllipse(Brushes.White, null, new Point(end.X - 5, end.Y), 2.6, 2.6);
+                }
                 Pen2.Text(dc, Math.Round(ok[ok.Count - 1]) + (temp ? " °C" : " ms"), 4, top * .5, w * .4, top * .95, ink.Main, ink.Bold, 40, TextAlignment.Left);
                 Pen2.Text(dc, label + "  ·  pire " + Math.Round(worst) + (lost > 0 ? "  ·  " + lost + " perdue(s)" : ""), w - 4, top * .5, w * .52, top * .6, ink.Soft, ink.Face, 13, TextAlignment.Right);
             });
@@ -526,6 +534,7 @@ namespace MyDashboard.RegieApp
                 var ink = Ink.Of(b);
                 if (muted || !there) { ink.A = Color.FromRgb(0x6A, 0x73, 0x86); ink.B = Color.FromRgb(0x8A, 0x93, 0xA6); }
                 string text = !there ? "fermée" : muted ? "muet" : Pct(vol);
+                if (DrawVolume2(dc, w, h, ink, how, vol, peak, muted, text, name)) return;
                 if (how == "rond")
                 {
                     double foot = Math.Min(22, h * .16), r = Math.Min(w, h - foot) / 2 - 2, cx = w / 2, cy = (h - foot) / 2 + 1, th = Math.Max(3, r * .11), rr = r - th * 1.05;
@@ -600,7 +609,7 @@ namespace MyDashboard.RegieApp
                 if (!moved && Math.Abs(p.X - from.X) + Math.Abs(p.Y - from.Y) < 5) return;
                 moved = true;
                 double w = Math.Max(20, face.ActualWidth), h = Math.Max(20, face.ActualHeight);
-                if (how == "rond") put(start + ((from.Y - p.Y) + (p.X - from.X)) / Math.Max(120, Math.Min(w, h) * 1.2));
+                if (how == "rond" || how == "arc" || how == "aiguille" || how == "orbe") put(start + ((from.Y - p.Y) + (p.X - from.X)) / Math.Max(120, Math.Min(w, h) * 1.2));
                 else put(start + (h > w ? (from.Y - p.Y) / h : (p.X - from.X) / w));
             };
             face.MouseLeftButtonUp += (s, e) => { if (!drag) return; drag = false; face.ReleaseMouseCapture(); e.Handled = true; };
@@ -752,6 +761,14 @@ namespace MyDashboard.RegieApp
         }
 
         /// <summary>Une ligne de texte à cette taille, coupée par « … » si elle est trop longue.</summary>
+        /// <summary>Une ligne qui rapetisse un peu avant d'être coupée.</summary>
+        static void Snug(DrawingContext dc, string s, double x, double cy, double maxW, double size, Brush c, Typeface face, TextAlignment al)
+        {
+            if (string.IsNullOrEmpty(s) || maxW < 8 || size < 4) return;
+            double wide = new FormattedText(s, FrC, FlowDirection.LeftToRight, face, size, c).WidthIncludingTrailingWhitespace;
+            if (wide > maxW) size = Math.Max(Math.Min(size, 9), Math.Max(size * .68, size * maxW / wide * .985));
+            Line(dc, s, x, cy, maxW, size, c, face, al);
+        }
         static void Line(DrawingContext dc, string s, double x, double cy, double maxW, double size, Brush c, Typeface face, TextAlignment al)
         {
             if (string.IsNullOrEmpty(s) || maxW < 8 || size < 4) return;
@@ -809,6 +826,7 @@ namespace MyDashboard.RegieApp
         /// <summary>La météo en dessin. « last » rend la dernière lecture (null : pas encore), « note » ce qu'il y a à dire en attendant.</summary>
         void DrawWeather(DrawingContext dc, double w, double h, BlockPlace b, Forecast fc, string note)
         {
+            if (DrawWeather2(dc, w, h, b, fc, note)) return;
             var ink = Ink.Of(b);
             if (fc == null) { DrawSky(dc, 2, w / 2, h * .38, Math.Min(w, h) * .7, false); Line(dc, note, w / 2, h * .84, w * .96, 12, ink.Faint, ink.Face, TextAlignment.Center); return; }
             int days; int.TryParse(Widgets.Get(b, "jours"), out days);

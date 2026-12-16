@@ -317,7 +317,7 @@ namespace MyDashboard.RegieApp
         {
             List<RustDiagApp.GameSession> src = null;
             bool past = Widgets.Get(b, "s") == "1";
-            return PlayedWidget(b, new Face((dc, w, h, f) =>
+            var wp = PlayedWidget(b, new Face((dc, w, h, f) =>
             {
                 var ink = Ink.Of(b);
                 var st = WeekStats.Of(src ?? PlayedNow(), WeekStats.MondayOf(DateTime.Now).AddDays(past ? -7 : 0));
@@ -350,6 +350,15 @@ namespace MyDashboard.RegieApp
                 for (int i = 0; i < src.Count; i++) { double len = src[i].Minutes; src[i].Start = mon.AddDays(i % 4).AddHours(20); src[i].End = src[i].Start.AddMinutes(len); }
                 src.Add(new RustDiagApp.GameSession { Game = "Rust", Start = mon.AddDays(-3).AddHours(14), End = mon.AddDays(-3).AddHours(23.2) });
             });
+            wp.Empty = "Pas encore joué"; wp.Title = "Ma semaine";
+            wp.Items = () =>
+            {
+                var st = WeekStats.Of(src ?? PlayedNow(), WeekStats.MondayOf(DateTime.Now).AddDays(past ? -7 : 0));
+                if (st.Total < 1) return new List<LookItem>();
+                wp.Title = (past ? "Semaine dernière : " : "Ma semaine : ") + Span2(st.Total) + (st.Before < 1 ? "" : (st.Total >= st.Before ? "  (+ " : "  (− ") + Span2(Math.Abs(st.Total - st.Before)) + ")");
+                return st.Games.Select(x => new LookItem { Name = x.Key, Value = Span2(x.Value), Share = x.Value }).ToList();
+            };
+            return wp;
         }
 
         // ---------------------------------------------------------------- avant la partie
@@ -536,10 +545,15 @@ namespace MyDashboard.RegieApp
             string span = Widgets.Get(b, "p");
             bool names = Widgets.Get(b, "noms") != "0";
             var tiles = new List<GameTile>(); string sig = null; bool busy = false; DateTime read = DateTime.MinValue, launched = DateTime.MinValue;
-            int cols = 1, rows = 1;
+            int cols = 1, rows = 1, turn = 0;
+            string how = Allure(b); DateTime turned = DateTime.Now;
+            if (how == "dock") { root.Children.Remove(grid); grid.HorizontalAlignment = HorizontalAlignment.Center; root.Children.Add(new Border { Child = grid, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, CornerRadius = new CornerRadius(20), Padding = new Thickness(7), Background = new LinearGradientBrush(Color.FromArgb(0x38, 255, 255, 255), Color.FromArgb(0x12, 255, 255, 255), 60), BorderBrush = new SolidColorBrush(Color.FromArgb(0x40, 255, 255, 255)), BorderThickness = new Thickness(1) }); }
             Func<int> fits = () =>
             {
                 double w = Math.Max(40, view.ActualWidth - 16), h = Math.Max(40, view.ActualHeight - 16);
+                if (how == "une") { cols = rows = 1; return 8; }
+                if (how == "dock") { rows = 1; cols = Math.Max(1, Math.Min(12, (int)((w - 16) / Math.Max(34, Math.Min(84, h - 18))))); return cols; }
+                if (how == "rond") { rows = Math.Max(1, Math.Min(4, (int)Math.Round(h / 120))); cols = Math.Max(1, Math.Min(12, (int)Math.Round(w / (h / rows * .86)))); return cols * rows; }
                 rows = Math.Max(1, Math.Min(4, (int)Math.Round(h / 170))); cols = Math.Max(1, Math.Min(12, (int)Math.Round(w / (h / rows * .68))));
                 return cols * rows;
             };
@@ -548,7 +562,8 @@ namespace MyDashboard.RegieApp
                 int n = fits();
                 grid.Children.Clear(); grid.Columns = cols; grid.Rows = rows;
                 empty.Visibility = tiles.Count == 0 && sig != null ? Visibility.Visible : Visibility.Collapsed;
-                foreach (var x in tiles.Take(n))
+                if (how == "dock") grid.Columns = Math.Max(1, Math.Min(cols, tiles.Count));
+                foreach (var x in how == "une" && tiles.Count > 0 ? new[] { tiles[turn % tiles.Count] } : tiles.Take(n))
                 {
                     var it = x.It;
                     var g = new Grid();
@@ -560,8 +575,27 @@ namespace MyDashboard.RegieApp
                     var foot = new Border { VerticalAlignment = VerticalAlignment.Bottom, Padding = new Thickness(6, 16, 6, 6), Child = say, Background = new LinearGradientBrush(Color.FromArgb(0, 0, 0, 0), Color.FromArgb(0xD8, 0, 0, 0), 90), Visibility = names || !poster ? Visibility.Visible : Visibility.Collapsed };
                     g.Children.Add(foot);
                     var box = new Border { Margin = new Thickness(4), CornerRadius = new CornerRadius(9), Background = Ui.Hover, Child = g, Cursor = Cursors.Hand, ToolTip = "Lancer " + it.Name + (it.Minutes >= 1 ? "\n" + Span2(it.Minutes) + " de jeu" : "") };
-                    g.SizeChanged += (s, e) => g.Clip = new RectangleGeometry(new Rect(0, 0, g.ActualWidth, g.ActualHeight), 9, 9);
-                    box.MouseEnter += (s, e) => g.Opacity = .82; box.MouseLeave += (s, e) => g.Opacity = 1;
+                    if (how == "rond" || how == "dock")
+                    {
+                        // une pastille ronde ou une icône carrée, qui grossit sous la souris
+                        double rad = how == "rond" ? 999 : 14; box.CornerRadius = new CornerRadius(rad); box.Background = Brushes.Transparent; box.HorizontalAlignment = HorizontalAlignment.Center; box.VerticalAlignment = VerticalAlignment.Center;
+                        if (!poster) { g.Background = new LinearGradientBrush(Ink.Of(b).A, Ink.Of(b).B, 45); if (x.Img == null) { g.Children.Clear(); g.Children.Add(new Viewbox { Child = Ui.Label(it.Name.Substring(0, 1).ToUpper(), 24, Brushes.White, FontWeights.Bold), Margin = new Thickness(14) }); g.Children.Add(foot); } }
+                        foot.Visibility = Visibility.Collapsed;
+                        double tw = Math.Max(30, (view.ActualWidth - 32) / grid.Columns - 8), th = Math.Max(30, (view.ActualHeight - (how == "dock" ? 38 : 16)) / rows - 8 - (how == "rond" && names ? 18 : 0)), side = Math.Min(tw, Math.Min(th, how == "dock" ? 76 : 200)); box.Width = box.Height = side;
+                        g.SizeChanged += (s, e) => g.Clip = how == "rond" ? (Geometry)new EllipseGeometry(new Rect(0, 0, g.ActualWidth, g.ActualHeight)) : new RectangleGeometry(new Rect(0, 0, g.ActualWidth, g.ActualHeight), rad, rad);
+                        Magnify(box, how == "dock" ? 1.22 : 1.1, how == "dock" ? 1 : .5);
+                    }
+                    else
+                    {
+                        g.SizeChanged += (s, e) => g.Clip = new RectangleGeometry(new Rect(0, 0, g.ActualWidth, g.ActualHeight), 9, 9);
+                        box.MouseEnter += (s, e) => g.Opacity = .82; box.MouseLeave += (s, e) => g.Opacity = 1;
+                    }
+                    if (how == "une")
+                    {
+                        say.FontSize = Math.Max(13, Math.Min(26, view.ActualHeight * .09)); foot.Visibility = Visibility.Visible; foot.Padding = new Thickness(10, 30, 10, 12);
+                        if (!poster) { g.Background = new LinearGradientBrush(Fx.Darker(Ink.Of(b).A, .2), Fx.Darker(Ink.Of(b).B, .3), 45); }
+                        FadeIn(g);
+                    }
                     box.MouseLeftButtonUp += (s, e) =>
                     {
                         if (still || editing) return;
@@ -570,10 +604,15 @@ namespace MyDashboard.RegieApp
                         launched = DateTime.Now; foot.Visibility = Visibility.Visible;
                         try { Shell_Open(it.Target); say.Text = "Lancement…"; } catch { say.Text = "Introuvable"; }
                         var back = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
-                        back.Tick += (o, a) => { back.Stop(); say.Text = it.Name; foot.Visibility = names || !poster ? Visibility.Visible : Visibility.Collapsed; };
+                        back.Tick += (o, a) => { back.Stop(); say.Text = it.Name; foot.Visibility = how == "rond" || how == "dock" ? Visibility.Collapsed : how == "une" || names || !poster ? Visibility.Visible : Visibility.Collapsed; };
                         back.Start();
                     };
-                    grid.Children.Add(box);
+                    if (how == "rond" && names)
+                    {
+                        var under = Ui.Label(it.Name, 11, Ui.Text, FontWeights.SemiBold); under.TextTrimming = TextTrimming.CharacterEllipsis; under.HorizontalAlignment = HorizontalAlignment.Center; under.MaxWidth = Math.Max(40, (view.ActualWidth - 16) / cols - 6);
+                        var cell = new StackPanel { VerticalAlignment = VerticalAlignment.Center }; box.Margin = new Thickness(4, 2, 4, 2); cell.Children.Add(box); cell.Children.Add(under); grid.Children.Add(cell);
+                    }
+                    else grid.Children.Add(box);
                 }
             };
             view.SizeChanged += (s, e) => { int had = cols * rows; if (fits() != had || grid.Columns != cols) { draw(); read = DateTime.MinValue; } };
@@ -581,6 +620,7 @@ namespace MyDashboard.RegieApp
             wd.Tick = () =>
             {
                 WantPlayed();
+                if (how == "une" && tiles.Count > 1 && !Frozen && !view.IsMouseOver && (DateTime.Now - turned).TotalSeconds >= 7) { turned = DateTime.Now; turn++; draw(); }
                 if (played == null || busy || !view.IsVisible || view.ActualWidth < 10 || (DateTime.Now - read).TotalMinutes < 10) return;
                 busy = true; read = DateTime.Now;
                 int n = fits(); string was = sig;
@@ -941,9 +981,55 @@ namespace MyDashboard.RegieApp
             if (i == 54) { ShowSettings(); var box = settingsFind; box.Text = "ecran"; }
             if (i == 55) { if (!editing) ToggleEdit(); panelTab = 0; palSearch = "ping"; RenderEditBar(null); }
             if (i == 56) Tour(2);
+            if (i >= 62) { DemoLooks(i); return; }
+            if (i >= 58) DemoGallery(i);
             if (i == 57) ShowWidgetOptions(new BlockPlace { Id = Widgets.Mesure + "#r", W = 3, H = 3, Opt = new Dictionary<string, string> { { "m", "gpuc" }, { "rea", "fond" } } });
         }
 
         TextBox settingsFind;
+
+        /// <summary>De quoi remplir un widget qui a besoin d'un réglage pour montrer quelque chose.</summary>
+        public static Dictionary<string, string> LookDemo(string kind, string look)
+        {
+            var o = new Dictionary<string, string>();
+            if (look.Length > 0) o[Shows.Key(kind)] = look;
+            if (kind == Widgets.Rebours) { o["nom"] = "Wipe"; o["date"] = DateTime.Now.AddDays(2).AddHours(5).ToString("dd/MM/yyyy HH:mm"); }
+            if (kind == Widgets.Texte) o["nom"] = "Bonne soirée";
+            if (kind == Widgets.Note) o["t"] = "Penser au pain\nAppeler Max\nWipe jeudi";
+            if (kind == Widgets.Compteur) { o["nom"] = "Victoires"; o["n"] = "12"; }
+            if (kind == Widgets.Act) o["a"] = "clip";
+            if (kind == Widgets.Mesure) o["m"] = "gpuc";
+            if (kind == Widgets.Heure) o["sec"] = "1";
+            if (kind == Widgets.Rappel) o["nom"] = "Boire";
+            if (kind == Widgets.Habitude) o["nom"] = "Sport";
+            return o;
+        }
+
+        /// <summary>Planches de contrôle : 62 à 80 les nouvelles présentations, 82 à 89 les mêmes en petit, 90 les effets animés.</summary>
+        void DemoLooks(int i)
+        {
+            toasts.Children.Clear();
+            var l = Blocks.Normalize(null);
+            foreach (var z in l.Where(x => Blocks.OnGrid(x.Id))) z.Hidden = true;
+            bool small = i >= 82 && i < 90; int cols = small ? 8 : 4, rows = small ? 8 : 4, cw = 24 / cols, ch = 24 / rows, at = 0;
+            Action<string, Dictionary<string, string>, string> put = (kind, o, name) =>
+            {
+                var nb = Blocks.Add(l, kind, null); if (nb == null) return;
+                foreach (var kv in o) nb.Opt[kv.Key] = kv.Value;
+                if (!small) { nb.Opt["lktit"] = Widgets.Def(kind).Title + " : " + name; nb.Opt["lktitt"] = "p"; }
+                nb.X = at % cols * cw; nb.Y = at / cols * ch; nb.W = cw; nb.H = ch; nb.Hidden = false; at++;
+            };
+            if (i >= 90) foreach (var c in Look.Vie.Choices.Where(x => x[0] != '|')) { var o = LookDemo(Widgets.Mesure, ""); o["lkvie"] = c.Split('|')[0]; if (at % 2 == 0) { o["fond"] = "#1B2440"; o["lktaille"] = "g"; } put(Widgets.Mesure, o, c.Split('|')[1]); }
+            else foreach (var x in Shows.All().Skip((small ? i - 82 : i - 62) * cols * rows).Take(cols * rows)) put(x[0], LookDemo(x[0], x[1]), x[2]);
+            layout = l; ApplyLayout();
+        }
+
+        void DemoGallery(int i)
+        {
+            if (i == 58) ShowGallery("");
+            if (i == 59) ShowBoardBig(Boards.All.First(d => d.Name == "Cockpit"));
+            if (i == 60) { SetPageTheme("foret"); if (!editing) ToggleEdit(); panelTab = 1; RenderEditBar(null); }
+            if (i == 61) { if (!editing) ToggleEdit(); panelTab = 2; RenderEditBar(null); }
+        }
     }
 }

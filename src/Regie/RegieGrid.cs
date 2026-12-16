@@ -37,6 +37,7 @@ namespace MyDashboard.RegieApp
         void BuildBody()
         {
             layoutKey = Pages.Rest(config);
+            config.PageTheme = Pages.ThemeOf(config, layoutKey);
             layout = Pages.Load(config, layoutKey);
             body = new Grid();
             Grid.SetRow(body, 1);
@@ -386,7 +387,7 @@ namespace MyDashboard.RegieApp
 
         // ---------- annuler et rétablir (gardé jusqu'à la fermeture de MyDashboard, 30 changements au plus)
 
-        class LayoutStep { public string Key; public List<BlockPlace> Blocks; }
+        class LayoutStep { public string Key, Theme; public bool WithTheme; public List<BlockPlace> Blocks; }     // WithTheme : le changement touchait aussi le thème de la disposition
         readonly List<LayoutStep> undone = new List<LayoutStep>(), redone = new List<LayoutStep>();
 
         static string Sig(List<BlockPlace> l) { return new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(Blocks.Copy(l)); }
@@ -400,8 +401,9 @@ namespace MyDashboard.RegieApp
             if (i < 0) return;
             var step = from[i];
             from.RemoveAt(i);
-            to.Add(new LayoutStep { Key = step.Key, Blocks = Pages.Load(config, step.Key) });
+            to.Add(new LayoutStep { Key = step.Key, Blocks = Pages.Load(config, step.Key), WithTheme = step.WithTheme, Theme = Pages.ThemeOf(config, step.Key) });
             Pages.Store(config, step.Key, step.Blocks);
+            if (step.WithTheme) Pages.SetTheme(config, step.Key, step.Theme);
             SaveConfig();
             GoPage(step.Key);   // on voit ce qui vient de changer, même si c'était sur une autre page
         }
@@ -494,6 +496,7 @@ namespace MyDashboard.RegieApp
                 foreach (var kv in previewHosts) if (!Blocks.IsWidget(kv.Key) && demo.slots.ContainsKey(kv.Key)) kv.Value.Child = demo.Detach(kv.Key);
             }
             catch { foreach (var h in previewHosts.Values) h.Child = null; }
+            ApplyTheme();   // la copie a posé les couleurs de sa page à elle
         }
 
         // ---------------------------------------------------------------- le panneau de l'éditeur

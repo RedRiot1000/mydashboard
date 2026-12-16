@@ -42,7 +42,7 @@ namespace MyDashboard.RegieApp
         {
             return new List<VoiceMember>
             {
-                new VoiceMember { Id = "1", Name = "Scotty" }, new VoiceMember { Id = "2", Name = "Kévin", Streaming = true, Speaking = true, Volume = 130 }, new VoiceMember { Id = "3", Name = "Léa", Muted = true },
+                new VoiceMember { Id = "1", Name = "Alex" }, new VoiceMember { Id = "2", Name = "Kévin", Streaming = true, Speaking = true, Volume = 130 }, new VoiceMember { Id = "3", Name = "Léa", Muted = true },
                 new VoiceMember { Id = "4", Name = "Max", Speaking = true }, new VoiceMember { Id = "5", Name = "Ju", Deaf = true },
             };
         }
@@ -84,6 +84,7 @@ namespace MyDashboard.RegieApp
                     area.Children.Clear(); rings.Clear();
                     if (people.Count == 0)
                         area.Children.Add(Hint(!config.DiscordConfigured ? "Relie Discord dans les réglages de la Régie" : talkers && members.Count > 0 ? "Personne ne parle" : "Pas en vocal"));
+                    else if (aw > 8 && ah > 8 && Shows.Is(b)) FillSalon2(area, people, style, aw, ah, self, rings, b);
                     else if (aw > 8 && ah > 8) FillSalon(area, people, style, aw, ah, self, rings);
                 }
                 foreach (var m in people) { Action<VoiceMember> light; if (rings.TryGetValue(m.Id, out light)) light(m); }

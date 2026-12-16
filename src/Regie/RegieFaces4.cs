@@ -93,7 +93,18 @@ namespace MyDashboard.RegieApp
             var note = Hint(folder.Length == 0 ? "Roue dentée : choisis un dossier d'images" : "");
             var g = new Grid { Background = Brushes.Transparent };
             g.Children.Add(note); g.Children.Add(back); g.Children.Add(front);
-            g.SizeChanged += (s, e) => g.Clip = new RectangleGeometry(new Rect(0, 0, g.ActualWidth, g.ActualHeight), 12, 12);
+            string how = Allure(b); double round = how == "pola" ? 2 : 12;
+            g.SizeChanged += (s, e) => g.Clip = new RectangleGeometry(new Rect(0, 0, g.ActualWidth, g.ActualHeight), round, round);
+            var slide = new TranslateTransform(); var zoom = new ScaleTransform(1, 1); var drift = new TranslateTransform();
+            if (how == "glis") front.RenderTransform = slide;
+            if (how == "zoom")
+            {
+                // l'image avance et dérive tout doucement
+                var both = new TransformGroup(); both.Children.Add(zoom); both.Children.Add(drift);
+                foreach (var x in new[] { back, front }) { x.RenderTransformOrigin = new Point(.5, .5); x.RenderTransform = both; }
+                Action pan = () => { double t = Time_; zoom.ScaleX = zoom.ScaleY = 1.12 + .08 * Math.Sin(t * .16); drift.X = g.ActualWidth * .035 * Math.Sin(t * .11); drift.Y = g.ActualHeight * .035 * Math.Cos(t * .13); };
+                pan(); Live(g, pan);
+            }
             List<string> files = null;
             int at = -1; bool busy = false;
             DateTime shown = DateTime.MinValue, listed = DateTime.MinValue;
@@ -104,6 +115,14 @@ namespace MyDashboard.RegieApp
                 front.BeginAnimation(OpacityProperty, null);
                 if (front.Source != null) back.Source = front.Source;   // clic pendant le fondu : il repart de la dernière image
                 front.Source = img; front.Opacity = 0;
+                if (how == "glis" && config.Motion != "0")
+                {
+                    front.Opacity = 1;
+                    var sl = new DoubleAnimation(g.ActualWidth, 0, TimeSpan.FromMilliseconds(650)) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } }; Timeline.SetDesiredFrameRate(sl, 40);
+                    sl.Completed += (s, e) => { if (front.Source != img) return; back.Source = img; front.Opacity = 0; front.Source = null; };
+                    slide.BeginAnimation(TranslateTransform.XProperty, sl);
+                    return;
+                }
                 var a = new DoubleAnimation(1, TimeSpan.FromMilliseconds(700)); Timeline.SetDesiredFrameRate(a, 30);
                 a.Completed += (s, e) => { if (front.Source != img) return; back.Source = img; front.BeginAnimation(OpacityProperty, null); front.Opacity = 0; front.Source = null; };
                 front.BeginAnimation(OpacityProperty, a);
@@ -127,7 +146,15 @@ namespace MyDashboard.RegieApp
             };
             if (folder.Length > 0) { g.Cursor = Cursors.Hand; g.ToolTip = "Clic : image suivante"; }
             g.MouseLeftButtonUp += (s, e) => { if (still || editing || folder.Length == 0) return; e.Handled = true; next(); };
-            var wd = new Widget { Place = b, View = g };
+            FrameworkElement view = g;
+            if (how == "pola")
+            {
+                var frame = new Border { Child = g, Background = new LinearGradientBrush(Colors.White, Color.FromRgb(0xEC, 0xEE, 0xF2), 70), Padding = new Thickness(9, 9, 9, 30), CornerRadius = new CornerRadius(4), RenderTransformOrigin = new Point(.5, .5), Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 16, ShadowDepth = 4, Opacity = .45 } };
+                var lean = new RotateTransform(-2.2); frame.RenderTransform = lean;
+                var room = new Grid(); room.Children.Add(frame); room.SizeChanged += (s, e) => { double m = Math.Min(room.ActualWidth, room.ActualHeight) * .06; frame.Margin = new Thickness(m); };
+                Live(room, () => lean.Angle = -2.2 + 1.1 * Math.Sin(Time_ * .9)); view = room;
+            }
+            var wd = new Widget { Place = b, View = view };
             wd.Tick = () => { if (g.IsVisible && (DateTime.Now - shown).TotalSeconds >= Int(b, "t", 30)) next(); };
             if (still) wd.Demo = () => show(DemoSlide());
             return wd;
@@ -150,14 +177,18 @@ namespace MyDashboard.RegieApp
             head.TextTrimming = TextTrimming.CharacterEllipsis;
             var count = Ui.Label("", 11.5, Ui.Dim, FontWeights.SemiBold);
             count.VerticalAlignment = VerticalAlignment.Center; count.Cursor = Cursors.Hand; count.ToolTip = "Clic : enlever ce qui est coché";
-            var bar = new Face((dc, w, h, f) =>
+            string how = Allure(b);
+            Face bar = null;
+            bar = new Face((dc, w, h, f) =>
             {
                 var ink = Ink.Of(b);
+                if (how == "ann") { DrawTodoRing(dc, w, h, ink, f.Level, count.Text); return; }
                 dc.DrawRoundedRectangle(ink.Rail, null, new Rect(0, 0, w, h), h / 2, h / 2);
                 if (f.Level > .01) dc.DrawRoundedRectangle(new LinearGradientBrush(ink.A, ink.B, 0), null, new Rect(0, 0, Math.Max(h, w * f.Level), h), h / 2, h / 2);
-            }) { Height = 6, Margin = new Thickness(0, 7, 0, 7) };
+                if (how == "pas" && f.Level > .01) Fx.Shine(dc, Fx.Box(new Rect(0, 0, w * f.Level, h), h / 2), new Rect(0, 0, w, h), Time_, .7, 3);
+            }) { Height = how == "ann" ? 78 : 6, Margin = new Thickness(0, 7, 0, 7) };
             var add = SmallBox(double.NaN, "Écris une chose à faire, puis Entrée");
-            add.Margin = new Thickness(0, 6, 0, 0); add.MaxLength = 120;
+            add.Margin = new Thickness(0, 6, 0, 0); add.MaxLength = 120; OnCard(add, b);
             var addRow = Hinted(add, "+ À faire, puis Entrée");
             add.PreviewMouseLeftButtonDown += (s, e) => WantKeyboard();
             var dock = new DockPanel();
@@ -167,6 +198,8 @@ namespace MyDashboard.RegieApp
             dock.Children.Add(top); dock.Children.Add(bar); dock.Children.Add(addRow); dock.Children.Add(scroll);
             var view = Shell_(dock, 12);
             view.SizeChanged += (s, e) => addRow.Visibility = view.ActualHeight >= 120 ? Visibility.Visible : Visibility.Collapsed;
+            if (how == "ann" || how == "pas") Live(bar);
+            Widget wd = null;
             Action render = null;
             Action keep = () => { b.Opt["li"] = FormatTodo(items); SaveWidgets(); render(); };
             render = () =>
@@ -193,8 +226,12 @@ namespace MyDashboard.RegieApp
                     g.MouseEnter += (s, e) => del.Opacity = 1; g.MouseLeave += (s, e) => del.Opacity = 0;
                     del.MouseLeftButtonUp += (s, e) => { if (still || editing) return; e.Handled = true; items.Remove(it); keep(); };
                     g.MouseLeftButtonUp += (s, e) => { if (still || editing || e.Handled) return; e.Handled = true; it.Done = !it.Done; keep(); };
-                    rows.Children.Add(g);
+                    if (how != "pas") { rows.Children.Add(g); continue; }
+                    var tone = Ink.Mix(ink.A, Fx.Spin(ink.B, 30), items.Count < 2 ? 0 : items.IndexOf(it) / (items.Count - 1.0));
+                    rows.Children.Add(new Border { Child = g, CornerRadius = new CornerRadius(13), Padding = new Thickness(10, 3, 6, 3), Margin = new Thickness(0, 0, 0, 5), Background = new LinearGradientBrush(Ink.Fade(tone, it.Done ? .1 : .42), Ink.Fade(tone, it.Done ? .05 : .16), 0), BorderBrush = new SolidColorBrush(Ink.Fade(tone, it.Done ? .15 : .5)), BorderThickness = new Thickness(1) });
                 }
+                if (how == "ann") bar.InvalidateVisual();
+                if (wd != null && wd.Repaint != null) wd.Repaint();
             };
             count.MouseLeftButtonUp += (s, e) => { if (still || editing) return; e.Handled = true; if (items.RemoveAll(x => x.Done) > 0) keep(); };
             add.KeyDown += (s, e) =>
@@ -206,7 +243,7 @@ namespace MyDashboard.RegieApp
                 items.Add(new TodoLine { Text = line }); add.Text = ""; keep(); scroll.ScrollToEnd();
             };
             render();
-            var wd = new Widget { Place = b, View = view };
+            wd = new Widget { Place = b, View = view };
             wd.Tick = () =>
             {
                 string day = DateTime.Today.ToString("yyyy-MM-dd");

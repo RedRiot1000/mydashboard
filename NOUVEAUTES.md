@@ -3,6 +3,30 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut, et chacune commence par son résumé.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.7.7 — 17 décembre 2026
+> La Régie s'anime : 300 nouvelles présentations pour les widgets et les boutons, des effets animés, et 43 nouveaux tableaux tout prêts à choisir en image.
+
+### Nouveau
+- **300 nouvelles présentations, presque toutes animées.** Chaque widget a maintenant plusieurs allures à choisir en image, dans « Organiser », « Personnaliser », partie « Présentation ».
+  - Musique en cours : cassette, radio, disque irisé, égaliseur, enseigne au néon… Heure : orbites, radar, hologramme, panneau à volets. Mesures : vague, thermomètre, ruche, pouls.
+  - Listes : bulles, podium, tubes, tuiles, panneau de gare, console. Et une météo animée, un gâteau d'anniversaire, des notes sur papier.
+  - Les widgets déjà posés gardent leur allure tant que tu n'en choisis pas une autre.
+- **Des boutons plus vivants.** Dix nouvelles formes : néon, verre, touche de clavier, rond, liquide, hologramme…
+  - Dans les réglages du bouton, choisis aussi l'effet au clic (onde, éclats, rebond, flash) et sous la souris (grossit, lueur, penche).
+- **Des effets animés sur n'importe quel widget.** Comètes ou arc-en-ciel autour du cadre, braises, neige, ondes, lueur qui suit le son… Dans « Personnaliser », partie « Effets ».
+- **Les animations se règlent.** Réglages de la Régie, onglet « Écran » : ralenties pendant une partie (d'origine), toujours fluides, ou arrêtées.
+- **43 tableaux tout prêts de plus.** Il y en a maintenant 49, rangés par thème : pour commencer, jeu, musique, Discord, quotidien, PC, ambiances et démonstrations. Tu en prends un, puis tu changes ce que tu veux.
+  - Quelques exemples : « Cockpit » et ses compteurs à aiguille, « Platine » et son vinyle, « Soirée entre potes » avec les scores et la roue, « Pourquoi ça lag ? », « Le matin », « Sous l'eau », « Terminal ».
+  - « Démonstrations » montre ce que la Régie sait faire : toutes les horloges, toutes les jauges, les fonds animés, les formes de boutons, et un tableau qui change selon ce que tu fais.
+- **Une galerie en image.** Chaque tableau se voit avant de le prendre, rempli avec des exemples. Un clic sur l'image l'agrandit. Pour l'ouvrir : « Organiser », « Disposition », ou le « + » à côté des onglets.
+  - « Ajouter » ouvre un nouvel onglet sans toucher à tes dispositions. « Remplacer » prend la place de celle qui est ouverte, et « Annuler » la remet avec ses couleurs.
+- **Un thème par disposition.** Une disposition peut avoir ses couleurs à elle, sans changer les autres.
+  - Dans « Organiser », « Personnaliser », partie « Thème » : choisis « Pour toutes les dispositions » ou « Pour celle-ci seulement ».
+
+### Corrigé
+- **Compteurs à aiguille.** Le nom de la mesure n'est plus coupé quand le widget est large et bas.
+- **Liste à cocher sur fond clair.** Le champ pour ajouter une ligne n'est plus un rectangle noir.
+
 ## 0.7.6 — 16 décembre 2026
 > La Régie travaille toute seule : boutons automatiques, alertes utiles, records et limite de temps de jeu, thème du soir, et un tableau qu'on peut remettre comme hier.
 

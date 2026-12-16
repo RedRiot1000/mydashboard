@@ -15,22 +15,24 @@ namespace MyDashboard.RegieApp
     /// <summary>Les tableaux tout prêts : un point de départ, à modifier ensuite.</summary>
     public static class Boards
     {
-        public class Def { public string Name, Tip; }
+        public class Def { public string Name, Tip, Family = "", Theme = "", Text; }     // Theme : ses couleurs (vide : celles de l'utilisateur) ; Text : son contenu (voir Models)
 
-        public static readonly Def[] All =
+        public static readonly Def[] All = new Def[]
         {
-            new Def { Name = "Essentiel", Tip = "L'heure, le volume, la musique, les actions utiles et le vocal" },
-            new Def { Name = "Jeu", Tip = "La partie en cours, un stream, le vocal et les actions de capture" },
-            new Def { Name = "Discord", Tip = "Un grand stream, les gens du vocal et les derniers messages" },
-            new Def { Name = "Bureau", Tip = "Heure, minuteurs, musique, batteries, messages et sites suivis" },
-            new Def { Name = "Flottant", Tip = "Sans aucune carte : anneaux, vinyle, compteurs et onde du son sur un fond animé" },
-            new Def { Name = "Verre", Tip = "Des plaques de verre posées sur une aurore qui bouge" },
-        };
+            new Def { Name = "Essentiel", Family = Models.Start, Tip = "L'heure, le volume, la musique, les actions utiles et le vocal" },
+            new Def { Name = "Jeu", Family = Models.Play, Tip = "La partie en cours, un stream, le vocal et les actions de capture" },
+            new Def { Name = "Discord", Family = Models.Chat, Tip = "Un grand stream, les gens du vocal et les derniers messages" },
+            new Def { Name = "Bureau", Family = Models.Day, Tip = "Heure, minuteurs, musique, batteries, messages et sites suivis" },
+            new Def { Name = "Flottant", Family = Models.Show, Tip = "Sans aucune carte : anneaux, vinyle, compteurs et onde du son sur un fond animé" },
+            new Def { Name = "Verre", Family = Models.Mood, Tip = "Des plaques de verre posées sur une aurore qui bouge" },
+        }.Concat(Models.More()).ToArray();
 
         public static List<BlockPlace> Make(string name)
         {
             var l = Blocks.Normalize(null);
             foreach (var z in l.Where(x => Blocks.OnGrid(x.Id))) z.Hidden = true;
+            var def = All.FirstOrDefault(x => x.Name == name && x.Text != null);
+            if (def != null) { Models.Fill(l, def.Text); return l; }
             Action<string, int, int, int, int, string[]> put = (kind, x, y, w, h, opt) =>
             {
                 var b = Blocks.Add(l, kind, null);
@@ -216,10 +218,17 @@ namespace MyDashboard.RegieApp
     public partial class RegieBoard
     {
         /// <summary>Remplace la page affichée (avec « Annuler » pour revenir).</summary>
-        void PutBoard(List<BlockPlace> blocks, string said)
+        void PutBoard(List<BlockPlace> blocks, string said, string theme = null)
         {
             layout = blocks;
+            var last = undone.LastOrDefault();
             SaveLayout(true);
+            if (theme != null)
+            {
+                var step = undone.LastOrDefault();
+                if (step != last) { step.WithTheme = true; step.Theme = Pages.ThemeOf(config, layoutKey); }
+                SetPageTheme(theme.Length == 0 ? null : theme);
+            }
             ApplyLayout();
             RefreshServers(); RefreshAlerts(); RefreshMusic(); RenderMessages();
             if (editing) { RenderEditBar(null); Say(editNote, said, false); editNote.BringIntoView(); }
@@ -227,13 +236,10 @@ namespace MyDashboard.RegieApp
 
         void RenderBoardTools(StackPanel sp)
         {
-            sp.Children.Add(PanelTitle("Repartir d'un tableau tout prêt"));
+            sp.Children.Add(PanelTitle("Tableaux tout prêts"));
             var row = new WrapPanel();
-            foreach (var d in Boards.All)
-            {
-                string name = d.Name;
-                row.Children.Add(ConfirmChip(name, "Remplacer celle-ci ?", () => PutBoard(Boards.Make(name), "« " + name + " » est en place. « Annuler », plus bas, remet ton tableau d'avant."), d.Tip));
-            }
+            row.Children.Add(Chip("Ouvrir la galerie : " + Boards.All.Length + " tableaux en image", () => ShowGallery(""), true, "Des tableaux complets à prendre tels quels, puis à changer comme tu veux"));
+            foreach (var f in Models.Families) { string fam = f; row.Children.Add(Chip(fam, () => ShowGallery(fam), false, string.Join(", ", Boards.All.Where(d => d.Family == fam).Select(d => d.Name)))); }
             sp.Children.Add(row);
         }
 
@@ -267,7 +273,7 @@ namespace MyDashboard.RegieApp
             p.Children.Add(Ui.SectionTitle("1. CHOISIS UN TABLEAU DE DÉPART"));
             var cards = new WrapPanel { Margin = new Thickness(0, 8, 0, 14) };
             var boxes = new List<Border>();
-            foreach (var d in Boards.All)
+            foreach (var d in Boards.All.Take(6))
             {
                 string name = d.Name;
                 var inner = new StackPanel { Width = 236, Margin = new Thickness(12, 9, 12, 10) };
@@ -284,6 +290,9 @@ namespace MyDashboard.RegieApp
                 boxes.Add(box); cards.Children.Add(box);
             }
             p.Children.Add(cards);
+            var more = Chip("Voir les " + Boards.All.Length + " tableaux en image", () => ShowGallery(""), false, "Jeu, musique, Discord, quotidien, ambiances…");
+            more.HorizontalAlignment = HorizontalAlignment.Left; more.Margin = new Thickness(0, 0, 0, 16);
+            p.Children.Add(more);
             p.Children.Add(Ui.SectionTitle("2. RELIE DISCORD (FACULTATIF)"));
             p.Children.Add(new TextBlock { Text = "Sans lui, tout marche sauf le vocal et les messages. C'est à faire une seule fois : les étapes sont écrites dans les réglages.", TextWrapping = TextWrapping.Wrap, Foreground = Ui.Dim, FontSize = 12.5, Margin = new Thickness(0, 6, 0, 16) });
             var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
@@ -314,6 +323,8 @@ namespace MyDashboard.RegieApp
             var list = new StackPanel();
             var w = new Widget { Place = b, View = Shell_(new ScrollViewer { Content = list, VerticalScrollBarVisibility = max == 1 ? ScrollBarVisibility.Hidden : ScrollBarVisibility.Auto }, 10) };
             string sig = null;
+            w.Title = "Messages"; w.Empty = "Pas de message Discord";
+            w.Items = () => kept.Take(max).Select(m => new LookItem { Name = m.Title, Sub = text ? m.Body : "", When = Recent.Ago(m.When, DateTime.Now) }).ToList();
             Action show = () =>
             {
                 var now = DateTime.Now;

@@ -296,7 +296,7 @@ namespace MyDashboard.RegieApp
                 ab.Opt["nom"] = "Mon clip";
                 var ab2 = new BlockPlace { Id = "act#2", Opt = new Dictionary<string, string> { { "a", "preset" }, { "p", "En jeu" } } };
                 check(lbl1 && Acts.Label(ab) == "Mon clip" && Acts.Label(ab2) == "En jeu" && Acts.Label(new BlockPlace { Id = "act#9" }) == "Action", "Bouton : son texte est celui de l'action, de ce qu'elle vise, ou celui qu'on a tapé");
-                check(Widgets.Title(new BlockPlace { Id = "mesure#1", Opt = new Dictionary<string, string> { { "m", "gpuc" } } }) == "Température carte graphique" && Widgets.Options(ab).Any(o => o.Key == "key") && Widgets.Options(new BlockPlace { Id = "jeu#1" }).All(o => Look.IsLookKey(o.Key) || o.Key == Moments.Key), "Widgets : nom et réglages selon le genre");
+                check(Widgets.Title(new BlockPlace { Id = "mesure#1", Opt = new Dictionary<string, string> { { "m", "gpuc" } } }) == "Température carte graphique" && Widgets.Options(ab).Any(o => o.Key == "key") && Widgets.Options(new BlockPlace { Id = "jeu#1" }).All(o => o.Key == "allure" || Look.IsLookKey(o.Key) || o.Key == Moments.Key), "Widgets : nom et réglages selon le genre");
 
                 // enchaînements
                 var steps = new List<Acts.Step> { new Acts.Step { A = "jeu", P = "steam://rungameid/252490" }, new Acts.Step { A = Acts.Wait, P = "5" }, new Acts.Step { A = "preset", P = "En jeu", Pn = "En jeu" }, new Acts.Step { A = "tampon" } };
@@ -859,7 +859,7 @@ var auto = new Config { AutoLayout = true, LayoutGame = new List<BlockPlace> { n
                 check(eb.TestDrag("volgen#1", true, 2, 0, "g") && eb.LayoutText.Contains("volgen#1:2,9,10,4"), "Organiser : tirer le bord gauche (" + eb.LayoutText + ")");
 
                 // ---------------- tableaux tout prêts
-                check(Boards.All.All(x => { var m7 = Boards.Make(x.Name); var n7 = Blocks.Normalize(m7); return !Blocks.Broken(m7) && Blocks.Text(m7) == Blocks.Text(n7) && m7.Count(y => Blocks.IsWidget(y.Id)) >= 6; }), "Tableaux tout prêts : rien ne se chevauche ni ne dépasse");
+                check(Boards.All.All(x => { var m7 = Boards.Make(x.Name); var n7 = Blocks.Normalize(m7); return !Blocks.Broken(m7) && Blocks.Text(m7) == Blocks.Text(n7) && m7.Count(y => Blocks.IsWidget(y.Id)) >= (x.Text == null ? 6 : 3); }), "Tableaux tout prêts : rien ne se chevauche ni ne dépasse");
                 check(Boards.All.All(x => new RegieBoard(new Config { Layout = Boards.Make(x.Name) }, true).WidgetFailures == 0), "Tableaux tout prêts : tous les widgets se construisent");
 
                 // ---------------- partager une disposition
@@ -1147,6 +1147,86 @@ var auto = new Config { AutoLayout = true, LayoutGame = new List<BlockPlace> { n
                 check(Widgets.Get(bk79, "pile") == "1" && Widgets.Get(bk79, "mom") == "jeu" && Groups.Parse(Widgets.Get(bk79, "items")).Count == 3, "Pile et moment : partagés avec le tableau");
                 var dn79 = new Config();
                 check(!dn79.QuietChat && !dn79.GameAccent && dn79.GameCheck && dn79.WeekReport, "D'origine : tous les messages, couleurs du thème");
+
+                // ---------------- galerie de tableaux tout prêts, thème d'une disposition
+                string wrong80 = "";
+                foreach (var d80 in Boards.All.Where(x => x.Text != null))
+                    foreach (var b80 in Boards.Make(d80.Name).Where(x => !x.Hidden && Blocks.IsWidget(x.Id)))
+                        foreach (var w80 in new[] { b80 }.Concat(Blocks.KindOf(b80.Id) == Widgets.Groupe ? Groups.Parse(Widgets.Get(b80, "items")) : new List<BlockPlace>()))
+                        {
+                            if (Blocks.KindOf(w80.Id) == Widgets.Act && Acts.Def(Widgets.Get(w80, "a")) == null) wrong80 += d80.Name + " bouton " + Widgets.Get(w80, "a") + " ; ";
+                            var o80 = Widgets.Options(w80);
+                            foreach (var kv80 in w80.Opt)
+                            {
+                                if (kv80.Key == "der" || kv80.Key == "items" || kv80.Key == "pile" || kv80.Key == "lkfondx" || kv80.Key == "lkcadrex" || kv80.Key == "coulx" || (kv80.Key == "a" && Blocks.KindOf(w80.Id) == Widgets.Act)) continue;
+                                var f80 = o80.FirstOrDefault(x => x.Key == kv80.Key);
+                                if (f80 == null) wrong80 += d80.Name + " " + w80.Id + " " + kv80.Key + " inconnu ; ";
+                                else if (f80.Type == "choice" && f80.Choices != null && !f80.Choices.Any(x => x.Split('|')[0] == kv80.Value)) wrong80 += d80.Name + " " + w80.Id + " " + kv80.Key + "=" + kv80.Value + " ; ";
+                            }
+                        }
+                check(wrong80.Length == 0, "Galerie : chaque réglage des tableaux existe (" + wrong80 + ")");
+                check(Boards.All.Length >= 40 && Boards.All.Select(x => x.Name).Distinct().Count() == Boards.All.Length && Boards.All.All(x => Models.Families.Contains(x.Family) && x.Name.Length <= 24 && x.Tip.Length > 10 && Themes.Get(x.Theme).Id == x.Theme), "Galerie : noms uniques, familles et thèmes connus");
+                check(Models.Families.All(f => Boards.All.Count(x => x.Family == f) >= 3), "Galerie : au moins trois tableaux par famille");
+                var gb80 = new RegieBoard(new Config { Theme = "ocean", Layout = Boards.Make("Jeu") }, true);
+                string mine80 = gb80.LayoutText; Color ocean80 = Themes.Get("ocean").Accent;
+                Func<Color> now80 = () => ((System.Windows.Media.SolidColorBrush)Ui.Accent).Color;
+                gb80.TakeBoard(Boards.All.First(x => x.Name == "Cockpit"), true, null);
+                string page80 = gb80.PageShown;
+                check(page80 != Pages.Main && gb80.LayoutText != mine80 && now80() == Themes.Get("braise").Accent, "Galerie : « Ajouter » ouvre un onglet avec ses couleurs");
+                gb80.GoPage(Pages.Main);
+                check(gb80.LayoutText == mine80 && now80() == ocean80, "Galerie : les autres dispositions gardent leur thème");
+                gb80.TakeBoard(Boards.All.First(x => x.Name == "Terminal"), false, null);
+                bool put80 = gb80.LayoutText != mine80 && now80() == Themes.Get("terminal").Accent;
+                gb80.TestUndo(); bool undo80 = gb80.LayoutText == mine80 && now80() == ocean80;
+                gb80.TestRedo(); bool redo80 = now80() == Themes.Get("terminal").Accent;
+                check(put80 && undo80 && redo80, "Galerie : « Remplacer » puis « Annuler » remet le tableau et ses couleurs");
+                gb80.DeletePage(Pages.Main);
+                check(gb80.PageShown == Pages.Main && now80() == Themes.Get("braise").Accent, "Thème d'une disposition : il suit celle qui devient la principale");
+                var cfg80 = new Config(); Pages.SetTheme(cfg80, Pages.Main, "or"); var js80 = new System.Web.Script.Serialization.JavaScriptSerializer();
+                var rd80 = js80.Deserialize<Config>(js80.Serialize(cfg80)); Pages.SetTheme(cfg80, Pages.Main, null);
+                check(Pages.ThemeOf(rd80, Pages.Main) == "or" && Pages.ThemeOf(cfg80, Pages.Main) == null && Pages.ThemeOf(new Config { PageThemes = null }, "x") == null, "Thème d'une disposition : enregistré, et enlevé sans trace");
+                for (int i80 = 0; i80 < 20; i80++) gb80.TakeBoard(Boards.All[0], true, null);
+                check(gb80.Dispositions80 == Pages.Max, "Galerie : seize dispositions de plus, pas davantage");
+                Themes.Apply(new Config());
+
+                // ---------------- présentations animées
+                int n81 = 0; var bad81 = new List<string>();
+                var all81 = Widgets.All.SelectMany(d81 => Widgets.Options(new BlockPlace { Id = d81.Kind + "#1" }).Where(x81 => x81.Key == Shows.Key(d81.Kind)).SelectMany(x81 => x81.Choices).Select(c81 => new[] { d81.Kind, c81.Split('|')[0] })).ToList();
+                // plusieurs par tableau : un tableau par présentation prendrait des minutes ; seuls ceux d'un tableau en panne sont repris un par un
+                Func<List<string[]>, int, int, bool> fine81 = (l81, w81, h81) =>
+                {
+                    int cols81 = 24 / w81, was81 = Face.Failed;
+                    var bd81 = new RegieBoard(new Config { Layout = l81.Select((x81, i81) => new BlockPlace { Id = x81[0] + "#" + (i81 + 1), X = i81 % cols81 * w81, Y = i81 / cols81 * h81, W = w81, H = h81, Opt = RegieBoard.LookDemo(x81[0], x81[1]) }).ToList() }, true);
+                    bd81.Measure(new System.Windows.Size(900, 700)); bd81.Arrange(new System.Windows.Rect(0, 0, 900, 700)); bd81.UpdateLayout();
+                    n81 += l81.Count; if (l81.Count == 1 && Face.Failed > was81) log.Add("info : " + l81[0][0] + " " + l81[0][1] + " : " + Face.LastError); return bd81.WidgetFailures == 0 && bd81.WidgetCount == l81.Count && Face.Failed == was81;
+                };
+                Action<List<string[]>, int, int> hunt81 = null;   // en panne : on coupe en deux jusqu'au coupable
+                hunt81 = (l81, w81, h81) =>
+                {
+                    if (fine81(l81, w81, h81)) return;
+                    if (l81.Count == 1) { bad81.Add(l81[0][0] + ":" + l81[0][1] + " " + w81 + "x" + h81); return; }
+                    hunt81(l81.Take(l81.Count / 2).ToList(), w81, h81); hunt81(l81.Skip(l81.Count / 2).ToList(), w81, h81);
+                };
+                foreach (var z81 in new[] { new[] { 2, 2 }, new[] { 8, 3 }, new[] { 4, 8 } })
+                {
+                    int per81 = 24 / z81[0] * (24 / z81[1]);
+                    for (int s81 = 0; s81 < all81.Count; s81 += per81)
+                    {
+                        var part81 = all81.Skip(s81).Take(per81).ToList();
+                        hunt81(part81, z81[0], z81[1]);
+                    }
+                }
+                check(Shows.Count > 180 && n81 > 800 && bad81.Count == 0, "Présentations animées : " + Shows.Count + " nouvelles, " + n81 + " dessins sans panne" + (bad81.Count > 0 ? " sauf " + string.Join(", ", bad81.Distinct()) : ""));
+                check(Shows.All().Select(x81 => x81[0] + x81[1]).Distinct().Count() == Shows.Count && Widgets.All.All(d81 => { var o81 = Widgets.Options(new BlockPlace { Id = d81.Kind + "#1" }).FirstOrDefault(x81 => x81.Key == Shows.Key(d81.Kind)); return o81 == null || o81.Choices.Select(c81 => c81.Split('|')[0]).Distinct().Count() == o81.Choices.Length; }), "Présentations : aucune en double");
+                var dull81 = Widgets.All.Where(d81 => Shows.For(d81.Kind).Length == 0 && !Blocks.Decor(d81.Kind + "#1")).Select(d81 => d81.Title).ToList();
+                log.Add("info : sans nouvelle présentation : " + string.Join(", ", dull81));
+                int v81 = 0; foreach (var c81 in Look.Vie.Choices) foreach (var k81 in new[] { Widgets.Mesure, Widgets.Act, Widgets.Note })
+                {
+                    var o81 = RegieBoard.LookDemo(k81, ""); o81["lkvie"] = c81.Split('|')[0]; if (k81 == Widgets.Act) { o81["clic"] = "ecl"; o81["surv"] = "gro"; }
+                    var bd81 = new RegieBoard(new Config { Layout = new List<BlockPlace> { new BlockPlace { Id = k81 + "#1", X = 0, Y = 0, W = 6, H = 5, Opt = o81 } } }, true);
+                    bd81.Measure(new System.Windows.Size(900, 700)); bd81.Arrange(new System.Windows.Rect(0, 0, 900, 700)); bd81.UpdateLayout(); if (bd81.WidgetFailures > 0 || bd81.WidgetCount != 1) v81++;
+                }
+                check(v81 == 0 && Look.PartEffet.Contains("lkvie") && new Config().Motion == "", "Effets animés : chacun se dessine, et se copie avec l'apparence");
 
                 check(dc77.SmoothVolumes && !dc77.MicAlert && dc77.RestMinutes == 0 && !dc77.MusicAccent, "D'origine : micro jamais ouvert, pas de veille, couleurs du thème");
             }
