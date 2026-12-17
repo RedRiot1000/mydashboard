@@ -428,9 +428,9 @@ var auto = new Config { AutoLayout = true, LayoutGame = new List<BlockPlace> { n
                 var tall = StreamTiler.WindowFor(new StreamTiler.RECT { Left = 0, Top = 0, Right = 1600, Bottom = 450 }, 2, 0);
                 check(tall.Width == 800 && tall.Height == 450, "Stream : case très large, la fenêtre cachée suit la hauteur");
                 check(new Config().StreamMode == 0 && new Config().StreamCrop == "22,0,0,0", "Stream : copie dans le widget par défaut");
-                var onScr = new Config { OnScreen = true }; var stay = new Config { OnScreen = true, NoScreenAtBoot = true };
-                check(RegieModule.OpenAtStartup(false, true, onScr) && RegieModule.OpenAtStartup(true, false, new Config()) && !RegieModule.OpenAtStartup(false, false, new Config()), "Démarrage : la Régie revient sur l'écran 2 si elle y était");
-                check(!RegieModule.OpenAtStartup(false, true, stay) && !RegieModule.OpenAtStartup(true, true, stay) && RegieModule.OpenAtStartup(false, false, stay), "Démarrage : « rangée au démarrage de Windows » la garde dans MyDashboard, pas à une ouverture à la main");
+                var onScr = new Config { OnScreen = true }; var atBoot = new Config { AutoStart = true };
+                check(RegieModule.OpenAtStartup(false, false, onScr) && !RegieModule.OpenAtStartup(false, false, new Config()), "Démarrage : la Régie revient sur l'écran 2 si elle y était");
+                check(!new Config().AutoStart && !RegieModule.OpenAtStartup(false, true, onScr) && !RegieModule.OpenAtStartup(true, false, onScr) && RegieModule.OpenAtStartup(false, true, atBoot) && RegieModule.OpenAtStartup(true, false, atBoot), "Démarrage du PC : la Régie ne s'ouvre toute seule que si c'est coché");
                 var before = json.Deserialize<Config>("{\"ClientId\":\"x\",\"AutoWatch\":false}");
                 check(before.PartsOff != null && before.LayoutPresets != null && before.DispoHidden != null && before.ToastPlace == 4 && before.Layout != null && before.Presets != null && before.Timers != null && before.LayoutGame != null && before.NoFocus && before.TimerInsist && before.TimerSound == 0 && before.UserVolumes != null && !before.AutoLayout && !before.DebugVoice && Blocks.Normalize(before.Layout).Count == Blocks.All.Length, "Réglages d'une version d'avant : relus sans erreur, disposition d'origine");
 
@@ -1237,6 +1237,21 @@ var auto = new Config { AutoLayout = true, LayoutGame = new List<BlockPlace> { n
                 var bind82 = pop82 == null ? null : System.Windows.Data.BindingOperations.GetBinding(pop82, System.Windows.Controls.Primitives.Popup.IsOpenProperty);
                 var panel82 = pop82 == null ? null : ((System.Windows.Controls.Border)pop82.Child).Child as System.Windows.Controls.Panel;
                 check(bind82 != null && bind82.Path.Path == "IsSubmenuOpen" && panel82 != null && panel82.IsItemsHost, "Menus : un sous-menu a son volet et peut s'ouvrir");
+
+                check(string.Join(",", Modules.CreateAll().Where(m83 => m83.HiddenByDefault).Select(m83 => m83.Id).OrderBy(x83 => x83)) == "garage,masque", "Première installation : la Régie est dans la barre, Masque et Garage sont à activer");
+
+                // ---------------- partage : le nom et les couleurs voyagent, la lecture d'un message d'ami, l'ajout dans un nouvel onglet
+                var sc83 = new Config { Theme = "rubis", Layout = Boards.Make("Cockpit"), MainPage = "LaBase" };
+                string msg83 = Share.Message(Boards.Make("Cockpit"), "Soirée « Rust »", "rubis");
+                var got83 = Share.Read("regarde :\r\n" + msg83 + "\r\nça te plaît ?");
+                check(got83 != null && got83.Name == "Soirée « Rust »" && got83.Theme == "rubis" && Blocks.Text(got83.Blocks) == Blocks.Text(Share.Import(Share.Export(Boards.Make("Cockpit")))), "Partage : le message garde le nom, les couleurs et les widgets");
+                var old83 = Share.Read(Share.Export(Boards.Make("Jeu"))); var bad83 = Share.Read(Share.Export(Boards.Make("Jeu")) + "\nREGIE-INFO:pasdubase64!");
+                check(old83 != null && old83.Name == "" && old83.Theme == null && bad83 != null && bad83.Theme == null && Share.Read("bonjour") == null && Share.Read(Share.Message(Boards.Make("Jeu"), "x", "inconnu")).Theme == null, "Partage : un ancien code marche encore, un ajout abîmé est ignoré");
+                check(Blocks.Text(Share.Import(msg83)) == Blocks.Text(got83.Blocks), "Partage : les versions d'avant lisent aussi le nouveau message");
+                var sb83 = new RegieBoard(sc83, true);
+                sb83.TakeShared(got83, true);
+                check(sc83.Pages.Count == 1 && sc83.Pages[0].Name == "Soirée « Rust »" && sb83.PageShown == sc83.Pages[0].Id && Blocks.Text(sc83.Layout) == Blocks.Text(Boards.Make("Cockpit")) && sb83.WidgetFailures == 0, "Partage : une disposition reçue s'ouvre dans un nouvel onglet, sans toucher aux autres");
+                check(Share.FileName("Jeu : n° 1 / ?") == "Jeu n° 1.regie" && Share.FileName("  ") == "Disposition.regie", "Partage : le nom du fichier est toujours permis par Windows");
 
                 check(dc77.SmoothVolumes && !dc77.MicAlert && dc77.RestMinutes == 0 && !dc77.MusicAccent, "D'origine : micro jamais ouvert, pas de veille, couleurs du thème");
             }

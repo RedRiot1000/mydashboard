@@ -574,6 +574,7 @@ namespace MyDashboard.RegieApp
             int at = config.Pages.FindIndex(x => x.Id == key);
             bool game = key == Pages.Game;
             MenuAdd(menu, "Renommer", () => NameIt(key), !game);
+            MenuAdd(menu, "Partager…", () => ShowShare(key));
             MenuAdd(menu, "Dupliquer", () => AddPage(Pages.Load(config, key), Pages.Name(config, key), Pages.ThemeOf(config, key)));
             menu.Items.Add(new Separator());
             MenuAdd(menu, "Vers la gauche", () => MoveTab(key, config.Pages[at - 1].Id), at > 0);
@@ -591,6 +592,7 @@ namespace MyDashboard.RegieApp
             MenuAdd(menu, "Copie de « " + Pages.Name(config, layoutKey) + " »", () => AddPage(layout, Pages.Name(config, layoutKey), Pages.ThemeOf(config, layoutKey)));
             menu.Items.Add(new Separator());
             MenuAdd(menu, "Toutes prêtes, en image…", () => ShowGallery(""));
+            MenuAdd(menu, "Reçue d'un ami…", () => ShowShare(null));
             foreach (var f in Models.Families)
             {
                 string fam = f;

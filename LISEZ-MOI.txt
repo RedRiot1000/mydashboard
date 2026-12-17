@@ -23,9 +23,9 @@ Les outils
 - Garage : bibliothèque de mods GTA V, presets, partie temporaire, jeu propre pour le online, et copie tes parties du mode histoire.
   Ne pas ouvrir l'ancien Garage.exe en même temps.
 - Régie : volume par appli, vocal Discord et streams rangés. Bouton « Mettre sur l'écran 2 »
-  pour l'avoir en plein écran sur ton 2e écran (elle y revient au lancement suivant).
+  pour l'avoir en plein écran sur ton 2e écran (réglable dans l'engrenage de la Régie, onglet Écran, pour l'y mettre dès le démarrage du PC).
 - Surveille Rust : enregistre le PC et la connexion pendant une partie de Rust, Ctrl+F9 marque un lag.
-  Régie et Surveille Rust sont désactivées par défaut : Réglages, Pages visibles.
+  Masque et Garage sont désactivés par défaut : Réglages, Pages visibles.
 
 Composants inclus (page Mon PC, capteurs) :
 - LibreHardwareMonitor (licence MPL 2.0) — code source : https://github.com/LibreHardwareMonitor/LibreHardwareMonitor

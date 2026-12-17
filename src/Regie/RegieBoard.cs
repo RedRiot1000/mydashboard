@@ -316,6 +316,7 @@ namespace MyDashboard.RegieApp
             var screenBtn = Ui.Button(sp, () => { if (ToggleScreen != null) ToggleScreen(); }, Ui.AccentFill, Ui.Accent, 10);
             screenBtn.Margin = new Thickness(0, 0, 6, 0);
             right.Children.Add(screenBtn);
+            right.Children.Add(Ui.IconButton("\uE72D", () => ShowShare(null), "Partager une disposition avec un ami, ou ajouter celle qu'il t'a envoyée"));
             right.Children.Add(Ui.IconButton("", ShowSettings, "Réglages de Régie")); gearButton = (FrameworkElement)right.Children[right.Children.Count - 1];
             right.Children.Add(Ui.IconButton("\uF0E2", ToggleEdit, "Organiser les blocs : les déplacer, changer leur taille, en cacher")); gridButton = (FrameworkElement)right.Children[right.Children.Count - 1];
             minimizeButton = Ui.IconButton("", () => { if (MinimizeRequested != null) MinimizeRequested(); }, "Réduire");
@@ -878,8 +879,8 @@ namespace MyDashboard.RegieApp
             paint();
             p.Children.Add(screenRow);
 
-            var autoStart = Toggle(p, "Ouvrir MyDashboard avec Windows, Régie sur cet écran", config.AutoStart);
-            var noBoot = Toggle(p, "Au démarrage de Windows, laisser la Régie rangée dans MyDashboard", config.NoScreenAtBoot);
+            var autoStart = Toggle(p, "Au démarrage du PC, mettre la Régie sur cet écran", config.AutoStart);
+            Explain(p, "Éteint : la Régie ne s'ouvre pas toute seule quand tu allumes le PC. Allumé : MyDashboard se lance avec Windows et la met directement sur l'écran choisi ci-dessus.");
             var noFocus = Toggle(p, "Sur l'écran 2, cliquer sans quitter le jeu", config.NoFocus);
             var restAfter = BuildRestSettings(p);
             var smoothPages = Toggle(p, "Changer de disposition en douceur", config.SmoothPages);
@@ -913,8 +914,7 @@ namespace MyDashboard.RegieApp
                 if (secretBox.Password.Length > 0) config.ClientSecret = secretBox.Password.Trim();
                 if (discordChanged) config.RefreshToken = "";
                 config.Screen = chosenScreen;
-                config.NoScreenAtBoot = noBoot();
-                config.AutoStart = autoStart() && !config.NoScreenAtBoot;   // les deux se contredisent : « rangée » l'emporte
+                config.AutoStart = autoStart();
                 config.AutoWatch = autoWatch();
                 config.HideStreamMembers = hideMembers();
                 if (config.StreamMode != streamMode()) mirrorRefused = false;

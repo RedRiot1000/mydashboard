@@ -16,8 +16,7 @@ namespace MyDashboard.RegieApp
         public string ClientId = "";
         public string ClientSecretEnc = "";   // DPAPI
         public string RefreshTokenEnc = "";   // DPAPI
-        public bool NoScreenAtBoot;           // lancé avec Windows : la Régie reste rangée dans MyDashboard, même si elle était sur l'écran 2
-        public bool AutoStart = false;        // MyDashboard s'ouvre avec Windows, Régie sur l'écran choisi
+        public bool AutoStart = false;        // au démarrage du PC, la Régie se met toute seule sur l'écran choisi (éteint d'origine)
         public bool HideStreamMembers = true;  // dans la fenêtre du stream, masquer les vignettes des membres
         public int StreamMode;                 // 0 = copie dans le widget (fenêtre Discord invisible), 1 = copie (fenêtre derrière la Régie), 2 = fenêtre Discord collée par-dessus
         public string StreamCrop = "22,0,0,0";  // rognage de la copie en pixels : haut, bas, gauche, droite

@@ -213,6 +213,46 @@ namespace MyDashboard.RegieApp
             }
             catch { return null; }
         }
+
+        // ---------- le message complet : une phrase, le code, puis le nom et les couleurs sur leur propre ligne (les versions d'avant l'ignorent)
+
+        const string InfoMark = "REGIE-INFO:";
+        public const string Extension = ".regie";
+
+        /// <summary>Une disposition reçue. Theme : null si elle prend les couleurs de celui qui la reçoit.</summary>
+        public class Got { public List<BlockPlace> Blocks; public string Name = "", Theme; }
+
+        public static string Message(List<BlockPlace> blocks, string name, string theme)
+        {
+            name = Layouts.Clean(name);
+            return "Disposition « " + name + " » pour la Régie de MyDashboard. Copie tout ce message, puis dans la Régie : Partager, « Coller le code reçu ».\n"
+                + Export(blocks) + "\n" + InfoMark + Convert.ToBase64String(Encoding.UTF8.GetBytes((theme ?? "") + "\n" + name));
+        }
+
+        /// <summary>Relit un message ou un fichier reçu. Null si ce n'en est pas un.</summary>
+        public static Got Read(string text)
+        {
+            var blocks = Import(text);
+            if (blocks == null) return null;
+            var got = new Got { Blocks = blocks };
+            try
+            {
+                var m = Regex.Match(text, InfoMark + "([A-Za-z0-9+/=]{1,400})");
+                if (!m.Success) return got;
+                var parts = Encoding.UTF8.GetString(Convert.FromBase64String(m.Groups[1].Value)).Split(new[] { '\n' }, 2);
+                if (parts.Length < 2) return got;
+                got.Name = Layouts.Clean(parts[1]);
+                if (parts[0].Length > 0 && Themes.All.Any(t => t.Id == parts[0])) got.Theme = parts[0];
+            }
+            catch { }
+            return got;
+        }
+
+        public static string FileName(string name)
+        {
+            string s = Regex.Replace(new string((name ?? "").Select(c => Path.GetInvalidFileNameChars().Contains(c) ? ' ' : c).ToArray()), @"\s+", " ").Trim(' ', '.');
+            return (s.Length == 0 ? "Disposition" : s) + Extension;
+        }
     }
 
     public partial class RegieBoard
@@ -245,20 +285,7 @@ namespace MyDashboard.RegieApp
 
         void RenderShareTools(Panel row)
         {
-            row.Children.Add(Chip("Copier pour partager", () =>
-            {
-                try { Clipboard.SetText(Share.Export(layout)); Say(editNote, "Copié : colle ce texte à un ami. Les titres et textes de tes widgets y sont, pas ta ville, tes notes, tes serveurs ni tes fichiers.", false); }
-                catch { Say(editNote, "Le presse-papiers est occupé : réessaie.", true); }
-                editNote.BringIntoView();
-            }, false, "Cette disposition sous forme de texte, à envoyer à un ami qui a MyDashboard"));
-            row.Children.Add(ConfirmChip("Coller une disposition", "Remplacer celle-ci ?", () =>
-            {
-                string text = "";
-                try { text = Clipboard.GetText(); } catch { }
-                var got = Share.Import(text);
-                if (got == null) { Say(editNote, "Le presse-papiers ne contient pas de disposition partagée (un texte qui commence par « REGIE1: »).", true); editNote.BringIntoView(); return; }
-                PutBoard(got, "Disposition posée. « Annuler », plus bas, remet la tienne. Ce qui est personnel (ville, serveur…) est à régler.");
-            }, "Copie d'abord le texte reçu, puis clique ici"));
+            row.Children.Add(Chip("Partager…", () => ShowShare(null), false, "L'envoyer à un ami, ou ajouter celle qu'il t'a envoyée"));
         }
 
         // ---------------------------------------------------------------- première ouverture

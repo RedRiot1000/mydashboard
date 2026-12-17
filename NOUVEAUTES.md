@@ -3,6 +3,21 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut, et chacune commence par son résumé.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.7.9 — 17 décembre 2026
+> Tu peux envoyer une disposition de la Régie à un ami, et c'est toi qui choisis si elle s'ouvre au démarrage du PC.
+
+### Nouveau
+- **Régie : partager une disposition.** Un bouton « Partager », en haut à droite, l'envoie à un ami qui a MyDashboard : un code à coller, ou un petit fichier.
+  - Le nom et le thème de couleurs partent avec. Ta ville, tes notes, tes serveurs et tes fichiers restent chez toi.
+  - Pour ajouter celle d'un ami : même bouton, puis « Coller le code reçu » ou « Ouvrir un fichier reçu ». Tu la vois en image, et elle s'ouvre dans un nouvel onglet sans toucher aux tiens.
+  - Aussi au clic droit sur un onglet, dans « Organiser ».
+
+### Amélioré
+- **Régie : au démarrage du PC, c'est toi qui décides.** Elle ne s'ouvre plus toute seule. Pour la mettre directement sur le deuxième écran : engrenage de la Régie, onglet « Écran », « Au démarrage du PC, mettre la Régie sur cet écran ».
+  - Ce réglage remplace les deux anciens, qui se contredisaient. Si tu avais déjà choisi de l'ouvrir avec Windows, ça reste allumé.
+- **La Régie est dans la liste de gauche dès l'installation.** Si elle était masquée chez toi, elle revient une fois ; tu peux la masquer à nouveau dans Réglages.
+- **Masque est désactivé à l'installation.** Il s'active dans Réglages, « Pages visibles ». Si MyDashboard est déjà installé chez toi, rien ne change.
+
 ## 0.7.8 — 17 décembre 2026
 > Correction : les menus à étages s'ouvrent enfin, dont celui des tableaux tout prêts de la Régie.
 

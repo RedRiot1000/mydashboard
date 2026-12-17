@@ -25,18 +25,27 @@ namespace MyDashboard.RegieApp
             string key = d.Name + "|" + width + "|" + config.ThemeCards + "|" + (d.Theme.Length > 0 ? d.Theme : config.Theme + "|" + config.ThemeBg + "|" + config.ThemeAccent);
             ImageSource had;
             if (shots.TryGetValue(key, out had)) return had;
+            if (shots.Count > 130) shots.Clear();
+            return shots[key] = Photo(Boards.Make(d.Name), d.Theme, width);
+        }
+
+        /// <summary>L'image d'une disposition, remplie d'exemples. Thème vide : les couleurs de ce tableau-ci.</summary>
+        ImageSource Photo(List<BlockPlace> blocks, string theme, int width)
+        {
+            theme = theme ?? "";
             bool night = Themes.Night; var cover = Themes.Cover;
             ImageSource made = null;
             try
             {
                 // les couleurs sont communes à toute l'appli : elles changent le temps de la photo, sans que l'écran ait le temps de se redessiner
                 Themes.Night = false; Themes.Cover = null;
-                var c = new Config { Layout = Boards.Make(d.Name), Theme = d.Theme.Length > 0 ? d.Theme : config.Theme, ThemeCards = config.ThemeCards, Grid = 2, DispoTabs = true };
-                if (d.Theme.Length == 0) { c.ThemeBg = config.ThemeBg; c.ThemeAccent = config.ThemeAccent; }
+                var c = new Config { Layout = blocks, Theme = theme.Length > 0 ? theme : config.Theme, ThemeCards = config.ThemeCards, Grid = 2, DispoTabs = true };
+                if (theme.Length == 0) { c.ThemeBg = config.ThemeBg; c.ThemeAccent = config.ThemeAccent; }
                 var b = new RegieBoard(c, true);
                 b.DemoWidgets();
                 b.Children.Remove(b.body);
                 var host = new Border { Width = ShotW, Height = ShotH, Padding = new Thickness(14), Background = Ui.Bg, Child = b.body };
+                host.Resources.MergedDictionaries.Add(b.Resources);   // les barres de défilement de la Régie
                 TextElement.SetFontFamily(host, Ui.Font); TextElement.SetForeground(host, Ui.Text);
                 for (int pass = 0; pass < 2; pass++) { host.Measure(new Size(ShotW, ShotH)); host.Arrange(new Rect(0, 0, ShotW, ShotH)); host.UpdateLayout(); }
                 double k = (double)width / ShotW;
@@ -46,8 +55,7 @@ namespace MyDashboard.RegieApp
             }
             catch { }
             finally { Themes.Night = night; Themes.Cover = cover; Themes.Apply(config); }
-            if (shots.Count > 130) shots.Clear();
-            return shots[key] = made;
+            return made;
         }
 
         /// <summary>Fabrique les images une à une, quand l'ordinateur souffle, pour que la galerie reste fluide.</summary>

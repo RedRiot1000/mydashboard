@@ -57,6 +57,13 @@ namespace MyDashboard
                 Settings.Hidden.Remove("rustdiag");
                 changed = true;
             }
+            // pareil pour la Régie : elle n'est plus masquée par défaut. Ensuite, la masquer reste le choix de chacun
+            if (!Settings.RegieShown)
+            {
+                Settings.RegieShown = true;
+                Settings.Hidden.Remove("regie");
+                changed = true;
+            }
             if (changed && !still) Settings.Save();
 
             Title = "MyDashboard";

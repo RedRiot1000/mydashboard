@@ -872,7 +872,7 @@ namespace MyDashboard.RegieApp
                 new Stop_ { At = () => gridButton, Title = "Organiser", Text = "Ajoute des widgets, déplace-les, change leurs couleurs. La case « Chercher » trouve aussi les réglages." },
                 new Stop_ { At = () => SlotOf(b => Blocks.KindOf(b.Id) == Widgets.Act) ?? SlotOf(b => b.Id == Blocks.Actions), Title = "Un bouton a plusieurs gestes", Text = "Un clic lance son action. La molette règle le volume sur un bouton de son. En restant appuyé, il peut faire autre chose : ça se choisit dans ses réglages." },
                 new Stop_ { At = () => SlotOf(b => Blocks.KindOf(b.Id) == Widgets.Salon || Blocks.KindOf(b.Id) == Widgets.Personne) ?? SlotOf(b => b.Id == Blocks.Vocal), Title = "Quelqu'un parle trop fort ?", Text = "Clic droit sur la personne : elle est baissée quelques minutes, puis son volume revient tout seul." },
-                new Stop_ { At = () => pageTabs.Children.Count > 1 ? pageTabs : null, Title = "Tes dispositions", Text = "Chaque onglet est un tableau différent. L'un d'eux peut s'ouvrir tout seul quand tu lances un jeu." },
+                new Stop_ { At = () => pageTabs.Children.Count > 1 ? pageTabs : null, Title = "Tes dispositions", Text = "Chaque onglet est un tableau différent. L'un d'eux peut s'ouvrir tout seul quand tu lances un jeu. Le bouton Partager, en haut à droite, en envoie un à un ami." },
                 new Stop_ { Title = "Gagner de la place", Text = "Une « Pile de widgets » en montre plusieurs au même endroit : la molette passe de l'un à l'autre. Et chaque widget peut n'apparaître qu'en jeu, en vocal ou quand la musique joue." },
                 new Stop_ { At = () => gearButton, Title = "Les réglages", Text = "Alertes, limite de temps, luminosité, messages pendant une partie. La case « Chercher » t'y emmène en un mot." },
             };
@@ -981,6 +981,8 @@ namespace MyDashboard.RegieApp
             if (i == 54) { ShowSettings(); var box = settingsFind; box.Text = "ecran"; }
             if (i == 55) { if (!editing) ToggleEdit(); panelTab = 0; palSearch = "ping"; RenderEditBar(null); }
             if (i == 56) Tour(2);
+            if (i == 92) { ShowShare(null); return; }
+            if (i == 93) { ShowReceived(new Share.Got { Blocks = Share.Import(Share.Export(Boards.Make("Cockpit"))), Name = "Soirée Rust", Theme = "braise" }); return; }
             if (i >= 62) { DemoLooks(i); return; }
             if (i >= 58) DemoGallery(i);
             if (i == 57) ShowWidgetOptions(new BlockPlace { Id = Widgets.Mesure + "#r", W = 3, H = 3, Opt = new Dictionary<string, string> { { "m", "gpuc" }, { "rea", "fond" } } });

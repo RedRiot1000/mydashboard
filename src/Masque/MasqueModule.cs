@@ -26,6 +26,7 @@ namespace MyDashboard.MasqueApp
         public override string Blurb { get { return "Identités jetables : faux profil, vraie boîte mail temporaire et alias."; } }
         public override string Glyph { get { return ""; } }
         public override Color[] Colors { get { return new[] { Modules.C("#A21CAF"), Modules.C("#D946EF"), Modules.C("#E879F9") }; } }
+        public override bool HiddenByDefault { get { return true; } }
         public override HomeStatus GetHomeStatus()
         {
             if (!Shell.Current.Still) MasqueInfo.MigrateFromStandalone();

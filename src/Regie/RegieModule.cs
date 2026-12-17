@@ -25,7 +25,6 @@ namespace MyDashboard.RegieApp
         public override string Title { get { return "Régie"; } }
         public override string Blurb { get { return "Volume par appli, vocal Discord et streams rangés, sur ton 2e écran."; } }
         public override string Glyph { get { return ""; } }
-        public override bool HiddenByDefault { get { return true; } }
         public override HomeStatus GetHomeStatus()
         {
             if (page == null) return new HomeStatus("En veille", HomeStatus.Tone.Neutral);
@@ -94,11 +93,11 @@ namespace MyDashboard.RegieApp
             timer.Start();
         }
 
-        /// <summary>La Régie va-t-elle sur l'écran 2 au lancement ? « boot » = MyDashboard lancé par Windows, en fond.</summary>
+        /// <summary>La Régie va-t-elle sur l'écran 2 au lancement ? Au démarrage du PC (« flag », ou « boot » = en fond) : seulement si c'est coché
+        /// dans ses réglages. MyDashboard ouvert à la main : si elle y était à la fermeture.</summary>
         public static bool OpenAtStartup(bool flag, bool boot, Config c)
         {
-            if (c.NoScreenAtBoot && (boot || flag)) return false;   // au démarrage du PC, elle reste rangée
-            return flag || c.OnScreen;
+            return flag || boot ? c.AutoStart : c.OnScreen;
         }
     }
 
