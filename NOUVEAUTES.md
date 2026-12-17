@@ -3,6 +3,19 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut, et chacune commence par son résumé.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.9.0 — 17 décembre 2026
+> MyDashboard change d'allure : douze styles à choisir en image dans les Réglages, avec tes couleurs si tu veux.
+
+### Nouveau
+- **Douze styles visuels.** Origine, Verre, Aurore, Néon, Couchant, Océan, Forêt, Cerisier, Or noir, Noir, Graphite et Terminal. Dans Réglages, clique sur une image : tout change aussitôt, sans relancer.
+  - Un style change le fond, les cartes, les boutons, les textes gris, les menus et les pastilles des outils.
+  - Le rouge et l'orange des alertes ne changent pas.
+- **Tes réglages par-dessus.** Une couleur à toi partout ou une par outil, des halos plus doux, plus forts ou absents, des coins droits ou très ronds.
+  - Une couleur trop claire ou trop sombre est ajustée pour que les boutons restent lisibles.
+
+### Bon à savoir
+- **Rien ne change tout seul.** Tu gardes l'allure actuelle (« Origine ») tant que tu ne choisis pas autre chose. La Régie garde ses propres thèmes.
+
 ## 0.8.0 — 17 décembre 2026
 > Tout MyDashboard devient plus vivant : les pages se mettent en place en douceur et les boutons réagissent, avec un réglage pour choisir.
 

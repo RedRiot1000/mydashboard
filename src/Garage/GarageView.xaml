@@ -21,7 +21,7 @@
                     <StackPanel Orientation="Horizontal">
                         <Ellipse x:Name="StateDot" Width="9" Height="9" Fill="#22C55E" Margin="0,1,8,0"/>
                         <TextBlock x:Name="StateTitle" Text="Jeu d'origine" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource Text}"/>
-                        <TextBlock x:Name="StateSub" Text="" FontSize="12" Foreground="{StaticResource SubText}" Margin="8,0,0,0" TextTrimming="CharacterEllipsis" MaxWidth="260"/>
+                        <TextBlock x:Name="StateSub" Text="" FontSize="12" Foreground="{DynamicResource SubText}" Margin="8,0,0,0" TextTrimming="CharacterEllipsis" MaxWidth="260"/>
                     </StackPanel>
                     <Button x:Name="BtnGameDir" Style="{StaticResource Link}" HorizontalAlignment="Left" Margin="0,3,0,0" ToolTip="Changer le dossier du jeu">
                         <StackPanel Orientation="Horizontal">
@@ -39,7 +39,7 @@
                 </Border>
                 <StackPanel Margin="13,0,0,0" VerticalAlignment="Center">
                     <TextBlock Text="Garage" FontSize="22" FontWeight="Bold" Foreground="{StaticResource Text}"/>
-                    <TextBlock Text="Tes mods GTA V, bien rangés" FontSize="12" Foreground="{StaticResource FaintText}" Margin="0,-2,0,0"/>
+                    <TextBlock Text="Tes mods GTA V, bien rangés" FontSize="12" Foreground="{DynamicResource FaintText}" Margin="0,-2,0,0"/>
                 </StackPanel>
             </StackPanel>
         </DockPanel>
@@ -92,7 +92,7 @@
                         </StackPanel>
                     </Button>
                     <TextBox x:Name="Search" DockPanel.Dock="Right" Style="{StaticResource Field}" Width="230" Height="38" Padding="12,0" Margin="0,0,12,0" Tag="Rechercher…" VerticalAlignment="Center"/>
-                    <TextBlock x:Name="ModsSub" Text="" FontSize="13" Foreground="{StaticResource SubText}" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="ModsSub" Text="" FontSize="13" Foreground="{DynamicResource SubText}" VerticalAlignment="Center"/>
                 </DockPanel>
 
                 <Border x:Name="UnmanagedBanner" Grid.Row="1" CornerRadius="12" Background="#1FF59E0B" BorderBrush="#55F59E0B" BorderThickness="1" Padding="14,10" Margin="0,0,0,12" Visibility="Collapsed">
@@ -119,7 +119,7 @@
                                 <TextBlock x:Name="EmptyTitle" Text="Glisse l'archive d'un mod ici" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource Text}"
                                            HorizontalAlignment="Center" Margin="0,16,0,4"/>
                                 <TextBlock x:Name="EmptySub" Text=".zip, .rar, .7z, un dossier ou des fichiers .asi / .dll" FontSize="12.5"
-                                           Foreground="{StaticResource SubText}" HorizontalAlignment="Center"/>
+                                           Foreground="{DynamicResource SubText}" HorizontalAlignment="Center"/>
                             </StackPanel>
                         </Grid>
                     </Border>
@@ -133,7 +133,7 @@
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
-                <TextBlock Text="Un preset = une liste de mods. Un clic pour l'appliquer, ou pour jouer une seule partie avec." FontSize="13" Foreground="{StaticResource SubText}" Margin="0,0,0,12"/>
+                <TextBlock Text="Un preset = une liste de mods. Un clic pour l'appliquer, ou pour jouer une seule partie avec." FontSize="13" Foreground="{DynamicResource SubText}" Margin="0,0,0,12"/>
                 <Border Grid.Row="1" Style="{StaticResource CardBox}" Margin="0,0,0,14" Padding="14,12">
                     <DockPanel>
                         <Button x:Name="BtnNewPreset" DockPanel.Dock="Right" Style="{StaticResource Primary}" Padding="14,9" Margin="10,0,0,0">
@@ -167,7 +167,7 @@
                             <TextBlock Text="Analyser"/>
                         </StackPanel>
                     </Button>
-                    <TextBlock Text="Tout ce qui n'est pas d'origine dans le dossier du jeu." FontSize="13" Foreground="{StaticResource SubText}" VerticalAlignment="Center"/>
+                    <TextBlock Text="Tout ce qui n'est pas d'origine dans le dossier du jeu." FontSize="13" Foreground="{DynamicResource SubText}" VerticalAlignment="Center"/>
                 </DockPanel>
                 <Grid Grid.Row="1" Margin="0,0,0,14">
                     <Grid.ColumnDefinitions>
@@ -179,14 +179,14 @@
                         <StackPanel>
                             <TextBlock Style="{StaticResource Label}" Text="MODS RANGÉS ACTIFS"/>
                             <TextBlock x:Name="CleanActive" FontSize="28" FontWeight="Bold" Foreground="{StaticResource Text}" Text="0"/>
-                            <TextBlock Text="Gérés par Garage : un clic pour les retirer et les remettre." FontSize="12" Foreground="{StaticResource SubText}" TextWrapping="Wrap"/>
+                            <TextBlock Text="Gérés par Garage : un clic pour les retirer et les remettre." FontSize="12" Foreground="{DynamicResource SubText}" TextWrapping="Wrap"/>
                         </StackPanel>
                     </Border>
                     <Border Grid.Column="2" Style="{StaticResource CardBox}">
                         <StackPanel>
                             <TextBlock Style="{StaticResource Label}" Text="FICHIERS MODDÉS NON RANGÉS"/>
                             <TextBlock x:Name="CleanUnmanaged" FontSize="28" FontWeight="Bold" Foreground="{StaticResource Text}" Text="0"/>
-                            <TextBlock Text="Posés à la main : range-les pour pouvoir les retirer proprement." FontSize="12" Foreground="{StaticResource SubText}" TextWrapping="Wrap"/>
+                            <TextBlock Text="Posés à la main : range-les pour pouvoir les retirer proprement." FontSize="12" Foreground="{DynamicResource SubText}" TextWrapping="Wrap"/>
                         </StackPanel>
                     </Border>
                 </Grid>
@@ -203,7 +203,7 @@
                                 </Button>
                                 <Button x:Name="BtnAdopt" DockPanel.Dock="Right" Style="{StaticResource Ghost}" Margin="0,0,10,0" Content="Ranger ces fichiers…"/>
                                 <TextBlock Text="Rien n'est supprimé : tout part dans ta bibliothèque. Si un fichier d'origine a été modifié directement (sans le dossier mods), lance une vérification des fichiers dans le Rockstar Games Launcher."
-                                           FontSize="11.5" Foreground="{StaticResource FaintText}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                                           FontSize="11.5" Foreground="{DynamicResource FaintText}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,16,0"/>
                             </DockPanel>
                         </StackPanel>
                         <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -237,7 +237,7 @@
                 </Button>
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock x:Name="LaunchTitle" Text="Prêt" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource Text}"/>
-                    <TextBlock x:Name="LaunchSub" Text="" FontSize="12" Foreground="{StaticResource SubText}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="LaunchSub" Text="" FontSize="12" Foreground="{DynamicResource SubText}" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
             </DockPanel>
         </Border>
@@ -249,7 +249,7 @@
             <TextBlock Text="&#xE72E;" FontFamily="{StaticResource Glyph}" FontSize="36" Foreground="{DynamicResource AccentLight}" HorizontalAlignment="Center"/>
             <TextBlock Text="Garage est déjà ouvert à part" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource Text}" HorizontalAlignment="Center" Margin="0,14,0,6"/>
             <TextBlock Text="L'ancien Garage.exe utilise la même bibliothèque de mods. Ferme-le, puis clique sur « Réessayer » : deux Garage à la fois pourraient mélanger les fichiers du jeu."
-                       FontSize="13" Foreground="{StaticResource SubText}" TextWrapping="Wrap" TextAlignment="Center"/>
+                       FontSize="13" Foreground="{DynamicResource SubText}" TextWrapping="Wrap" TextAlignment="Center"/>
             <Button x:Name="BtnRetry" Style="{StaticResource Primary}" HorizontalAlignment="Center" Margin="0,18,0,0" Content="Réessayer"/>
         </StackPanel>
     </Border>

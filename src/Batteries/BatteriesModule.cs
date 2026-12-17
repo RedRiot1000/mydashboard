@@ -187,7 +187,7 @@ namespace MyDashboard.BatteriesApp
             var col = r.Off ? Grey : low ? Red : r.Percent >= 0 && r.Percent <= 35 ? Amber : Green;
             var sp = new StackPanel();
             var top = new DockPanel();
-            var ic = Ui.GlyphTile(Glyph(r.Kind), 40, 18, 12, r.Off ? new[] { Modules.C("#4B5563"), Modules.C("#6B7280"), Modules.C("#9CA3AF") } : low ? new[] { Modules.C("#DC2626"), Modules.C("#EF4444"), Modules.C("#F87171") } : Palette);
+            var ic = Ui.GlyphTile(Glyph(r.Kind), 40, 18, 12, r.Off ? new[] { Modules.C("#4B5563"), Modules.C("#6B7280"), Modules.C("#9CA3AF") } : low ? Modules.Alarm : Palette);
             ic.Margin = new Thickness(0, 0, 12, 0); DockPanel.SetDock(ic, Dock.Left); top.Children.Add(ic);
             var nm = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             var n = Ui.Text(r.Name, 14, FontWeights.SemiBold, "Text", new Thickness(0)); n.TextWrapping = TextWrapping.NoWrap; n.TextTrimming = TextTrimming.CharacterEllipsis;

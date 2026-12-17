@@ -77,6 +77,8 @@ namespace MyDashboard
             if (tlt >= 0 && tlt + 2 < args.Length) { ColisApp.PhoneTest.Run(args[tlt + 1], args[tlt + 2]); return; }
             int bat = Array.IndexOf(args, "--batteries-test");
             if (bat >= 0 && bat + 1 < args.Length) { BatteriesApp.SelfTest.Run(args[bat + 1]); return; }
+            int styTest = Array.IndexOf(args, "--styles-test");
+            if (styTest >= 0 && styTest + 1 < args.Length) { SkinTest.Run(args[styTest + 1]); return; }
             int animTest = Array.IndexOf(args, "--animations-test");
             if (animTest >= 0 && animTest + 1 < args.Length) { AnimTest.Run(args[animTest + 1], animTest + 2 < args.Length ? args[animTest + 2] : null); return; }
             int autoTest = Array.IndexOf(args, "--automate-test");
@@ -251,6 +253,13 @@ namespace MyDashboard
                 {
                     var target = shell.AllModules.FirstOrDefault(m => m.Id == page);
                     if (target != null && target.AcceptsFiles) target.ReceiveFiles(args.Skip(fi + 1).Where(a => !a.StartsWith("--")).ToList());
+                }
+                // --style id [--couleur #RRGGBB|outil] : rendu dans un autre style que celui des réglages (rien n'est enregistré)
+                int si = Array.IndexOf(args, "--style"), sc = Array.IndexOf(args, "--couleur");
+                if (si >= 0 && si + 1 < args.Length)
+                {
+                    shell.Settings.Style = args[si + 1]; shell.Settings.StyleAccent = sc >= 0 && sc + 1 < args.Length ? args[sc + 1] : ""; shell.Settings.StyleHalo = shell.Settings.StyleCorners = "";
+                    shell.Restyle();
                 }
                 // --tab n : onglet affiché (Analyse Disque)
                 int ti = Array.IndexOf(args, "--tab");

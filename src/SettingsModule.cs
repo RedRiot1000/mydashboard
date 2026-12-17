@@ -29,6 +29,16 @@ namespace MyDashboard
             root.Children.Add(Ui.Text("Réglages", 30, FontWeights.Bold, "Text", new Thickness(0)));
             root.Children.Add(Ui.Text("MyDashboard " + AppInfo.Version, 13.5, FontWeights.Normal, "SubText", new Thickness(2, 4, 0, 28)));
 
+            // --- Style ---
+            var look = new StackPanel();
+            look.Children.Add(Section("\uE790", "Style"));
+            look.Children.Add(Ui.Text("L'allure de tout MyDashboard. Clique pour essayer : ça change tout de suite. La Régie garde ses propres thèmes.",
+                12.5, FontWeights.Normal, "FaintText", new Thickness(0, 0, 0, 12)));
+            styleBox = new StackPanel();
+            look.Children.Add(styleBox);
+            FillStyles();
+            root.Children.Add(Spaced(Ui.Card(look, new Thickness(22, 18, 22, 18))));
+
             // --- Pages visibles ---
             var pages = new StackPanel();
             pages.Children.Add(Section("", "Pages visibles"));
@@ -173,6 +183,95 @@ namespace MyDashboard
             root.Children.Add(Spaced(Ui.Card(about, new Thickness(22, 18, 22, 18))));
 
             return new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        }
+
+        StackPanel styleBox;
+
+        static readonly string[] Swatches = { "#2563EB", "#0891B2", "#0D9488", "#16A34A", "#65A30D", "#CA8A04", "#EA580C", "#DC2626", "#DB2777", "#9333EA", "#6366F1", "#64748B" };
+
+        /// <summary>Change un réglage de style, l'applique partout et l'enregistre.</summary>
+        void SetStyle(Action<Settings> change)
+        {
+            var shell = Shell.Current;
+            change(shell.Settings);
+            if (!shell.Still) shell.Settings.Save();
+            shell.Restyle();
+            FillStyles();
+        }
+
+        void FillStyles()
+        {
+            var st = Shell.Current.Settings;
+            styleBox.Children.Clear();
+            var grid = new System.Windows.Controls.Primitives.UniformGrid { Columns = 4, Margin = new Thickness(0, 0, -12, 0) };
+            foreach (var d in Skin.All)
+            {
+                var def = d; bool on = Skin.Get(st.Style) == def;
+                var pic = Skin.Preview(def);
+                var clip = new RectangleGeometry(new Rect(0, 0, 160, 100), 8, 8); clip.Freeze(); pic.Clip = clip;
+                var frame = new Border { CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(2), Padding = new Thickness(2), Child = new Viewbox { Child = pic, Stretch = Stretch.Uniform } };
+                if (on) frame.SetResourceReference(Border.BorderBrushProperty, "AccentLight"); else frame.BorderBrush = new SolidColorBrush(Color.FromArgb(0x14, 255, 255, 255));
+                var box = new StackPanel { Margin = new Thickness(0, 0, 12, 12), Cursor = System.Windows.Input.Cursors.Hand, Background = Brushes.Transparent };
+                box.Children.Add(frame);
+                box.Children.Add(Ui.Text(def.Name, 13, FontWeights.SemiBold, "Text", new Thickness(3, 6, 0, 0)));
+                box.Children.Add(Ui.Text(def.Blurb, 11, FontWeights.Normal, "FaintText", new Thickness(3, 0, 0, 0)));
+                box.MouseEnter += (s, e) => { if (!on) frame.BorderBrush = new SolidColorBrush(Color.FromArgb(0x60, 255, 255, 255)); };
+                box.MouseLeave += (s, e) => { if (!on) frame.BorderBrush = new SolidColorBrush(Color.FromArgb(0x14, 255, 255, 255)); Anim.Press(frame, false); };
+                box.MouseLeftButtonDown += (s, e) => Anim.Press(frame, true);
+                box.MouseLeftButtonUp += (s, e) => SetStyle(x => x.Style = def.Id);
+                grid.Children.Add(box);
+            }
+            styleBox.Children.Add(grid);
+
+            // couleurs
+            styleBox.Children.Add(Ui.Text("Couleurs", 12.5, FontWeights.SemiBold, "SubText", new Thickness(0, 4, 0, 8)));
+            string ac = st.StyleAccent ?? "";
+            var cols = new WrapPanel();
+            cols.Children.Add(StyleSeg("Celles du style", "couleurs", ac == "", x => x.StyleAccent = ""));
+            cols.Children.Add(StyleSeg("Une par outil", "couleurs", ac == Skin.PerTool, x => x.StyleAccent = Skin.PerTool));
+            foreach (var h in Swatches.Concat(Skin.Parse(ac) != null && !Swatches.Contains(ac) ? new[] { ac } : new string[0]))
+            {
+                var hex = h; bool on = hex == ac;
+                var dot = new Border { Width = 26, Height = 26, CornerRadius = new CornerRadius(13), Margin = new Thickness(3, 3, 5, 3), Cursor = System.Windows.Input.Cursors.Hand,
+                    Background = Ui.Gradient(Skin.From(Skin.Parse(hex).Value)), BorderThickness = new Thickness(on ? 2.5 : 0), BorderBrush = Brushes.White, ToolTip = "Cette couleur partout" };
+                dot.MouseLeftButtonUp += (s, e) => SetStyle(x => x.StyleAccent = hex);
+                cols.Children.Add(dot);
+            }
+            var other = Ui.Button("Link", "Autre…", () =>
+            {
+                using (var dlg = new System.Windows.Forms.ColorDialog { FullOpen = true })
+                {
+                    var now = Skin.Parse(Shell.Current.Settings.StyleAccent);
+                    if (now != null) dlg.Color = System.Drawing.Color.FromArgb(now.Value.R, now.Value.G, now.Value.B);
+                    if (dlg.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
+                    var c = dlg.Color; SetStyle(x => x.StyleAccent = "#" + c.R.ToString("X2") + c.G.ToString("X2") + c.B.ToString("X2"));
+                }
+            });
+            other.VerticalAlignment = VerticalAlignment.Center; other.Margin = new Thickness(6, 0, 0, 0);
+            cols.Children.Add(other);
+            styleBox.Children.Add(cols);
+
+            // halos et coins
+            var two = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
+            string ha = st.StyleHalo ?? "", co = st.StyleCorners ?? "";
+            var left = new StackPanel { Margin = new Thickness(0, 0, 30, 0) };
+            left.Children.Add(Ui.Text("Halos de couleur", 12.5, FontWeights.SemiBold, "SubText", new Thickness(0, 0, 0, 8)));
+            var hr = new WrapPanel(); left.Children.Add(hr);
+            foreach (var o in new[] { new[] { "", "Du style" }, new[] { "0", "Aucun" }, new[] { "1", "Doux" }, new[] { "2", "Forts" } }) { var v = o[0]; hr.Children.Add(StyleSeg(o[1], "halos", ha == v, x => x.StyleHalo = v)); }
+            var right = new StackPanel();
+            right.Children.Add(Ui.Text("Coins", 12.5, FontWeights.SemiBold, "SubText", new Thickness(0, 0, 0, 8)));
+            var cr = new WrapPanel(); right.Children.Add(cr);
+            foreach (var o in new[] { new[] { "", "Du style" }, new[] { "d", "Droits" }, new[] { "r", "Très ronds" } }) { var v = o[0]; cr.Children.Add(StyleSeg(o[1], "coins", co == v, x => x.StyleCorners = v)); }
+            two.Children.Add(left); two.Children.Add(right);
+            styleBox.Children.Add(two);
+        }
+
+        RadioButton StyleSeg(string text, string group, bool on, Action<Settings> change)
+        {
+            var rb = new RadioButton { Content = text, GroupName = "style-" + group, IsChecked = on, VerticalAlignment = VerticalAlignment.Center };
+            rb.SetResourceReference(FrameworkElement.StyleProperty, "Seg");
+            rb.Checked += (s, e) => SetStyle(change);
+            return rb;
         }
 
         public override void OnShown()

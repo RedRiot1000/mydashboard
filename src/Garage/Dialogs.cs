@@ -33,7 +33,7 @@ namespace MyDashboard.GarageApp
             ResizeMode = ResizeMode.NoResize;
             ShowInTaskbar = false;
             WindowStartupLocation = owner != null ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen;
-            Background = new SolidColorBrush(Color.FromRgb(0x1C, 0x15, 0x1C));
+            Background = MyDashboard.Ui.Res("Pop");
             Foreground = Res("Text") as Brush;
             FontFamily = Res("Ui") as FontFamily;
             TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);

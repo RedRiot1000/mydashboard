@@ -28,7 +28,7 @@
                     </Border>
                     <StackPanel Margin="13,0,0,0" VerticalAlignment="Center">
                         <TextBlock Text="Masque" FontSize="22" FontWeight="Bold" Foreground="{StaticResource Text}"/>
-                        <TextBlock Text="Une identité jetable pour les sites dont tu doutes" FontSize="12" Foreground="{StaticResource FaintText}" Margin="0,-2,0,0"/>
+                        <TextBlock Text="Une identité jetable pour les sites dont tu doutes" FontSize="12" Foreground="{DynamicResource FaintText}" Margin="0,-2,0,0"/>
                     </StackPanel>
                 </StackPanel>
                 <Button x:Name="BtnNew" Style="{StaticResource Primary}" HorizontalAlignment="Right" VerticalAlignment="Center">
@@ -65,7 +65,7 @@
                                 <DockPanel Margin="0,8,0,0">
                                     <CheckBox x:Name="SymToggle" Style="{StaticResource Toggle}" Content="Symboles" DockPanel.Dock="Right" VerticalAlignment="Center"/>
                                     <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="Longueur" Foreground="{StaticResource FaintText}" FontSize="12" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                        <TextBlock Text="Longueur" Foreground="{DynamicResource FaintText}" FontSize="12" VerticalAlignment="Center" Margin="0,0,10,0"/>
                                         <RadioButton x:Name="Len12" Style="{StaticResource Seg}" GroupName="len" Content="12"/>
                                         <RadioButton x:Name="Len16" Style="{StaticResource Seg}" GroupName="len" Content="16"/>
                                         <RadioButton x:Name="Len24" Style="{StaticResource Seg}" GroupName="len" Content="24"/>
@@ -81,7 +81,7 @@
                                 </Button>
                                 <Border x:Name="AliasPanel" Visibility="Collapsed" Margin="0,10,0,0" CornerRadius="12" Background="#0AFFFFFF" BorderBrush="#14FFFFFF" BorderThickness="1" Padding="14,12">
                                     <StackPanel>
-                                        <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource SubText}" LineHeight="17"
+                                        <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource SubText}" LineHeight="17"
                                                    Text="Certains sites bloquent les boîtes jetables. Utilise alors un alias de ta vraie adresse : moi+nomdusite@gmail.com. Les mails arrivent dans ta boîte habituelle, et si tu reçois du spam à cette adresse, tu sauras qui a revendu tes données."/>
                                         <DockPanel Margin="0,10,0,0">
                                             <Button x:Name="BtnUseAlias" Style="{StaticResource Ghost}" Padding="12,8" DockPanel.Dock="Right" Margin="8,0,0,0" Content="Utiliser un alias"/>
@@ -128,7 +128,7 @@
                                 <TextBlock Text="Boîte de réception" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource Text}"/>
                                 <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
                                     <Ellipse x:Name="StatusDot" Width="7" Height="7" Fill="#6B7086" VerticalAlignment="Center" Margin="0,1,7,0"/>
-                                    <TextBlock x:Name="StatusText" Text="" FontSize="12" Foreground="{StaticResource FaintText}" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock x:Name="StatusText" Text="" FontSize="12" Foreground="{DynamicResource FaintText}" TextTrimming="CharacterEllipsis"/>
                                 </StackPanel>
                             </StackPanel>
                         </DockPanel>
@@ -149,7 +149,7 @@
                             </Grid>
                             <TextBlock x:Name="EmptyTitle" Text="En attente de mails" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource Text}"
                                        HorizontalAlignment="Center" Margin="0,16,0,6"/>
-                            <TextBlock x:Name="EmptyText" TextWrapping="Wrap" TextAlignment="Center" FontSize="12.5" LineHeight="18" Foreground="{StaticResource SubText}"
+                            <TextBlock x:Name="EmptyText" TextWrapping="Wrap" TextAlignment="Center" FontSize="12.5" LineHeight="18" Foreground="{DynamicResource SubText}"
                                        Text="Inscris-toi sur le site avec l'adresse e-mail de gauche. Le mail de confirmation apparaîtra ici tout seul, avec le code ou le lien prêt à l'emploi."/>
                         </StackPanel>
 
@@ -162,7 +162,7 @@
                             </Grid.RowDefinitions>
                             <StackPanel>
                                 <TextBlock x:Name="DetSubject" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource Text}" TextWrapping="Wrap"/>
-                                <TextBlock x:Name="DetFrom" FontSize="12" Foreground="{StaticResource FaintText}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock x:Name="DetFrom" FontSize="12" Foreground="{DynamicResource FaintText}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
                             <WrapPanel x:Name="DetActions" Grid.Row="1" Margin="0,12,0,0">
                                 <Button x:Name="BtnCode" Style="{StaticResource Primary}" Padding="14,9" Margin="0,0,8,8">
@@ -206,14 +206,14 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
                 <DockPanel Margin="4,0,4,12">
-                    <TextBlock x:Name="HistCount" DockPanel.Dock="Right" FontSize="12" Foreground="{StaticResource FaintText}" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="HistCount" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource FaintText}" VerticalAlignment="Center"/>
                     <TextBlock Text="Mes identités" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource Text}"/>
                 </DockPanel>
                 <TextBox x:Name="HistFilter" Grid.Row="1" Style="{StaticResource Field}" Tag="Rechercher un site, un pseudo…" Margin="0,0,4,10"/>
                 <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
                     <StackPanel x:Name="HistList" Margin="0,0,4,0"/>
                 </ScrollViewer>
-                <TextBlock Grid.Row="3" TextWrapping="Wrap" FontSize="11" Foreground="{StaticResource FaintText}" Margin="4,10,4,0" LineHeight="15"
+                <TextBlock Grid.Row="3" TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource FaintText}" Margin="4,10,4,0" LineHeight="15"
                            Text="Rangées chiffrées sur ce PC, lisibles seulement par ta session Windows."/>
             </Grid>
         </Border>

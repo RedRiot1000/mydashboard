@@ -707,7 +707,7 @@ namespace MyDashboard.NotesApp
             {
                 Title = title, Owner = owner, Width = 380, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize,
                 WindowStartupLocation = owner != null ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen, ShowInTaskbar = false,
-                Background = new SolidColorBrush(Modules.C("#171A23"))
+                Background = Ui.Res("Pop")
             };
             w.SetResourceReference(Window.FontFamilyProperty, "Ui");
             var st = new StackPanel { Margin = new Thickness(20, 16, 20, 18) };

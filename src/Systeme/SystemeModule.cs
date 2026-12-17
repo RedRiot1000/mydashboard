@@ -654,7 +654,7 @@ namespace MyDashboard.SystemeApp
             b.Children.Add(now); b.Children.Add(cancel);
             sp.Children.Add(b);
             root = new Border { Padding = new Thickness(22, 18, 22, 18), CornerRadius = new CornerRadius(16), Child = sp, BorderThickness = new Thickness(1) };
-            root.Background = new SolidColorBrush(Modules.C("#171A2B")); root.BorderBrush = new SolidColorBrush(Color.FromArgb(0x30, 255, 255, 255));
+            root.Background = Ui.Res("Pop"); root.BorderBrush = new SolidColorBrush(Color.FromArgb(0x30, 255, 255, 255));
             Content = root;
             Update();
             if (demo) return;

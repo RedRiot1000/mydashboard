@@ -197,7 +197,7 @@ namespace MyDashboard.SanteApp
                 Background = new SolidColorBrush(Color.FromArgb(0x30, col.R, col.G, col.B)),
                 Child = new TextBlock { Text = d.Verdict, FontSize = 12.5, FontWeight = FontWeights.SemiBold, Foreground = new SolidColorBrush(col) } };
             DockPanel.SetDock(badge, Dock.Right); top.Children.Add(badge);
-            var ic = Ui.GlyphTile("", 40, 18, 12, d.Level == 2 ? new[] { Modules.C("#DC2626"), Modules.C("#EF4444"), Modules.C("#F87171") } : d.Level == 1 ? new[] { Modules.C("#D97706"), Modules.C("#F59E0B"), Modules.C("#FBBF24") } : Palette);
+            var ic = Ui.GlyphTile("", 40, 18, 12, d.Level == 2 ? Modules.Alarm : d.Level == 1 ? new[] { Modules.C("#D97706"), Modules.C("#F59E0B"), Modules.C("#FBBF24") } : Palette);
             ic.Margin = new Thickness(0, 0, 13, 0); ic.VerticalAlignment = VerticalAlignment.Top;
             DockPanel.SetDock(ic, Dock.Left); top.Children.Add(ic);
             var tx = new StackPanel();

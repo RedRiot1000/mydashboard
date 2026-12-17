@@ -9,6 +9,17 @@
     <SolidColorBrush x:Key="FaintText" Color="#6B7086"/>
     <SolidColorBrush x:Key="Line" Color="#1AFFFFFF"/>
 
+    <!-- valeurs du style d'origine ; Skin.Apply les remplace par celles du style choisi -->
+    <SolidColorBrush x:Key="Pop" Color="#1D1B2E"/>
+    <SolidColorBrush x:Key="SideFill" Color="#0CFFFFFF"/>
+    <SolidColorBrush x:Key="CardFill" Color="#0BFFFFFF"/>
+    <SolidColorBrush x:Key="CardLine" Color="#14FFFFFF"/>
+    <CornerRadius x:Key="CardRadius">16</CornerRadius>
+    <CornerRadius x:Key="TileRadius">18</CornerRadius>
+    <CornerRadius x:Key="BtnRadius">12</CornerRadius>
+    <CornerRadius x:Key="SegRadius">9</CornerRadius>
+    <CornerRadius x:Key="NavRadius">10</CornerRadius>
+
     <LinearGradientBrush x:Key="Accent" StartPoint="0,0" EndPoint="1,1">
         <GradientStop Color="#10B981" Offset="0"/>
         <GradientStop Color="#06B6D4" Offset="0.5"/>
@@ -37,12 +48,12 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Grid>
-                        <Border CornerRadius="12" Background="{DynamicResource Accent}">
+                        <Border CornerRadius="{DynamicResource BtnRadius}" Background="{DynamicResource Accent}">
                             <Border.Effect>
                                 <DropShadowEffect Color="{DynamicResource Glow}" BlurRadius="18" ShadowDepth="0" Opacity="0.45"/>
                             </Border.Effect>
                         </Border>
-                        <Border x:Name="hl" CornerRadius="12" Background="White" Opacity="0"/>
+                        <Border x:Name="hl" CornerRadius="{DynamicResource BtnRadius}" Background="White" Opacity="0"/>
                         <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Grid>
                     <ControlTemplate.Triggers>
@@ -87,7 +98,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="bd" CornerRadius="12" Background="#0BFFFFFF" BorderBrush="#1AFFFFFF" BorderThickness="1">
+                    <Border x:Name="bd" CornerRadius="{DynamicResource BtnRadius}" Background="#0BFFFFFF" BorderBrush="#1AFFFFFF" BorderThickness="1">
                         <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
@@ -103,7 +114,7 @@
     </Style>
 
     <Style x:Key="Link" TargetType="Button">
-        <Setter Property="Foreground" Value="{StaticResource FaintText}"/>
+        <Setter Property="Foreground" Value="{DynamicResource FaintText}"/>
         <Setter Property="FontSize" Value="12"/>
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="Template">
@@ -157,7 +168,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
                     <Grid>
-                        <Border x:Name="bd" CornerRadius="10" Background="Transparent" Padding="12,6">
+                        <Border x:Name="bd" CornerRadius="{DynamicResource NavRadius}" Background="Transparent" Padding="12,6">
                             <ContentPresenter/>
                         </Border>
                         <Border x:Name="bar" Width="3" Height="18" CornerRadius="2" HorizontalAlignment="Left"
@@ -180,7 +191,7 @@
     </Style>
 
     <Style x:Key="Chip" TargetType="RadioButton">
-        <Setter Property="Foreground" Value="{StaticResource SubText}"/>
+        <Setter Property="Foreground" Value="{DynamicResource SubText}"/>
         <Setter Property="FontSize" Value="12.5"/>
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="GroupName" Value="sort"/>
@@ -204,7 +215,7 @@
 
     <!-- Interrupteur -->
     <Style x:Key="Toggle" TargetType="CheckBox">
-        <Setter Property="Foreground" Value="{StaticResource SubText}"/>
+        <Setter Property="Foreground" Value="{DynamicResource SubText}"/>
         <Setter Property="FontSize" Value="12.5"/>
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="Template">
@@ -371,7 +382,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ContextMenu">
-                    <Border Background="#1D1B2E" BorderBrush="#2AFFFFFF" BorderThickness="1" CornerRadius="10" Padding="6">
+                    <Border Background="{DynamicResource Pop}" BorderBrush="#2AFFFFFF" BorderThickness="1" CornerRadius="10" Padding="6">
                         <StackPanel IsItemsHost="True"/>
                     </Border>
                 </ControlTemplate>
@@ -400,7 +411,7 @@
                             <!-- sans ce volet, un sous-menu ne s'ouvre jamais -->
                             <Popup x:Name="PART_Popup" Placement="Right" HorizontalOffset="8" VerticalOffset="-14" AllowsTransparency="True" Focusable="False" PopupAnimation="Fade"
                                    IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}">
-                                <Border Background="#1D1B2E" BorderBrush="#2AFFFFFF" BorderThickness="1" CornerRadius="10" Padding="6">
+                                <Border Background="{DynamicResource Pop}" BorderBrush="#2AFFFFFF" BorderThickness="1" CornerRadius="10" Padding="6">
                                     <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
                                 </Border>
                             </Popup>
@@ -434,7 +445,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ToolTip">
-                    <Border Background="#1D1B2E" BorderBrush="#2AFFFFFF" BorderThickness="1" CornerRadius="7" Padding="10,6">
+                    <Border Background="{DynamicResource Pop}" BorderBrush="#2AFFFFFF" BorderThickness="1" CornerRadius="7" Padding="10,6">
                         <ContentPresenter/>
                     </Border>
                 </ControlTemplate>
@@ -456,7 +467,7 @@
                     <Border x:Name="bd" CornerRadius="10" Background="#0FFFFFFF" BorderBrush="#1FFFFFFF" BorderThickness="1">
                         <Grid>
                             <ScrollViewer x:Name="PART_ContentHost" Margin="10,0" VerticalAlignment="Center"/>
-                            <TextBlock x:Name="ph" Text="{TemplateBinding Tag}" Foreground="{StaticResource FaintText}" Margin="12,0,10,0"
+                            <TextBlock x:Name="ph" Text="{TemplateBinding Tag}" Foreground="{DynamicResource FaintText}" Margin="12,0,10,0"
                                        VerticalAlignment="Center" IsHitTestVisible="False" Visibility="Collapsed" TextTrimming="CharacterEllipsis"/>
                         </Grid>
                     </Border>
@@ -495,7 +506,7 @@
 
     <!-- Petit bouton icône rond -->
     <Style x:Key="IconBtn" TargetType="Button">
-        <Setter Property="Foreground" Value="{StaticResource SubText}"/>
+        <Setter Property="Foreground" Value="{DynamicResource SubText}"/>
         <Setter Property="FontFamily" Value="{StaticResource Glyph}"/>
         <Setter Property="FontSize" Value="13"/>
         <Setter Property="Width" Value="30"/>
@@ -529,14 +540,14 @@
 
     <!-- Choix segmenté (bordure) -->
     <Style x:Key="Seg" TargetType="RadioButton">
-        <Setter Property="Foreground" Value="{StaticResource SubText}"/>
+        <Setter Property="Foreground" Value="{DynamicResource SubText}"/>
         <Setter Property="FontSize" Value="12.5"/>
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="Margin" Value="0,0,6,0"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
-                    <Border x:Name="bd" CornerRadius="9" Background="#0BFFFFFF" BorderBrush="#1AFFFFFF" BorderThickness="1" Padding="12,7">
+                    <Border x:Name="bd" CornerRadius="{DynamicResource SegRadius}" Background="#0BFFFFFF" BorderBrush="#1AFFFFFF" BorderThickness="1" Padding="12,7">
                         <ContentPresenter HorizontalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
@@ -557,15 +568,15 @@
     </Style>
 
     <Style x:Key="Label" TargetType="TextBlock">
-        <Setter Property="Foreground" Value="{StaticResource FaintText}"/>
+        <Setter Property="Foreground" Value="{DynamicResource FaintText}"/>
         <Setter Property="FontSize" Value="11.5"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
         <Setter Property="Margin" Value="0,0,0,6"/>
     </Style>
     <Style x:Key="CardBox" TargetType="Border">
-        <Setter Property="CornerRadius" Value="16"/>
-        <Setter Property="Background" Value="#0BFFFFFF"/>
-        <Setter Property="BorderBrush" Value="#14FFFFFF"/>
+        <Setter Property="CornerRadius" Value="{DynamicResource CardRadius}"/>
+        <Setter Property="Background" Value="{DynamicResource CardFill}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource CardLine}"/>
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="Padding" Value="18,16"/>
     </Style>

@@ -41,6 +41,8 @@ namespace MyDashboard
             this.still = still;
             Settings = MyDashboard.Settings.Load();
             AllModules = Modules.CreateAll();
+            Skin.Know(AllModules); Skin.Know(new Module[] { settingsModule });
+            Skin.Apply(Settings);
             // nouveaux modules : ceux marqués « masqué par défaut » arrivent désactivés (à activer dans Réglages)
             bool changed = false;
             foreach (var m in AllModules)
@@ -82,7 +84,7 @@ namespace MyDashboard
                 WindowStartupLocation = WindowStartupLocation.Manual;
                 Left = Settings.Left; Top = Settings.Top;
             }
-            Background = new SolidColorBrush(Color.FromRgb(12, 15, 26));
+            Background = new SolidColorBrush(Skin.Now.Bg[0]);
             TaskbarItemInfo = new System.Windows.Shell.TaskbarItemInfo();
             try
             {
@@ -100,6 +102,7 @@ namespace MyDashboard
                 int on = 1, round = 2;
                 DwmSetWindowAttribute(h, 20, ref on, 4);
                 DwmSetWindowAttribute(h, 33, ref round, 4);
+                PaintCaption();
             };
             toastTimer.Tick += (s, e) => { toastTimer.Stop(); Anim.Toast(F<Border>("Toast"), false); };
             F<Button>("BtnRestart").Click += (s, e) => Restart();
@@ -197,7 +200,7 @@ namespace MyDashboard
         /// <summary>Le panneau des alertes : les plus récentes en haut, un clic ouvre l'outil concerné.</summary>
         FrameworkElement AlertsPanel()
         {
-            var card = new Border { Width = 370, CornerRadius = new CornerRadius(14), Background = new SolidColorBrush(Color.FromRgb(0x17, 0x1B, 0x2E)),
+            var card = new Border { Width = 370, CornerRadius = new CornerRadius(14), Background = Ui.Res("Pop"),
                 BorderBrush = new SolidColorBrush(Color.FromArgb(0x30, 255, 255, 255)), BorderThickness = new Thickness(1), Margin = new Thickness(10),
                 Effect = new DropShadowEffect { BlurRadius = 24, ShadowDepth = 4, Opacity = 0.55, Color = Colors.Black } };
             System.Windows.Documents.TextElement.SetFontFamily(card, (FontFamily)Application.Current.FindResource("Ui"));
@@ -508,14 +511,15 @@ namespace MyDashboard
             var ic = Ui.Icon(m.Glyph, 13.5);
             ic.HorizontalAlignment = HorizontalAlignment.Center;
             chip.Child = ic;
-            var soft = new SolidColorBrush(Ui.Alpha(m.Colors[0], 0x24)); soft.Freeze();
-            var glyphSoft = new SolidColorBrush(Ui.Lighten(m.Colors[1], 0.4)); glyphSoft.Freeze();
-            var full = Ui.Gradient(m.Colors);
+            var tint = Skin.Pick(m.Colors);
+            var soft = new SolidColorBrush(Ui.Alpha(tint[0], 0x24)); soft.Freeze();
+            var glyphSoft = new SolidColorBrush(Ui.Lighten(tint[1], 0.4)); glyphSoft.Freeze();
+            var full = Ui.Gradient(tint);
             Action<bool> paint = on =>
             {
                 chip.Background = on ? (Brush)full : soft;
                 ic.Foreground = on ? (Brush)Brushes.White : glyphSoft;
-                chip.Effect = on ? new DropShadowEffect { Color = m.Colors[1], BlurRadius = 14, ShadowDepth = 0, Opacity = 0.6 } : null;
+                chip.Effect = on ? new DropShadowEffect { Color = tint[1], BlurRadius = 14, ShadowDepth = 0, Opacity = 0.6 } : null;
             };
             paint(false);
             g.Children.Add(chip);
@@ -596,13 +600,38 @@ namespace MyDashboard
         /// <summary>Recopie les couleurs d'accent de la page affichée (fenêtres de dialogue des modules).</summary>
         public void CopyAccentTo(ResourceDictionary d)
         {
-            foreach (var k in new[] { "Accent", "Glow", "AccentSolid", "AccentLight", "AccentSoft", "NavSel", "Blob1", "Blob2", "Blob3" })
+            foreach (var k in new[] { "Accent", "Glow", "AccentSolid", "AccentLight", "AccentSoft", "NavSel", "Blob1", "Blob2", "Blob3", "CardLine" })
                 if (root.Resources.Contains(k)) d[k] = root.Resources[k];
+        }
+
+        /// <summary>Le style vient de changer dans les Réglages : tout se repeint sans relancer.</summary>
+        public void Restyle()
+        {
+            Skin.Apply(Settings);
+            Background = new SolidColorBrush(Skin.Now.Bg[0]);
+            PaintCaption();
+            if (current != null) SetAccent(current.Colors);
+            BuildNav();
+            var home = AllModules.OfType<HomeModule>().FirstOrDefault();
+            if (home != null && home.Built) home.Refresh();
+        }
+
+        /// <summary>La barre de titre de Windows prend la couleur du fond (Windows 11 ; ailleurs, rien ne change).</summary>
+        void PaintCaption()
+        {
+            var h = new WindowInteropHelper(this).Handle;
+            if (h == IntPtr.Zero) return;
+            var c = Skin.Now.Bg[0];
+            int v = Skin.Now.Id == "" ? -1 : c.R | c.G << 8 | c.B << 16;   // -1 : la couleur de Windows
+            try { DwmSetWindowAttribute(h, 35, ref v, 4); } catch { }
         }
 
         void SetAccent(Color[] c)
         {
+            c = Skin.Pick(c);
             var r = root.Resources;
+            var line = Skin.PageLine(c);
+            if (line != null) r["CardLine"] = line; else r.Remove("CardLine");
             r["Accent"] = Ui.Gradient(c);
             r["Glow"] = c[1];
             r["AccentSolid"] = Frozen(new SolidColorBrush(c[0]));
@@ -612,9 +641,10 @@ namespace MyDashboard
             nav.GradientStops.Add(new GradientStop(Ui.Alpha(c[0], 0x47), 0));
             nav.GradientStops.Add(new GradientStop(Ui.Alpha(c[2], 0x0A), 1));
             r["NavSel"] = Frozen(nav);
-            r["Blob1"] = Blob(c[0], 0x40);
-            r["Blob2"] = Blob(c[2], 0x26);
-            r["Blob3"] = Blob(c[1], 0x30);
+            var halo = Skin.Halos(c); double glow = Skin.Glow;
+            r["Blob1"] = Blob(halo[0], (byte)Math.Min(0xB0, 0x40 * glow));
+            r["Blob2"] = Blob(halo[2], (byte)Math.Min(0xB0, 0x26 * glow));
+            r["Blob3"] = Blob(halo[1], (byte)Math.Min(0xB0, 0x30 * glow));
         }
 
         static Brush Frozen(Brush b) { b.Freeze(); return b; }

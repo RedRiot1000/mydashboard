@@ -1198,7 +1198,7 @@ namespace MyDashboard.FormatageApp
                 var whyD = Disks.WhyNotDisk(d, pagefiles ?? new List<string>());
                 var dd = d;
                 if (whyD == null) { var wb = Ui.Button("Ghost", Ui.IconLabel("\uE74D", "Effacer tout le disque"), () => { fDisk = dd; fVol = null; fWhole = true; fConfirm = ""; fDone = null; fError = null; fLabel = ""; fFs = "NTFS"; Redraw(); }); wb.IsEnabled = !still && !fWorking; DockPanel.SetDock(wb, Dock.Right); top.Children.Add(wb); }
-                var ic = Ui.GlyphTile(d.Usb ? "\uE88E" : "\uEDA2", 36, 16, 11, lv == 2 ? new[] { Modules.C("#DC2626"), Modules.C("#EF4444"), Modules.C("#F87171") } : Palette);
+                var ic = Ui.GlyphTile(d.Usb ? "\uE88E" : "\uEDA2", 36, 16, 11, lv == 2 ? Modules.Alarm : Palette);
                 ic.Margin = new Thickness(0, 0, 12, 0); DockPanel.SetDock(ic, Dock.Left); top.Children.Add(ic);
                 var nm = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
                 nm.Children.Add(Ui.Text(d.Name + (lv == 2 ? "   ·   va lâcher" : ""), 14, FontWeights.SemiBold, "Text", new Thickness(0)));

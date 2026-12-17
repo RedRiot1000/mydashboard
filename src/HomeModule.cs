@@ -185,10 +185,9 @@ namespace MyDashboard
                 sp.Children.Add(g);
                 Root = new Border
                 {
-                    Child = sp, Margin = new Thickness(0, 0, 16, 0), Padding = new Thickness(16, 14, 16, 14), CornerRadius = new CornerRadius(16),
-                    Background = new SolidColorBrush(Color.FromArgb(0x0B, 255, 255, 255)), BorderThickness = new Thickness(1),
-                    BorderBrush = new SolidColorBrush(Color.FromArgb(0x14, 255, 255, 255)),
+                    Child = sp, Margin = new Thickness(0, 0, 16, 0), Padding = new Thickness(16, 14, 16, 14), BorderThickness = new Thickness(1),
                 };
+                Skin.Dress(Root);
                 g.SizeChanged += (s, e) => Layout();
             }
 
@@ -479,26 +478,27 @@ namespace MyDashboard
             sp.Children.Add(blurb);
 
             // fond : léger dégradé de la couleur de l'outil dans le coin
+            var tint = Skin.Pick(m.Colors);
             var glow = new RadialGradientBrush { Center = new Point(0.05, 0), GradientOrigin = new Point(0.05, 0), RadiusX = 0.9, RadiusY = 0.9 };
-            glow.GradientStops.Add(new GradientStop(Ui.Alpha(m.Colors[0], 0x1F), 0));
-            glow.GradientStops.Add(new GradientStop(Ui.Alpha(m.Colors[0], 0x00), 1));
+            glow.GradientStops.Add(new GradientStop(Ui.Alpha(tint[0], 0x1F), 0));
+            glow.GradientStops.Add(new GradientStop(Ui.Alpha(tint[0], 0x00), 1));
             var layered = new Grid();
-            layered.Children.Add(new Border { CornerRadius = new CornerRadius(18), Background = glow, Margin = new Thickness(-20, -18, -20, -18) });
+            var wash = new Border { Background = glow, Margin = new Thickness(-20, -18, -20, -18) }; wash.SetResourceReference(Border.CornerRadiusProperty, "TileRadius");
+            layered.Children.Add(wash);
             layered.Children.Add(sp);
 
-            var normal = new SolidColorBrush(Color.FromArgb(0x0B, 255, 255, 255));
             var hover = new SolidColorBrush(Color.FromArgb(0x15, 255, 255, 255));
-            var rest = new SolidColorBrush(Color.FromArgb(0x14, 255, 255, 255));
             var card = new Border
             {
                 Child = layered, Width = 268, MinHeight = 196, Margin = new Thickness(0, 0, 16, 16), Padding = new Thickness(20, 18, 20, 16),
-                CornerRadius = new CornerRadius(18), Background = normal, BorderThickness = new Thickness(1), BorderBrush = rest, Cursor = Cursors.Hand,
+                BorderThickness = new Thickness(1), Cursor = Cursors.Hand,
                 RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = new TransformGroup { Children = { new ScaleTransform(1, 1), new TranslateTransform() } }, Tag = m.Id, ClipToBounds = false,
             };
-            var edge = new SolidColorBrush(Ui.Alpha(m.Colors[1], 0x88));
+            Skin.Dress(card, "TileRadius");
+            var edge = new SolidColorBrush(Ui.Alpha(tint[1], 0x88));
             if (editing)
             {
-                var dash = new SolidColorBrush(Ui.Alpha(m.Colors[1], 0x66));
+                var dash = new SolidColorBrush(Ui.Alpha(tint[1], 0x66));
                 card.BorderBrush = dash; card.Cursor = Cursors.SizeAll; card.AllowDrop = true;
                 card.ToolTip = "Glisse pour changer la place de « " + m.Title + " »";
                 if (!inBar) card.Opacity = 0.6;
@@ -535,7 +535,7 @@ namespace MyDashboard
                 return card;
             }
             card.MouseEnter += (s, e) => { card.Background = hover; card.BorderBrush = edge; arrow.Opacity = 1; Anim.Hover(card, 1.02); };
-            card.MouseLeave += (s, e) => { card.Background = normal; card.BorderBrush = rest; arrow.Opacity = 0; Anim.Hover(card, 1); };
+            card.MouseLeave += (s, e) => { Skin.Dress(card, "TileRadius"); arrow.Opacity = 0; Anim.Hover(card, 1); };
             card.MouseLeftButtonUp += (s, e) => Shell.Current.Navigate(m.Id);
 
             FillStatus(m, dot, stext, (mod, hs) =>

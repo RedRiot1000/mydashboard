@@ -107,6 +107,8 @@ namespace MyDashboard
     {
         public static Color C(string hex) { return (Color)ColorConverter.ConvertFromString(hex); }
 
+        /// <summary>Rouge d'une pastille en alerte : il ne suit jamais le style visuel.</summary>
+        public static readonly Color[] Alarm = { C("#DC2626"), C("#EF4444"), C("#F87171") };
         public static readonly Color[] Brand = { C("#3B82F6"), C("#6366F1"), C("#A855F7") };
 
         /// <summary>L'ordre ici est l'ordre de la barre latérale.</summary>

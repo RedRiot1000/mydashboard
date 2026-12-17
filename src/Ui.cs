@@ -40,7 +40,8 @@ namespace MyDashboard
         public static Border GlyphTile(string glyph, double size, double glyphSize, double radius, Color[] colors = null)
         {
             var b = new Border { Width = size, Height = size, CornerRadius = new CornerRadius(radius) };
-            if (colors != null)
+            if (colors != null && Skin.Paint(b, colors, size)) { }
+            else if (colors != null)
             {
                 b.Background = Gradient(colors);
                 b.Effect = new DropShadowEffect { Color = colors[1], BlurRadius = size * 0.45, ShadowDepth = 0, Opacity = 0.55 };
