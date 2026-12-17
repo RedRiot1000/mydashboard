@@ -1228,6 +1228,16 @@ var auto = new Config { AutoLayout = true, LayoutGame = new List<BlockPlace> { n
                 }
                 check(v81 == 0 && Look.PartEffet.Contains("lkvie") && new Config().Motion == "", "Effets animés : chacun se dessine, et se copie avec l'apparence");
 
+                // ---------------- un sous-menu a besoin d'un volet dans le style du menu : sans lui, cliquer dessus n'ouvre rien
+                var theme82 = (System.Windows.ResourceDictionary)Program.LoadXaml("Theme.xaml");
+                var fam82 = new System.Windows.Controls.MenuItem { Header = "Jeu", Style = (System.Windows.Style)theme82[typeof(System.Windows.Controls.MenuItem)] };
+                fam82.Items.Add(new System.Windows.Controls.MenuItem { Header = "Cockpit" });
+                fam82.ApplyTemplate();
+                var pop82 = fam82.Template.FindName("PART_Popup", fam82) as System.Windows.Controls.Primitives.Popup;
+                var bind82 = pop82 == null ? null : System.Windows.Data.BindingOperations.GetBinding(pop82, System.Windows.Controls.Primitives.Popup.IsOpenProperty);
+                var panel82 = pop82 == null ? null : ((System.Windows.Controls.Border)pop82.Child).Child as System.Windows.Controls.Panel;
+                check(bind82 != null && bind82.Path.Path == "IsSubmenuOpen" && panel82 != null && panel82.IsItemsHost, "Menus : un sous-menu a son volet et peut s'ouvrir");
+
                 check(dc77.SmoothVolumes && !dc77.MicAlert && dc77.RestMinutes == 0 && !dc77.MusicAccent, "D'origine : micro jamais ouvert, pas de veille, couleurs du thème");
             }
             catch (Exception ex) { total++; log.Add("ÉCHEC exception : " + ex); }

@@ -3,6 +3,14 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut, et chacune commence par son résumé.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.7.8 — 17 décembre 2026
+> Correction : les menus à étages s'ouvrent enfin, dont celui des tableaux tout prêts de la Régie.
+
+### Corrigé
+- **Régie : le menu « + » à côté des onglets.** Choisir une famille (Jeu, Musique, Discord…) n'ouvrait rien. La liste de ses tableaux s'affiche maintenant, et un clic ouvre le tableau dans un nouvel onglet.
+- **Régie : supprimer une disposition par un clic droit.** La confirmation ne s'affichait pas non plus.
+- **Notes : « Couleur » et « Ranger dans », au clic droit.** Même défaut, corrigé aussi.
+
 ## 0.7.7 — 17 décembre 2026
 > La Régie s'anime : 300 nouvelles présentations pour les widgets et les boutons, des effets animés, et 43 nouveaux tableaux tout prêts à choisir en image.
 
