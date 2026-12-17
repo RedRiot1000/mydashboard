@@ -32,6 +32,9 @@ namespace MyDashboard.FichiersApp
         public override void Cancel() { if (page != null) page.StopConvert(); }
         /// <summary>Rendus : 0 renommer, 1 convertir, 2 fichier bloqué (programmes trouvés), 3 fichier libéré, 5 rechercher, 6 rechercher + disques.</summary>
         public override void SelectTab(int i) { var v = View; page.Demo(i); }
+
+        /// <summary>Depuis la recherche partout : onglet « Rechercher » avec ce texte.</summary>
+        public void FindFile(string q) { var v = View; page.FindFile(q); }
     }
 
     public partial class FichiersPage : Grid
@@ -102,6 +105,14 @@ namespace MyDashboard.FichiersApp
             if (rb.IsChecked != true) rb.IsChecked = true;
             if (t == 0) RefreshUndo();
             if (t == 3) EnterSearch();
+        }
+
+        public void FindFile(string q)
+        {
+            SetTab(3);
+            searchBox.Text = q ?? "";
+            searchBox.CaretIndex = searchBox.Text.Length;
+            Dispatcher.BeginInvoke(new Action(() => searchBox.Focus()), System.Windows.Threading.DispatcherPriority.Loaded);
         }
 
         /// <summary>Fichiers glissés sur la fenêtre ou envoyés depuis l'explorateur : vers l'onglet ouvert.</summary>

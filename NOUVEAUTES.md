@@ -3,6 +3,17 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut, et chacune commence par son résumé.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.9.2 — 17 décembre 2026
+> Ctrl+K pour tout retrouver : un outil, un onglet, un réglage ou une note, en tapant quelques lettres.
+
+### Nouveau
+- **La recherche partout.** Appuie sur Ctrl+K (ou « Rechercher » en haut à gauche), tape « température », « clip », « éteindre » ou « mot de passe », puis Entrée : tu arrives directement au bon onglet.
+  - Elle trouve les outils, une soixantaine d'onglets et de réglages, tes notes, et quelques actions comme « Nouvelle note » ou « Mettre la Régie sur l'écran 2 ».
+  - Les fautes de frappe et les accents oubliés sont pardonnés.
+  - Sans rien taper, elle propose tes derniers choix.
+  - En bas de la liste, « Chercher … dans mes fichiers » lance la recherche de Fichiers sur tous tes disques.
+  - Un outil désactivé apparaît aussi : un clic t'amène là où on l'active.
+
 ## 0.9.1 — 17 décembre 2026
 > Tes réglages et tes données sont mieux protégés si un fichier est abîmé ou occupé.
 

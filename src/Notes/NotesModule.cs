@@ -42,6 +42,8 @@ namespace MyDashboard.NotesApp
         }
 
         public void OpenPage(NotePage p) { var v = View; page.Open(p); }
+        /// <summary>Depuis la recherche partout : une page neuve, « note » ou « board ».</summary>
+        public void NewPage(string kind) { var v = View; page.New(kind); }
 
         // =============================================================== note rapide (Ctrl+Alt+N)
 
@@ -311,7 +313,7 @@ namespace MyDashboard.NotesApp
 
         // =============================================================== pages
 
-        void New(string kind)
+        public void New(string kind)
         {
             Flush();
             var p = Store.Create(kind, filter != "*" && filter != "!" ? filter : "");

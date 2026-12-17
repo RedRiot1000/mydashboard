@@ -77,6 +77,8 @@ namespace MyDashboard
             if (tlt >= 0 && tlt + 2 < args.Length) { ColisApp.PhoneTest.Run(args[tlt + 1], args[tlt + 2]); return; }
             int bat = Array.IndexOf(args, "--batteries-test");
             if (bat >= 0 && bat + 1 < args.Length) { BatteriesApp.SelfTest.Run(args[bat + 1]); return; }
+            int srTest = Array.IndexOf(args, "--recherche-partout-test");
+            if (srTest >= 0 && srTest + 1 < args.Length) { SearchTest.Run(args[srTest + 1]); return; }
             int styTest = Array.IndexOf(args, "--styles-test");
             if (styTest >= 0 && styTest + 1 < args.Length) { SkinTest.Run(args[styTest + 1]); return; }
             int animTest = Array.IndexOf(args, "--animations-test");
@@ -245,6 +247,8 @@ namespace MyDashboard
 
             if (renderMode)
             {
+                int sdump = Array.IndexOf(args, "--recherche-dump");
+                if (sdump >= 0 && sdump + 1 < args.Length) { SearchDump.Run(shell, args[sdump + 1]); return; }
                 var page = render + 2 < args.Length && !args[render + 2].StartsWith("--") ? args[render + 2] : "home";
                 shell.Navigate(page);
                 // fichiers éventuels après « --files » : donnés au module affiché (vérifier une page remplie)
@@ -269,6 +273,9 @@ namespace MyDashboard
                     var tm = shell.AllModules.FirstOrDefault(m => m.Id == page);
                     if (tm != null && tm.Built) tm.SelectTab(tab);
                 }
+                // --recherche "texte" : la recherche partout ouverte, avec ce texte tapé
+                int sq = Array.IndexOf(args, "--recherche");
+                if (sq >= 0 && sq + 1 < args.Length) shell.OpenSearch(args[sq + 1] == "-" ? "" : args[sq + 1]);
                 // --alertes : le panneau de la cloche ouvert, avec des alertes d'exemple
                 if (args.Contains("--alertes")) shell.ShowAlertsForRender();
                 // --hauteur n : rendu plus haut, pour voir le bas d'une page longue

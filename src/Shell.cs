@@ -109,6 +109,9 @@ namespace MyDashboard
             Closing += OnClosing;
             Closed += (s, e) => DisposeTray();
             PreviewKeyDown += OnShortcut;
+            searchPanel = new SearchPanel(this);
+            ((Panel)root).Children.Add(searchPanel);
+            SearchButton();
             // fichiers lâchés sur une page qui ne les prend pas elle-même : la page s'en sert si elle sait, sinon Colis
             root.AllowDrop = true;
             root.DragOver += (s, e) =>
@@ -349,9 +352,9 @@ namespace MyDashboard
 
         /// <summary>Remet l'ordre d'origine, sans favori, tout dans la barre.</summary>
         public void ResetLayout() { Settings.Order.Clear(); Settings.Favorites.Clear(); Settings.OffBar.Clear(); if (!still) Settings.Save(); BuildNav(); }
-        bool IsShown(Module m) { return m.Id == "home" || !Settings.Hidden.Contains(m.Id); }
+        public bool IsShown(Module m) { return m.Id == "home" || !Settings.Hidden.Contains(m.Id); }
 
-        Module Find(string id)
+        public Module Find(string id)
         {
             if (id == settingsModule.Id) return settingsModule;
             return AllModules.FirstOrDefault(m => m.Id == id);
@@ -710,8 +713,40 @@ namespace MyDashboard
         }
 
         /// <summary>Ctrl+1…9 (ou Alt, au choix dans les Réglages) : outils de la barre latérale dans l'ordre ; Ctrl+0 : Réglages.</summary>
+        SearchPanel searchPanel;
+
+        /// <summary>Ouvre la recherche partout (Ctrl+K, ou le bouton de la barre de gauche).</summary>
+        public void OpenSearch(string text = "") { searchPanel.Open(text); }
+        public SearchPanel SearchPanel { get { return searchPanel; } }
+
+        void SearchButton()
+        {
+            var b = new Button { HorizontalContentAlignment = HorizontalAlignment.Stretch, Height = 36, Margin = new Thickness(0, -12, 0, 16), ToolTip = "Trouver un outil, un onglet, un réglage ou une note" };
+            b.SetResourceReference(FrameworkElement.StyleProperty, "Ghost");
+            var g = new Grid { Width = 178 };
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            g.ColumnDefinitions.Add(new ColumnDefinition());
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var ic = Ui.Icon("\uE721", 13, "FaintText"); ic.Margin = new Thickness(0, 0, 9, 0); ic.VerticalAlignment = VerticalAlignment.Center;
+            g.Children.Add(ic);
+            var t = Ui.Text("Rechercher", 12.5, FontWeights.Normal, "SubText", new Thickness(0)); t.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(t, 1); g.Children.Add(t);
+            var k = new Border { CornerRadius = new CornerRadius(5), Padding = new Thickness(5, 0, 5, 1), Background = new SolidColorBrush(Color.FromArgb(0x14, 255, 255, 255)), VerticalAlignment = VerticalAlignment.Center };
+            k.Child = Ui.Text("Ctrl K", 10.5, FontWeights.SemiBold, "FaintText", new Thickness(0));
+            Grid.SetColumn(k, 2); g.Children.Add(k);
+            b.Content = g;
+            b.Click += (s, e) => OpenSearch();
+            F<Border>("SearchHost").Child = b;
+        }
+
         void OnShortcut(object sender, System.Windows.Input.KeyEventArgs e)
         {
+            if (e.Key == System.Windows.Input.Key.K && System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control && !HotkeyBox.AnyListening)
+            {
+                if (searchPanel.IsOpen) searchPanel.Close(); else OpenSearch();
+                e.Handled = true; return;
+            }
+            if (searchPanel.IsOpen) return;
             if (HotkeyBox.AnyListening || Settings.NavKeys == "off") return;
             var want = Settings.NavKeys == "alt" ? System.Windows.Input.ModifierKeys.Alt : System.Windows.Input.ModifierKeys.Control;
             if ((System.Windows.Input.Keyboard.Modifiers & ~System.Windows.Input.ModifierKeys.Shift) != want) return;

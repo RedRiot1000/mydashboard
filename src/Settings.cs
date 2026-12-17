@@ -24,6 +24,7 @@ namespace MyDashboard
         public string StyleAccent { get; set; }       // null ou "" : couleurs du style, "outil" : une par outil, sinon "#RRGGBB"
         public string StyleHalo { get; set; }         // halos : null ou "" comme le style, "0" aucun, "1" doux, "2" forts
         public string StyleCorners { get; set; }      // coins : null ou "" comme le style, "d" droits, "r" très ronds
+        public List<string> SearchRecent { get; set; } // derniers choix de la recherche (Ctrl+K)
         public string Animations { get; set; }        // mouvements de tout le logiciel : null ou "" = complètes, "l" = légères, "0" = arrêtées
         public bool HasPos { get; set; }              // position de la fenêtre retenue
         public double Left { get; set; }
