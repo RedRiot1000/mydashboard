@@ -3,6 +3,16 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut, et chacune commence par son résumé.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.9.1 — 17 décembre 2026
+> Tes réglages et tes données sont mieux protégés si un fichier est abîmé ou occupé.
+
+### Corrigé
+- **Tes réglages ne repartent plus de zéro.** Si le fichier des réglages était abîmé (coupure de courant) ou occupé au démarrage, MyDashboard pouvait tout remettre à l'origine. Il reprend maintenant sa copie de secours et te prévient.
+  - Même protection pour les relevés des batteries, l'historique et les vitesses des disques, et les réglages de Capture, Fichiers, Garage, Masque et du Coffre-fort.
+
+### Amélioré
+- **Des téléchargements vérifiés.** Une mise à jour de MyDashboard, ou l'outil vidéo ffmpeg, est refusée si le fichier est arrivé abîmé ou incomplet.
+
 ## 0.9.0 — 17 décembre 2026
 > MyDashboard change d'allure : douze styles à choisir en image dans les Réglages, avec tes couleurs si tu veux.
 

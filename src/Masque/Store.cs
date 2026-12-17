@@ -77,16 +77,7 @@ namespace MyDashboard.MasqueApp
 
         public static Settings LoadSettings()
         {
-            try
-            {
-                if (File.Exists(SettingsPath))
-                {
-                    var s = new JavaScriptSerializer().Deserialize<Settings>(File.ReadAllText(SettingsPath, Encoding.UTF8));
-                    if (s != null) return s;
-                }
-            }
-            catch { }
-            return new Settings();
+            return MyDashboard.Json.Load<Settings>(SettingsPath) ?? new Settings();
         }
         public static void Save(Settings s) { WriteBytes(SettingsPath, new UTF8Encoding(false).GetBytes(new JavaScriptSerializer().Serialize(s))); }
 

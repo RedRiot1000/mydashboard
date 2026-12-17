@@ -59,6 +59,28 @@ namespace MyDashboard
             });
         }
 
+        /// <summary>Le fichier a bien l'empreinte SHA-256 annoncée (avec ou sans « sha256: » devant). Une empreinte absente ou illisible ne passe pas.</summary>
+        public static bool SameHash(string file, string expected)
+        {
+            var want = (expected ?? "").Trim();
+            if (want.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase)) want = want.Substring(7);
+            if (want.Length != 64) return false;
+            using (var s = File.OpenRead(file)) using (var h = System.Security.Cryptography.SHA256.Create())
+                return string.Equals(BitConverter.ToString(h.ComputeHash(s)).Replace("-", ""), want, StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>L'empreinte d'un fichier dans une liste « empreinte  nom » ; une empreinte seule vaut pour n'importe quel nom. Null si absente.</summary>
+        public static string HashIn(string list, string name)
+        {
+            foreach (var raw in (list ?? "").Split('\n'))
+            {
+                var p = raw.Trim().Split(new[] { ' ', '\t' }, 2, StringSplitOptions.RemoveEmptyEntries);
+                if (p.Length == 0 || p[0].Length != 64) continue;
+                if (p.Length == 1 || string.Equals(p[1].Trim().TrimStart('*'), name, StringComparison.OrdinalIgnoreCase)) return p[0];
+            }
+            return null;
+        }
+
         static WebClient Client()
         {
             var wc = new WebClient();
@@ -92,12 +114,15 @@ namespace MyDashboard
             Version latest, current = new Version(AppInfo.Version);
             if (!Version.TryParse(tag, out latest) || latest <= current) return null;
 
-            string url = null;
+            string url = null, digest = null;
             foreach (var a in (IEnumerable)rel["assets"])
             {
                 var asset = (Dictionary<string, object>)a;
                 if (string.Equals(asset["name"] as string, AppInfo.ExeName, StringComparison.OrdinalIgnoreCase))
+                {
                     url = asset["browser_download_url"] as string;
+                    object dg; digest = asset.TryGetValue("digest", out dg) ? dg as string : null;
+                }
             }
             if (url == null) return null;
 
@@ -108,6 +133,8 @@ namespace MyDashboard
             // Vérifie que c'est bien un exécutable complet avant de remplacer quoi que ce soit
             var bytes = File.ReadAllBytes(tmp);
             if (bytes.Length < 20000 || bytes[0] != 'M' || bytes[1] != 'Z') { File.Delete(tmp); return null; }
+            // et qu'il est arrivé intact : GitHub donne l'empreinte du fichier publié
+            if (digest != null && !SameHash(tmp, digest)) { File.Delete(tmp); return null; }
 
             Swap(exe, tmp);
             return latest.ToString();

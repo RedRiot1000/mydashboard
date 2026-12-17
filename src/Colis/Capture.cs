@@ -26,20 +26,11 @@ namespace MyDashboard.ColisApp
         static string PathOf { get { return System.IO.Path.Combine(ColisInfo.Dir, "capture.json"); } }
         public static CaptureSettings Load()
         {
-            try { if (File.Exists(PathOf)) return new JavaScriptSerializer().Deserialize<CaptureSettings>(File.ReadAllText(PathOf, Encoding.UTF8)) ?? new CaptureSettings(); }
-            catch { }
-            return new CaptureSettings();
+            return Json.Load<CaptureSettings>(PathOf) ?? new CaptureSettings();
         }
         public void Save()
         {
-            try
-            {
-                Directory.CreateDirectory(ColisInfo.Dir);
-                var tmp = PathOf + ".tmp";
-                File.WriteAllText(tmp, new JavaScriptSerializer().Serialize(this), new UTF8Encoding(false));
-                if (File.Exists(PathOf)) File.Replace(tmp, PathOf, null); else File.Move(tmp, PathOf);
-            }
-            catch { }
+            Json.Save(PathOf, this);
         }
     }
 

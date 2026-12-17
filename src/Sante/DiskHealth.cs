@@ -293,13 +293,14 @@ namespace MyDashboard.SanteApp
 
         public static List<Snapshot> LoadHistory()
         {
-            try { if (File.Exists(HistoryPath)) { var l = new JavaScriptSerializer().Deserialize<List<Snapshot>>(File.ReadAllText(HistoryPath, Encoding.UTF8)) ?? new List<Snapshot>(); foreach (var h in l) h.When = h.When.ToLocalTime(); return l; } } catch { }
-            return new List<Snapshot>();
+            var l = Json.Load<List<Snapshot>>(HistoryPath) ?? new List<Snapshot>();
+            foreach (var h in l) h.When = h.When.ToLocalTime();
+            return l;
         }
 
         static void SaveHistory(List<Snapshot> h)
         {
-            try { Directory.CreateDirectory(Dir); File.WriteAllText(HistoryPath, new JavaScriptSerializer().Serialize(h), new UTF8Encoding(false)); } catch { }
+            Json.Save(HistoryPath, h);
         }
 
         static Snapshot SnapOf(DiskInfo d, DateTime when)

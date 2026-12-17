@@ -24,6 +24,18 @@ namespace MyDashboard
         /// <summary>(chemin du fichier, message pour l'utilisateur). Peut arriver de n'importe quel fil.</summary>
         public static event Action<string, string> Problem;
 
+        // problèmes arrivés au démarrage, avant que la fenêtre n'écoute
+        static readonly List<string[]> early = new List<string[]>();
+
+        /// <summary>Redonne les problèmes arrivés avant que quelqu'un n'écoute l'événement Problem.</summary>
+        public static void TellEarly()
+        {
+            List<string[]> l;
+            lock (gate) { l = new List<string[]>(early); early.Clear(); }
+            var h = Problem;
+            if (h != null) foreach (var m in l) try { h(m[0], m[1]); } catch { }
+        }
+
         /// <summary>Signale un problème sur un fichier de données (même chemin que les échecs de lecture et d'enregistrement).</summary>
         public static void Report(string path, string message) { Tell(path, message); }
 
@@ -39,7 +51,7 @@ namespace MyDashboard
                 told[key] = DateTime.UtcNow;
             }
             var h = Problem;
-            if (h == null) return;
+            if (h == null) { lock (gate) if (early.Count < 20) early.Add(new[] { path, message }); return; }
             telling = true;
             try { h(path, message); } catch { } finally { telling = false; }
         }

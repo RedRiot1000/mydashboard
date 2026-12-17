@@ -33,27 +33,17 @@ namespace MyDashboard.SanteApp
 
         public static List<SpeedResult> History()
         {
-            try
-            {
-                if (!File.Exists(FileOf)) return new List<SpeedResult>();
-                var l = new JavaScriptSerializer().Deserialize<List<SpeedResult>>(File.ReadAllText(FileOf)) ?? new List<SpeedResult>();
-                foreach (var r in l) r.When = r.When.ToLocalTime();
-                return l;
-            }
-            catch { return new List<SpeedResult>(); }
+            var l = Json.Load<List<SpeedResult>>(FileOf) ?? new List<SpeedResult>();
+            foreach (var r in l) r.When = r.When.ToLocalTime();
+            return l;
         }
 
         static void Save(SpeedResult r)
         {
             if (NoSave) return;
-            try
-            {
-                var l = History(); l.Add(r);
-                if (l.Count > 200) l = l.Skip(l.Count - 200).ToList();
-                Directory.CreateDirectory(Health.Dir);
-                File.WriteAllText(FileOf, new JavaScriptSerializer().Serialize(l));
-            }
-            catch { }
+            var l = History(); l.Add(r);
+            if (l.Count > 200) l = l.Skip(l.Count - 200).ToList();
+            Json.Save(FileOf, l);
         }
 
         static string Key(DiskInfo d) { return d.Serial.Length > 0 ? d.Serial : d.Model; }

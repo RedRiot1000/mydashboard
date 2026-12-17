@@ -427,13 +427,11 @@ namespace MyDashboard.FichiersApp
         public class Prefs { public List<string> Drives; public int HoursBetween = 24; }
         public static Prefs Settings()
         {
-            try { if (File.Exists(SettingsPath)) return new JavaScriptSerializer().Deserialize<Prefs>(File.ReadAllText(SettingsPath)) ?? new Prefs(); } catch { }
-            return new Prefs();
+            return Json.Load<Prefs>(SettingsPath) ?? new Prefs();
         }
         public static void SaveSettings(Prefs p)
         {
-            Directory.CreateDirectory(Dir);
-            File.WriteAllText(SettingsPath, new JavaScriptSerializer().Serialize(p), new UTF8Encoding(false));
+            Json.Save(SettingsPath, p);
         }
 
         /// <summary>Disques fixes de ce PC : lettre, nom, et s'il vaut mieux l'éviter (disque malade selon « Santé des disques »).</summary>

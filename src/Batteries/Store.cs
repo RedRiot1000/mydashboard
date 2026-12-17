@@ -27,10 +27,9 @@ namespace MyDashboard.BatteriesApp
 
         static Prefs LoadPrefs()
         {
-            try { if (File.Exists(PrefsFile)) return Json.Deserialize<Prefs>(File.ReadAllText(PrefsFile)) ?? new Prefs(); } catch { }
-            return new Prefs();
+            return MyDashboard.Json.Load<Prefs>(PrefsFile) ?? new Prefs();
         }
-        public static void SavePrefs() { try { Directory.CreateDirectory(Dir); File.WriteAllText(PrefsFile, Json.Serialize(Settings)); } catch { } }
+        public static void SavePrefs() { MyDashboard.Json.Save(PrefsFile, Settings); }
 
         public static List<Track> Tracks
         {
@@ -40,7 +39,7 @@ namespace MyDashboard.BatteriesApp
                 {
                     if (tracks == null)
                     {
-                        try { tracks = File.Exists(TrackFile) ? Json.Deserialize<List<Track>>(File.ReadAllText(TrackFile)) : null; } catch { }
+                        tracks = MyDashboard.Json.Load<List<Track>>(TrackFile);
                         if (tracks == null) tracks = new List<Track>();
                         foreach (var t in tracks) { t.Seen = t.Seen.ToLocalTime(); foreach (var p in t.Points) p.T = p.T.ToLocalTime(); }
                     }
@@ -76,7 +75,7 @@ namespace MyDashboard.BatteriesApp
                 tracks.RemoveAll(t => t.Seen < now.AddDays(-30) && t.Points.Count == 0);
             }
             Latest = l; LatestWhen = now;
-            if (!NoSave) try { Directory.CreateDirectory(Dir); lock (gate) File.WriteAllText(TrackFile, Json.Serialize(tracks)); } catch { }
+            if (!NoSave) lock (gate) MyDashboard.Json.Save(TrackFile, tracks);
             return Settings.Alert ? warn : new List<Reading>();
         }
 

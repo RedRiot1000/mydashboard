@@ -65,10 +65,11 @@ namespace MyDashboard.ColisApp
 
         public static bool Ready { get { return Tool("ffmpeg") != null && Tool("ffprobe") != null; } }
 
-        static readonly string[] Sources =
+        // archive, puis l'adresse où le même site annonce son empreinte
+        static readonly string[][] Sources =
         {
-            "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip",
-            "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip",
+            new[] { "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip", "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/checksums.sha256" },
+            new[] { "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip", "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip.sha256" },
         };
 
         /// <summary>Télécharge ffmpeg une fois (version libre officielle compilée pour Windows) et n'en garde que ffmpeg.exe et ffprobe.exe.</summary>
@@ -76,12 +77,16 @@ namespace MyDashboard.ColisApp
         {
             Directory.CreateDirectory(ToolDir);
             Exception last = null;
-            foreach (var url in Sources)
+            foreach (var source in Sources)
             {
+                var url = source[0];
                 var zip = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "MyDashboard-ffmpeg-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".zip");
                 try
                 {
+                    string sum;
+                    using (var wc = new WebClient()) { wc.Headers[HttpRequestHeader.UserAgent] = "MyDashboard/" + AppInfo.Version; sum = Updater.HashIn(wc.DownloadString(source[1]), url.Substring(url.LastIndexOf('/') + 1)); }
                     Download(url, zip, progress, cancelled);
+                    if (!Updater.SameHash(zip, sum)) throw new Exception("archive abîmée ou incomplète, réessaie");
                     using (var z = ZipFile.OpenRead(zip))
                     {
                         foreach (var name in new[] { "ffmpeg.exe", "ffprobe.exe" })

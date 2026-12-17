@@ -454,12 +454,15 @@ namespace MyDashboard.CoffreApp
             {
                 if (d == null)
                 {
-                    try { if (File.Exists(FilePath)) d = Json.DeserializeObject(File.ReadAllText(FilePath, Encoding.UTF8)) as Dictionary<string, object>; } catch { }
+                    d = Read();
                     if (d == null) d = new Dictionary<string, object> { { "backup_dir", "" }, { "last_backup", 0 } };
                 }
                 return d;
             }
         }
+
+        // occupé ou abîmé : copie de secours, et le fichier (secrets des téléphones associés) n'est jamais écrasé par du vide
+        static Dictionary<string, object> Read() { return SafeFile.Load(FilePath, b => Json.DeserializeObject(SafeFile.Text(b)) as Dictionary<string, object>); }
 
         public static void Reload() { d = null; }
 
@@ -482,11 +485,9 @@ namespace MyDashboard.CoffreApp
                 Directory.CreateDirectory(VaultFile.DataDir);
                 // relire juste avant : CoffreFort peut avoir écrit d'autres clés entre-temps
                 Dictionary<string, object> disk = null;
-                try { if (File.Exists(FilePath)) disk = Json.DeserializeObject(File.ReadAllText(FilePath, Encoding.UTF8)) as Dictionary<string, object>; } catch { }
+                disk = Read();
                 if (disk != null) foreach (var kv in disk) if (!d.ContainsKey(kv.Key)) d[kv.Key] = kv.Value;
-                var tmp = FilePath + ".tmp";
-                File.WriteAllText(tmp, Json.Serialize(d), new UTF8Encoding(false));
-                if (File.Exists(FilePath)) File.Replace(tmp, FilePath, null); else File.Move(tmp, FilePath);
+                SafeFile.TryWriteText(FilePath, Json.Serialize(d));
             }
             catch { }
         }

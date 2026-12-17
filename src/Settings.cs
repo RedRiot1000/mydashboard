@@ -46,17 +46,13 @@ namespace MyDashboard
 
         static string PathFile { get { return Path.Combine(AppInfo.Dir, "reglages.json"); } }
 
-        public static Settings Load()
+        public static Settings Load() { return Load(PathFile); }
+
+        /// <summary>Un fichier occupé ou abîmé ne remet pas tout à zéro : copie de secours, et il n'est jamais écrasé (voir SafeFile).</summary>
+        public static Settings Load(string path)
         {
-            try
-            {
-                if (File.Exists(PathFile))
-                {
-                    var s = new JavaScriptSerializer().Deserialize<Settings>(File.ReadAllText(PathFile, Encoding.UTF8));
-                    if (s != null) { if (s.Hidden == null) s.Hidden = new List<string>(); if (s.Known == null) s.Known = new List<string>(); if (s.Order == null) s.Order = new List<string>(); if (s.Favorites == null) s.Favorites = new List<string>(); if (s.OffBar == null) s.OffBar = new List<string>(); return s; }
-                }
-            }
-            catch { }
+            var s = Json.Load<Settings>(path);
+            if (s != null) { if (s.Hidden == null) s.Hidden = new List<string>(); if (s.Known == null) s.Known = new List<string>(); if (s.Order == null) s.Order = new List<string>(); if (s.Favorites == null) s.Favorites = new List<string>(); if (s.OffBar == null) s.OffBar = new List<string>(); return s; }
             // toute première ouverture : rien à annoncer
             return new Settings { LastSeenVersion = AppInfo.Version };
         }

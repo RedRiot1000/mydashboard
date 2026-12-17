@@ -251,13 +251,12 @@ namespace MyDashboard.GarageApp
 
         public static SaveSettings LoadSettings()
         {
-            try { if (File.Exists(SettingsFile)) return Ser().Deserialize<SaveSettings>(File.ReadAllText(SettingsFile, Encoding.UTF8)) ?? new SaveSettings(); } catch { }
-            return new SaveSettings();
+            return Json.Load<SaveSettings>(SettingsFile) ?? new SaveSettings();
         }
 
         public static void SaveSettingsFile(SaveSettings s)
         {
-            try { Directory.CreateDirectory(BackupRoot); File.WriteAllText(SettingsFile, Ser().Serialize(s), Encoding.UTF8); } catch { }
+            Json.Save(SettingsFile, s);
         }
 
         /// <summary>Copie automatique (si activée et si les parties ont changé). Ne lève jamais d'erreur.</summary>

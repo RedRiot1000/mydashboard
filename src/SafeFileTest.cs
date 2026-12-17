@@ -104,6 +104,23 @@ namespace MyDashboard
                 FormatageApp.Backup.Run("cmd", "/c exit 3", 10000);
                 check(FormatageApp.Backup.LastCode == 3, "Le code de sortie d'une commande est connu (3)");
 
+                // réglages du logiciel : abîmés ou occupés, ils ne repartent pas de zéro
+                var rs = Path.Combine(dir, "reglages.json");
+                check(Settings.Load(rs).LastSeenVersion == AppInfo.Version, "Réglages : première ouverture, valeurs de départ");
+                Json.Save(rs, new Settings { Style = "ocean" }); Json.Save(rs, new Settings { Style = "neon" });
+                File.WriteAllText(rs, "{\"Style\":\"ne");
+                var rb = Settings.Load(rs);
+                check(rb.Style == "ocean" && rb.Order != null && rb.Hidden != null, "Réglages abîmés : la copie de secours est reprise");
+                Json.Save(rs, rb);
+                kept = aside(rs);
+                check(kept != null && Settings.Load(rs).Style == "ocean", "Réglages abîmés : mis de côté, puis enregistrés normalement");
+
+                // empreintes des téléchargements
+                var hf = Path.Combine(dir, "abc.bin"); File.WriteAllText(hf, "abc", new UTF8Encoding(false));
+                const string abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+                check(Updater.SameHash(hf, abc) && Updater.SameHash(hf, "sha256:" + abc.ToUpperInvariant()) && !Updater.SameHash(hf, "0" + abc.Substring(1)) && !Updater.SameHash(hf, null), "Téléchargement : un fichier abîmé ou sans empreinte est refusé");
+                check(Updater.HashIn(new string('1', 64) + "  autre.zip\r\n" + abc + " *abc.bin\r\n", "abc.bin") == abc && Updater.HashIn(abc + "\n", "abc.bin") == abc && Updater.HashIn("<html>introuvable</html>", "abc.bin") == null, "Téléchargement : l'empreinte est lue dans la liste du site");
+
                 // mise à jour : l'ancien exe mis de côté est encore tenu par une autre instance ouverte
                 var ud = Path.Combine(dir, "maj"); Directory.CreateDirectory(ud);
                 var uexe = Path.Combine(ud, "App.exe"); var utmp = uexe + ".download";
