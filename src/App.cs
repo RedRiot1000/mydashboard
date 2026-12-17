@@ -77,6 +77,8 @@ namespace MyDashboard
             if (tlt >= 0 && tlt + 2 < args.Length) { ColisApp.PhoneTest.Run(args[tlt + 1], args[tlt + 2]); return; }
             int bat = Array.IndexOf(args, "--batteries-test");
             if (bat >= 0 && bat + 1 < args.Length) { BatteriesApp.SelfTest.Run(args[bat + 1]); return; }
+            int animTest = Array.IndexOf(args, "--animations-test");
+            if (animTest >= 0 && animTest + 1 < args.Length) { AnimTest.Run(args[animTest + 1], animTest + 2 < args.Length ? args[animTest + 2] : null); return; }
             int autoTest = Array.IndexOf(args, "--automate-test");
             if (autoTest >= 0 && autoTest + 1 < args.Length) { AutomateApp.AutoTest.Run(args[autoTest + 1]); return; }
             int regieTest = Array.IndexOf(args, "--regie-test");
@@ -237,6 +239,7 @@ namespace MyDashboard
 
             if (argList.Contains(FormatageApp.Unblock.OpenFormatFlag)) FormatageApp.FormatagePage.StartTab = 3;
             var shell = new Shell(renderMode);
+            if (!renderMode) Anim.Hook();
 
             if (renderMode)
             {

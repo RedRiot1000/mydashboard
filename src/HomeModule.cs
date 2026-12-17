@@ -198,10 +198,10 @@ namespace MyDashboard
                 value.Text = v; sub.Text = s;
                 bar.Parent.SetValue(UIElement.VisibilityProperty, fraction < 0 ? Visibility.Hidden : Visibility.Visible);
                 frac = Math.Max(0, Math.Min(1, fraction));
-                Layout();
+                Anim.Width(bar, Math.Max(0, track.ActualWidth * frac));
             }
 
-            void Layout() { bar.Width = Math.Max(0, track.ActualWidth * frac); }
+            void Layout() { bar.BeginAnimation(FrameworkElement.WidthProperty, null); bar.Width = Math.Max(0, track.ActualWidth * frac); }
         }
 
         /// <summary>Petites mesures système (sans droits administrateur).</summary>
@@ -333,7 +333,15 @@ namespace MyDashboard
         }
 
         /// <summary>Refait les tuiles (ordre ou favoris changés depuis la barre latérale).</summary>
-        public void Refresh() { if (tiles != null) FillTiles(); }
+        public void Refresh() { if (tiles != null) Refill(); }
+
+        /// <summary>Refait les tuiles en les faisant glisser de leur ancienne place à la nouvelle.</summary>
+        void Refill()
+        {
+            var was = Anim.Places(tiles);
+            FillTiles();
+            Anim.Moved(tiles, was);
+        }
 
         void FillTiles()
         {
@@ -352,7 +360,7 @@ namespace MyDashboard
             if (editing)
             {
                 var hp = new DockPanel();
-                var reset = Ui.Button("Link", Ui.IconLabel("\uE777", "Remettre comme à l'origine"), () => { shell.ResetLayout(); FillTiles(); });
+                var reset = Ui.Button("Link", Ui.IconLabel("\uE777", "Remettre comme à l'origine"), () => { shell.ResetLayout(); Refill(); });
                 reset.VerticalAlignment = VerticalAlignment.Center; reset.FontSize = 12.5; reset.Margin = new Thickness(16, 0, 0, 0);
                 DockPanel.SetDock(reset, Dock.Right); hp.Children.Add(reset);
                 var lines = new StackPanel();
@@ -401,7 +409,7 @@ namespace MyDashboard
         void Move(string id, string target, bool after, int step)
         {
             Shell.Current.MoveTool(id, target, after, step);
-            FillTiles();
+            Refill();
         }
 
         const string DragFormat = "mydashboard-outil";
@@ -434,7 +442,7 @@ namespace MyDashboard
                 var cl = Ui.IconLabel(inBar ? "\uE73A" : "\uE739", "Dans la barre");
                 check.Content = cl; check.FontSize = 12.5; check.Opacity = inBar ? 1 : 0.6;
                 check.ToolTip = inBar ? "Enlever de la barre de gauche (l'outil reste à l'accueil)" : "Remettre dans la barre de gauche";
-                check.Click += (s, e) => { shell.Arrange(null, null, null, m.Id, !inBar); FillTiles(); };
+                check.Click += (s, e) => { shell.Arrange(null, null, null, m.Id, !inBar); Refill(); };
                 ctl.Children.Add(check);
                 sp.Children.Add(ctl);
             }
@@ -446,7 +454,7 @@ namespace MyDashboard
             DockPanel.SetDock(arrow, Dock.Right);
             if (editing)
             {
-                var star = Ui.Button("IconBtn", Ui.Icon(fav ? "\uE735" : "\uE734", 15), () => { shell.Arrange(null, m.Id, !fav, null, null); FillTiles(); });
+                var star = Ui.Button("IconBtn", Ui.Icon(fav ? "\uE735" : "\uE734", 15), () => { shell.Arrange(null, m.Id, !fav, null, null); Refill(); });
                 ((TextBlock)star.Content).Foreground = fav ? new SolidColorBrush(Color.FromRgb(0xFB, 0xBF, 0x24)) : new SolidColorBrush(Color.FromArgb(0x99, 255, 255, 255));
                 star.ToolTip = fav ? "Enlever des favoris" : "Mettre en favori"; star.VerticalAlignment = VerticalAlignment.Top;
                 DockPanel.SetDock(star, Dock.Right); top.Children.Add(star);
@@ -485,7 +493,7 @@ namespace MyDashboard
             {
                 Child = layered, Width = 268, MinHeight = 196, Margin = new Thickness(0, 0, 16, 16), Padding = new Thickness(20, 18, 20, 16),
                 CornerRadius = new CornerRadius(18), Background = normal, BorderThickness = new Thickness(1), BorderBrush = rest, Cursor = Cursors.Hand,
-                RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = new ScaleTransform(1, 1), ClipToBounds = false,
+                RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = new TransformGroup { Children = { new ScaleTransform(1, 1), new TranslateTransform() } }, Tag = m.Id, ClipToBounds = false,
             };
             var edge = new SolidColorBrush(Ui.Alpha(m.Colors[1], 0x88));
             if (editing)
@@ -526,8 +534,8 @@ namespace MyDashboard
                 };
                 return card;
             }
-            card.MouseEnter += (s, e) => { card.Background = hover; card.BorderBrush = edge; arrow.Opacity = 1; Zoom(card, 1.02); };
-            card.MouseLeave += (s, e) => { card.Background = normal; card.BorderBrush = rest; arrow.Opacity = 0; Zoom(card, 1); };
+            card.MouseEnter += (s, e) => { card.Background = hover; card.BorderBrush = edge; arrow.Opacity = 1; Anim.Hover(card, 1.02); };
+            card.MouseLeave += (s, e) => { card.Background = normal; card.BorderBrush = rest; arrow.Opacity = 0; Anim.Hover(card, 1); };
             card.MouseLeftButtonUp += (s, e) => Shell.Current.Navigate(m.Id);
 
             FillStatus(m, dot, stext, (mod, hs) =>
@@ -635,14 +643,6 @@ namespace MyDashboard
             }
             OnShown();
             Customize(i == 1);
-        }
-
-        static void Zoom(UIElement e, double to)
-        {
-            var st = (ScaleTransform)e.RenderTransform;
-            var a = new DoubleAnimation(to, TimeSpan.FromMilliseconds(160)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
-            st.BeginAnimation(ScaleTransform.ScaleXProperty, a);
-            st.BeginAnimation(ScaleTransform.ScaleYProperty, a);
         }
     }
 }

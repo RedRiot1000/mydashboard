@@ -117,9 +117,11 @@ namespace MyDashboard.SanteApp
             Task.Run(() => Health.Load(record)).ContinueWith(t => Dispatcher.BeginInvoke(new Action(() =>
             {
                 loading = false;
+                bool first = disks == null;
                 if (t.IsFaulted) { message = "Lecture impossible : " + t.Exception.InnerException.Message; messageBad = true; }
                 else { disks = t.Result; SanteModule.Cache = disks; var sf = Health.LoadSmart(); smartWhen = sf != null ? sf.When : DateTime.MinValue; }
                 Draw();
+                if (first) Anim.Arrive(content);
             })));
         }
 

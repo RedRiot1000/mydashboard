@@ -115,7 +115,7 @@ namespace MyDashboard.RegieApp
                 front.BeginAnimation(OpacityProperty, null);
                 if (front.Source != null) back.Source = front.Source;   // clic pendant le fondu : il repart de la dernière image
                 front.Source = img; front.Opacity = 0;
-                if (how == "glis" && config.Motion != "0")
+                if (how == "glis" && !NoMotion)
                 {
                     front.Opacity = 1;
                     var sl = new DoubleAnimation(g.ActualWidth, 0, TimeSpan.FromMilliseconds(650)) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } }; Timeline.SetDesiredFrameRate(sl, 40);

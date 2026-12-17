@@ -61,13 +61,16 @@ namespace MyDashboard.RegieApp
         }
 
         /// <summary>Bouton plat (Border) avec survol et clic.</summary>
+        /// <summary>Animations arrêtées dans les réglages de la Régie.</summary>
+        public static bool Calm;
+
         public static Border Button(UIElement content, Action click, Brush normal, Brush hover, double radius)
         {
             var b = new Border { Background = normal, CornerRadius = new CornerRadius(radius), Child = content, Cursor = Cursors.Hand };
             b.MouseEnter += (s, e) => b.Background = hover;
-            b.MouseLeave += (s, e) => b.Background = normal;
-            b.MouseLeftButtonDown += (s, e) => { e.Handled = true; };
-            b.MouseLeftButtonUp += (s, e) => { e.Handled = true; if (click != null) click(); };
+            b.MouseLeave += (s, e) => { b.Background = normal; MyDashboard.Anim.Press(b, false); };
+            b.MouseLeftButtonDown += (s, e) => { e.Handled = true; if (!Calm) MyDashboard.Anim.Press(b, true); };
+            b.MouseLeftButtonUp += (s, e) => { e.Handled = true; MyDashboard.Anim.Press(b, false); if (click != null) click(); };
             return b;
         }
 

@@ -724,7 +724,7 @@ namespace MyDashboard.NotesApp
             row.Children.Add(cancel); row.Children.Add(ok);
             st.Children.Add(row);
             w.Content = st;
-            w.Loaded += (s, e) => { tb.Focus(); tb.SelectAll(); };
+            w.Loaded += (s, e) => { Anim.Pop(st); tb.Focus(); tb.SelectAll(); };
             w.ShowDialog();
             return result;
         }

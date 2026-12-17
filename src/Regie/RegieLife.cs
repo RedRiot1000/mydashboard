@@ -640,10 +640,11 @@ namespace MyDashboard.RegieApp
             Explain(p, "Sert aussi au thème du soir, qui se choisit dans « Organiser », « Personnaliser ».");
             var t3 = Ui.SectionTitle("ANIMATIONS"); t3.Margin = new Thickness(0, 4, 0, 4); p.Children.Add(t3);
             var move = Choice(p, new[] { "Ralenties pendant une partie", "Toujours fluides", "Arrêtées" }, config.Motion == "v" ? 1 : config.Motion == "0" ? 2 : 0);
-            Explain(p, "Néons, vagues, reflets… Ils ne tournent que si la Régie est à l'écran.");
+            Explain(p, "Néons, vagues, reflets… Ils ne tournent que si la Régie est à l'écran. Le réglage « Animations » de MyDashboard, s'il est sur « Arrêtées », les arrête aussi.");
             return () =>
             {
                 config.Motion = move() == 1 ? "v" : move() == 2 ? "0" : "";
+                Ui.Calm = config.Motion == "0";
                 config.Dim = day(); config.DimNight = other() ? night() : -1;
                 config.NightMode = mode(); config.NightTown = town()[0];
                 if (WidgetTime.ParseClock(from.Text) >= 0) config.NightFrom = from.Text.Trim();

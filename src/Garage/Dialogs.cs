@@ -47,6 +47,7 @@ namespace MyDashboard.GarageApp
             DockPanel.SetDock(Buttons, Dock.Bottom);
             Body.Children.Add(Buttons);
             Content = new Border { Background = Background, Child = Body };
+            Loaded += (s, e) => MyDashboard.Anim.Pop(Body);
             KeyDown += (s, e) => { if (e.Key == Key.Escape) { Choice = null; Close(); } };
         }
 

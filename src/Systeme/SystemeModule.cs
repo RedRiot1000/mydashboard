@@ -659,7 +659,7 @@ namespace MyDashboard.SystemeApp
             Update();
             if (demo) return;
             t.Tick += (s, e) => { left--; Update(); if (left <= 0) Finish(true); };
-            Loaded += (s, e) => { t.Start(); Activate(); };
+            Loaded += (s, e) => { Anim.Pop(root); t.Start(); Activate(); };
             Closed += (s, e) => { if (!finished) { finished = true; t.Stop(); if (Done != null) Done(false); } };
             KeyDown += (s, e) => { if (e.Key == Key.Escape) Finish(false); };
             MouseLeftButtonDown += (s, e) => { try { DragMove(); } catch { } };

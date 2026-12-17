@@ -111,7 +111,7 @@ namespace MyDashboard.RegieApp
                 DispatcherTimer beat = null;
                 box.PreviewMouseLeftButtonDown += (o, e) =>
                 {
-                    if (still || editing || config.Motion == "0") return;
+                    if (still || editing || NoMotion) return;
                     at = e.GetPosition(burst); began = DateTime.Now; age = 0;
                     if (beat == null) { beat = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(22) }; beat.Tick += (x, y) => { age = (DateTime.Now - began).TotalSeconds / .55; if (age >= 1) { age = 1; beat.Stop(); } burst.InvalidateVisual(); }; }
                     beat.Start();
@@ -306,7 +306,7 @@ namespace MyDashboard.RegieApp
             el.MouseEnter += (s, e) => { go(size); Panel.SetZIndex(el, 5); }; el.MouseLeave += (s, e) => { go(1); Panel.SetZIndex(el, 0); };
         }
 
-        void FadeIn(FrameworkElement el) { if (still || config.Motion == "0") return; el.BeginAnimation(OpacityProperty, new DoubleAnimation(.1, 1, TimeSpan.FromMilliseconds(600))); }
+        void FadeIn(FrameworkElement el) { if (still || NoMotion) return; el.BeginAnimation(OpacityProperty, new DoubleAnimation(.1, 1, TimeSpan.FromMilliseconds(600))); }
 
         // ---------------------------------------------------------------- musique : les boutons, si on les demande
 

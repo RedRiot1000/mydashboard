@@ -55,6 +55,33 @@ namespace MyDashboard
                 12.5, FontWeights.Normal, "FaintText", new Thickness(0)));
             root.Children.Add(Spaced(Ui.Card(win, new Thickness(22, 18, 22, 18))));
 
+            // --- Animations ---
+            var mov = new StackPanel();
+            mov.Children.Add(Section("\uE768", "Animations"));
+            var choices = new WrapPanel();
+            var hint = Ui.Text("", 12.5, FontWeights.Normal, "FaintText", new Thickness(0, 10, 0, 0));
+            var hints = new[] { "Rien ne bouge : tout s'affiche d'un coup. Les effets de la Régie s'arrêtent aussi.",
+                "Un simple fondu en changeant de page, et les boutons s'enfoncent.",
+                "Les pages se mettent en place bloc par bloc, les chiffres montent, les jauges se remplissent, les boutons et interrupteurs rebondissent." };
+            const string pause = " Elles se mettent en pause pendant que tu joues, pour ne rien prendre au jeu.";
+            foreach (int lv in new[] { Anim.Full, Anim.Light, Anim.Off })
+            {
+                int level = lv;
+                var rb = new RadioButton { Content = level == Anim.Full ? "Complètes" : level == Anim.Light ? "Légères" : "Arrêtées", GroupName = "animations", IsChecked = Anim.FromSetting(shell.Settings.Animations) == level };
+                rb.SetResourceReference(FrameworkElement.StyleProperty, "Seg");
+                rb.Checked += (s, e) =>
+                {
+                    shell.Settings.Animations = Anim.ToSetting(level); shell.Settings.Save();
+                    hint.Text = hints[level] + (level == Anim.Off ? "" : pause);
+                    Anim.Arrive((FrameworkElement)root.Parent);   // on voit tout de suite ce qu'on a choisi
+                };
+                choices.Children.Add(rb);
+            }
+            int now = Anim.FromSetting(shell.Settings.Animations);
+            hint.Text = hints[now] + (now == Anim.Off ? "" : pause);
+            mov.Children.Add(choices); mov.Children.Add(hint);
+            root.Children.Add(Spaced(Ui.Card(mov, new Thickness(22, 18, 22, 18))));
+
             // --- Droits administrateur ---
             var adm = new StackPanel();
             adm.Children.Add(Section("", "Droits administrateur"));

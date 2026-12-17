@@ -3,6 +3,16 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut, et chacune commence par son résumé.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.8.0 — 17 décembre 2026
+> Tout MyDashboard devient plus vivant : les pages se mettent en place en douceur et les boutons réagissent, avec un réglage pour choisir.
+
+### Nouveau
+- **Des pages qui se mettent en place.** En changeant d'outil, les blocs arrivent l'un après l'autre, les chiffres montent et les jauges se remplissent. C'est posé en une demi-seconde environ.
+  - À l'accueil, les cartes glissent vers leur nouvelle place quand tu changes l'ordre ou les favoris.
+- **Des boutons qui réagissent.** Ils s'enfoncent sous le clic, les interrupteurs glissent, les menus et les petites fenêtres s'ouvrent avec un léger rebond. C'est pareil dans tous les outils.
+- **Un réglage « Animations ».** Dans Réglages : complètes, légères ou arrêtées. Elles se mettent en pause pendant que tu joues.
+  - « Arrêtées » coupe aussi les effets de la Régie, qui garde à côté son propre réglage.
+
 ## 0.7.9 — 17 décembre 2026
 > Tu peux envoyer une disposition de la Régie à un ami, et c'est toi qui choisis si elle s'ouvre au démarrage du PC.
 

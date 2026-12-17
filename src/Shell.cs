@@ -101,7 +101,7 @@ namespace MyDashboard
                 DwmSetWindowAttribute(h, 20, ref on, 4);
                 DwmSetWindowAttribute(h, 33, ref round, 4);
             };
-            toastTimer.Tick += (s, e) => { toastTimer.Stop(); Fade(F<Border>("Toast"), 0); };
+            toastTimer.Tick += (s, e) => { toastTimer.Stop(); Anim.Toast(F<Border>("Toast"), false); };
             F<Button>("BtnRestart").Click += (s, e) => Restart();
             Closing += OnClosing;
             Closed += (s, e) => DisposeTray();
@@ -558,16 +558,20 @@ namespace MyDashboard
             m.OnShown();
             if (!still)
             {
-                var tt = new TranslateTransform(0, 14);
-                v.RenderTransform = tt;
-                var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-                tt.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(14, 0, TimeSpan.FromMilliseconds(260)) { EasingFunction = ease });
-                v.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(220)));
+                if (IsLoaded) Enter(m);
+                else { RoutedEventHandler first = null; first = (s, e) => { Loaded -= first; if (current == m) Enter(m); }; Loaded += first; }
             }
 
             RadioButton rb;
             if (navs.TryGetValue(m.Id, out rb) && rb.IsChecked != true) rb.IsChecked = true;
             if (m != settingsModule) { Settings.LastModule = m.Id; if (!still) Settings.Save(); }
+        }
+
+        /// <summary>L'arrivée d'une page. La Régie (streams, blocs vivants) glisse d'un seul morceau.</summary>
+        void Enter(Module m)
+        {
+            if (!IsVisible) return;
+            if (m.Id == "regie") Anim.Slide(m.View); else Anim.Arrive(m.View);
         }
 
         public void SetHidden(string id, bool hidden)
@@ -827,7 +831,7 @@ namespace MyDashboard
         {
             F<TextBlock>("ToastText").Text = text;
             F<TextBlock>("ToastGlyph").Text = glyph ?? "";
-            Fade(F<Border>("Toast"), 1);
+            Anim.Toast(F<Border>("Toast"), true);
             toastTimer.Stop(); toastTimer.Start();
         }
 
@@ -863,11 +867,6 @@ namespace MyDashboard
         [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
         struct FLASHWINFO { public uint cbSize; public IntPtr hwnd; public uint dwFlags; public uint uCount; public uint dwTimeout; }
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool FlashWindowEx(ref FLASHWINFO fi);
-
-        static void Fade(UIElement e, double to)
-        {
-            e.BeginAnimation(OpacityProperty, new DoubleAnimation(to, TimeSpan.FromMilliseconds(to > 0 ? 160 : 260)));
-        }
 
         bool forceClose;
 

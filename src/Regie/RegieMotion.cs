@@ -338,7 +338,9 @@ namespace MyDashboard.RegieApp
         int pulseStep;
         double soundNow;
 
-        bool Frozen { get { return still || config.Motion == "0"; } }
+        /// <summary>Arrêtées ici, ou dans les Réglages de MyDashboard pour tout le logiciel.</summary>
+        bool NoMotion { get { return config.Motion == "0" || !still && MyDashboard.Anim.Choice == MyDashboard.Anim.Off; } }
+        bool Frozen { get { return still || NoMotion; } }
         /// <summary>Le temps des animations, en secondes. Fixe dans un rendu, ou quand les animations sont arrêtées.</summary>
         double Time_ { get { return Frozen ? 3.7 : (DateTime.Now - bornAt).TotalSeconds; } }
         double Sound01 { get { return still ? .62 : soundNow; } }
@@ -361,7 +363,7 @@ namespace MyDashboard.RegieApp
                 pulse.Tick += (s, e) =>
                 {
                     pulseStep++;
-                    if (config.Motion == "0" || !Seen || (config.Motion.Length == 0 && liveGame != null && pulseStep % 3 != 0)) return;
+                    if (NoMotion || !Seen || (config.Motion.Length == 0 && liveGame != null && pulseStep % 3 != 0)) return;
                     double p = 0; try { p = mixer == null ? 0 : Math.Max(0, Math.Min(1, mixer.MasterPeak)); } catch { }
                     soundNow = p > soundNow ? soundNow + (p - soundNow) * .6 : soundNow * .86;
                     foreach (var a in alive.ToArray()) { try { a(); } catch { } }

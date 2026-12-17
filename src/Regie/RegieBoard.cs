@@ -70,6 +70,7 @@ namespace MyDashboard.RegieApp
         public RegieBoard(Config config, bool still)
         {
             this.config = config; this.still = still;
+            Ui.Calm = config.Motion == "0";
             if (config.Presets == null) config.Presets = new List<VolPreset>();
             if (config.UserVolumes == null) config.UserVolumes = new Dictionary<string, int>();
             if (config.GamePaths == null) config.GamePaths = new Dictionary<string, string>();
@@ -266,6 +267,7 @@ namespace MyDashboard.RegieApp
             ApplyToastPlace();
 
             overlay = new Grid { Visibility = Visibility.Collapsed, Background = new SolidColorBrush(Color.FromArgb(0xB0, 0x05, 0x07, 0x0B)), Margin = new Thickness(-28, -22, -28, -20) };
+            if (!still) MyDashboard.Anim.Overlay(overlay);
             Grid.SetRowSpan(overlay, 3);
             Children.Add(overlay);
             ApplyTheme();

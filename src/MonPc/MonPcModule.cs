@@ -186,6 +186,7 @@ namespace MyDashboard.MonPcApp
             subtitle.Text = string.Join("  ·  ", parts);
             BuildNav();
             Select(current);
+            if (!still) Anim.Arrive(content);
         }
 
         void BuildNav()
@@ -210,7 +211,7 @@ namespace MyDashboard.MonPcApp
                 }
                 var rb = new RadioButton { Content = sp, GroupName = "monpcnav", IsChecked = i == current };
                 rb.SetResourceReference(StyleProperty, "Nav");
-                rb.Checked += (o, e) => { if (current != idx) Select(idx); };
+                rb.Checked += (o, e) => { if (current != idx) { Select(idx); Anim.Arrive(content); } };
                 rb.Tag = idx;
                 nav.Children.Add(rb);
             }
@@ -242,7 +243,7 @@ namespace MyDashboard.MonPcApp
             g.Children.Add(new Border { CornerRadius = new CornerRadius(height / 2), Background = new SolidColorBrush(Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF)) });
             var fill = new Border { CornerRadius = new CornerRadius(height / 2), HorizontalAlignment = HorizontalAlignment.Left, Background = new LinearGradientBrush(a, b, 0) };
             g.Children.Add(fill);
-            g.SizeChanged += (s, e) => fill.Width = Math.Max(0, Math.Min(1, (double)fill.Tag)) * g.ActualWidth;
+            g.SizeChanged += (s, e) => { fill.BeginAnimation(FrameworkElement.WidthProperty, null); fill.Width = Math.Max(0, Math.Min(1, (double)fill.Tag)) * g.ActualWidth; };
             fill.Tag = v;
             return new Border { Child = g };
         }
@@ -251,7 +252,7 @@ namespace MyDashboard.MonPcApp
         {
             var g = (Grid)bar.Child; var fill = (Border)g.Children[1];
             fill.Tag = v;
-            fill.Width = Math.Max(0, Math.Min(1, v)) * g.ActualWidth;
+            Anim.Width(fill, Math.Max(0, Math.Min(1, v)) * g.ActualWidth);
         }
 
         // =============================================================== résumé
@@ -337,7 +338,7 @@ namespace MyDashboard.MonPcApp
             Grid.SetColumn(mid, 2); g.Children.Add(mid);
             var chev = Ui.Icon("", 11, "FaintText"); chev.VerticalAlignment = VerticalAlignment.Center;
             Grid.SetColumn(chev, 3); g.Children.Add(chev);
-            g.MouseLeftButtonUp += (o, e) => Select(idx);
+            g.MouseLeftButtonUp += (o, e) => { Select(idx); Anim.Arrive(content); };
             g.MouseEnter += (o, e) => g.Background = new SolidColorBrush(Color.FromArgb(0x08, 0xFF, 0xFF, 0xFF));
             g.MouseLeave += (o, e) => g.Background = Brushes.Transparent;
             return Sep(g, separator);
