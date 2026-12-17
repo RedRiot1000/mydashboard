@@ -148,6 +148,10 @@ namespace MyDashboard
                 l.Add(new Hit { Id = "action:regie", Kind = "Action", Label = "Mettre la Régie sur l'écran 2", Sub = "Régie", ModuleId = "regie", Keys = "second ecran deuxieme afficher ouvrir", Glyph = regie.Glyph, Colors = regie.Colors, Off = !shown(regie),
                     Run = () => rm.OpenOnScreen() });
             }
+            Module set;
+            if (byId.TryGetValue("settings", out set))
+                l.Add(new Hit { Id = "action:accueil", Kind = "Action", Label = "Revoir l'accueil", Sub = "Réglages", ModuleId = "settings", Keys = "bienvenue premiere ouverture visite decouverte aide debut", Glyph = "\uE8BC", Colors = set.Colors,
+                    Run = () => Shell.Current.OpenWelcome() });
             // mots en plus pour trouver les outils eux-mêmes
             foreach (var h in l.Where(x => x.Kind == "Outil"))
             {

@@ -77,6 +77,8 @@ namespace MyDashboard
             if (tlt >= 0 && tlt + 2 < args.Length) { ColisApp.PhoneTest.Run(args[tlt + 1], args[tlt + 2]); return; }
             int bat = Array.IndexOf(args, "--batteries-test");
             if (bat >= 0 && bat + 1 < args.Length) { BatteriesApp.SelfTest.Run(args[bat + 1]); return; }
+            int bwTest = Array.IndexOf(args, "--bienvenue-test");
+            if (bwTest >= 0 && bwTest + 1 < args.Length) { WelcomeTest.Run(args[bwTest + 1]); return; }
             int srTest = Array.IndexOf(args, "--recherche-partout-test");
             if (srTest >= 0 && srTest + 1 < args.Length) { SearchTest.Run(args[srTest + 1]); return; }
             int styTest = Array.IndexOf(args, "--styles-test");
@@ -274,6 +276,9 @@ namespace MyDashboard
                     if (tm != null && tm.Built) tm.SelectTab(tab);
                 }
                 // --recherche "texte" : la recherche partout ouverte, avec ce texte tapé
+                // --bienvenue N : l'accueil de la première ouverture, à l'étape N (0 à 3)
+                int bw = Array.IndexOf(args, "--bienvenue");
+                if (bw >= 0 && bw + 1 < args.Length) shell.OpenWelcome(int.Parse(args[bw + 1]));
                 int sq = Array.IndexOf(args, "--recherche");
                 if (sq >= 0 && sq + 1 < args.Length) shell.OpenSearch(args[sq + 1] == "-" ? "" : args[sq + 1]);
                 // --alertes : le panneau de la cloche ouvert, avec des alertes d'exemple

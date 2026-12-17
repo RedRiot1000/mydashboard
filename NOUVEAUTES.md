@@ -3,6 +3,21 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut, et chacune commence par son résumé.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.9.3 — 18 décembre 2026
+> Un accueil pour bien démarrer, et « PC qui se fige » ne s'affiche plus pour une simple coupure de courant.
+
+### Nouveau
+- **Un accueil à la première ouverture.** Quatre petits écrans pour bien démarrer : choisir son style, garder les outils qui servent, régler le démarrage avec Windows, et trois astuces (Ctrl+K, Ctrl+1…9, Réglages).
+  - Il n'apparaît qu'une fois, et seulement pour quelqu'un qui installe MyDashboard pour la première fois. « Passer » ou Échap le ferme en gardant les réglages d'origine.
+  - Pour le revoir : Ctrl+K, puis « Revoir l'accueil ».
+
+### Amélioré
+- **PC qui se fige : les logiciels de clips des cartes graphiques.** Dans PC à Jour, le plan « PC qui se fige » propose maintenant de couper l'enregistrement d'AMD (Instant Replay) quand la carte est une Radeon, et celui de NVIDIA ou de la Xbox Game Bar quand il tourne. Ils filment en continu, même quand Capture est désactivé.
+
+### Corrigé
+- **« PC qui se fige » ne s'affiche plus pour rien.** Un seul arrêt brutal (coupure de courant, multiprise éteinte) suffisait à faire apparaître les 6 étapes dans PC à Jour, et à allumer le témoin de blocage. Maintenant, le plan n'apparaît que s'il y a au moins deux vrais gels : le PC éteint en maintenant le bouton de la tour, ou un disque ou la carte graphique qui a flanché juste avant.
+  - Sinon, une seule ligne calme « Arrêts brutaux » le signale, avec le témoin à allumer soi-même si on a un doute.
+
 ## 0.9.2 — 17 décembre 2026
 > Ctrl+K pour tout retrouver : un outil, un onglet, un réglage ou une note, en tapant quelques lettres.
 

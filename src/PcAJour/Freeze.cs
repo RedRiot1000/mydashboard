@@ -44,6 +44,7 @@ namespace MyDashboard.PcAJourApp
         public class Report
         {
             public int Count, Button, Disk, Gpu, Hw, Silent;
+            public int Signs;      // arrêts qui ressemblent à un gel : bouton de la tour maintenu, ou un disque, la carte graphique ou le matériel qui a flanché juste avant
             public DateTime Last;
             public string Cause;   // "disk", "gpu", "hw" ou "silent"
         }
@@ -62,10 +63,25 @@ namespace MyDashboard.PcAJourApp
                 if (kinds.Contains("gpu")) r.Gpu++;
                 if (kinds.Contains("hw")) r.Hw++;
                 if (kinds.Count == 0) r.Silent++;
+                if (s.Button || kinds.Count > 0) r.Signs++;
             }
             int best = Math.Max(r.Disk, Math.Max(r.Gpu, r.Hw));
             r.Cause = best == 0 ? "silent" : r.Disk == best ? "disk" : r.Gpu == best ? "gpu" : "hw";
             return r;
+        }
+
+        /// Vrai seulement si ça ressemble à de vrais gels : au moins deux arrêts avec un signe (bouton maintenu, disque, carte graphique, matériel).
+        /// Une coupure de courant ou une multiprise éteinte laisse un arrêt brutal sans aucun de ces signes : pas de plan pour ça.
+        public static bool LooksFrozen(Report r) { return r != null && r.Signs >= 2; }
+
+        /// Des arrêts brutaux sans signe de gel : une seule ligne calme, pas le plan en étapes.
+        public static Item Quiet(Report r, int days)
+        {
+            string when = r.Count == 1 ? "une fois en " + days + " jours, le " + r.Last.ToString("dd/MM 'à' HH'h'mm") : r.Count + " fois en " + days + " jours, la dernière le " + r.Last.ToString("dd/MM 'à' HH'h'mm");
+            return new Item(Sections.Health, "Arrêts brutaux", r.Count >= 4 ? St.Check : St.Ok,
+                "Le PC s'est éteint sans passer par « Arrêter » " + when + ". Une coupure de courant, une multiprise éteinte ou une mise en veille ratée suffit : si ton PC ne se fige jamais, ce n'est pas grave. "
+                + "S'il se fige vraiment, maintiens le bouton de la tour pour l'éteindre la prochaine fois : MyDashboard le reconnaîtra et te proposera quoi faire. Tu peux aussi allumer le témoin de blocage, qui note ce qui se passait juste avant.")
+                .Link("Allumer le témoin de blocage", Witness.OnUrl).WithHelp(Help);
         }
 
         static string Times(int n, int total) { return total == 1 ? "ce blocage" : n == total ? "chacun de ces " + total + " blocages" : n + " de ces " + total + " blocages"; }
@@ -191,6 +207,12 @@ namespace MyDashboard.PcAJourApp
             var it = ToItem(r, 14);
             check(it.Status == St.Tune && it.Detail.Contains("3 fois en 14 jours") && it.Detail.Contains("dont 2 au bouton") && it.Detail.Contains("2 de ces 3 blocages") && it.Detail.Contains("disque a cessé de répondre") && it.Help != null, "le texte dit combien de fois et pourquoi");
 
+            check(r.Signs == 2 && LooksFrozen(r), "deux des trois arrêts avec bouton ou disque : de vrais gels, le plan s'affiche");
+            var cuts = new List<Stop> { new Stop(t, t.AddMinutes(-1), false), new Stop(t.AddDays(3), t.AddDays(3).AddMinutes(-1), false), new Stop(t.AddDays(6), t.AddDays(6).AddMinutes(-1), false) };
+            var rc = Diagnose(cuts, new List<Ev>());
+            var qc = Quiet(rc, 14);
+            check(!LooksFrozen(rc) && qc.Status == St.Ok && qc.Detail.Contains("coupure de courant") && qc.LinkUrl == Witness.OnUrl, "trois arrêts sans bouton ni signe (coupures) : une ligne calme, pas de plan");
+            check(!LooksFrozen(Diagnose(new List<Stop> { stops[0] }, evs)), "un seul gel : pas encore de plan");
             var r2 = Diagnose(stops, new List<Ev>());
             var it2 = ToItem(r2, 14);
             check(r2.Cause == "silent" && r2.Silent == 3 && it2.Status == St.Tune && it2.Detail.Contains("n'a rien noté"), "sans trace, il le dit et renvoie aux tests à faire");

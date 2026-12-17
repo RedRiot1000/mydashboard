@@ -58,9 +58,21 @@ namespace MyDashboard.PcAJourApp
             var stops = Freeze.ReadStops(Days);
             if (stops.Count > 0)
             {
-                quiet = false;
-                res.AddRange(FreezePlan.Build(Freeze.Diagnose(stops, Freeze.ReadSigns(Days)), Days, FreezePlan.ReadExpoOn()));
-                res.AddRange(Witness.Check(stops));
+                var fr = Freeze.Diagnose(stops, Freeze.ReadSigns(Days));
+                if (Freeze.LooksFrozen(fr))
+                {
+                    // de vrais gels (bouton maintenu, disque ou carte graphique qui flanche juste avant) : le plan en étapes, et le témoin s'allume
+                    quiet = false;
+                    res.AddRange(FreezePlan.Build(fr, Days, FreezePlan.ReadExpoOn()));
+                    res.AddRange(Witness.Check(stops));
+                }
+                else
+                {
+                    // coupures de courant et compagnie : une ligne calme, sans rien allumer tout seul
+                    if (fr.Count >= 4) quiet = false;
+                    res.Add(Freeze.Quiet(fr, Days));
+                    if (Witness.On) res.AddRange(Witness.Check(stops));
+                }
             }
 
             var whea = Events("Provider[@Name='Microsoft-Windows-WHEA-Logger'] and (Level=1 or Level=2 or Level=3)");

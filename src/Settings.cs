@@ -24,6 +24,7 @@ namespace MyDashboard
         public string StyleAccent { get; set; }       // null ou "" : couleurs du style, "outil" : une par outil, sinon "#RRGGBB"
         public string StyleHalo { get; set; }         // halos : null ou "" comme le style, "0" aucun, "1" doux, "2" forts
         public string StyleCorners { get; set; }      // coins : null ou "" comme le style, "d" droits, "r" très ronds
+        public bool Welcome { get; set; }             // accueil de la toute première ouverture pas encore vu (vrai seulement sans fichier de réglages)
         public List<string> SearchRecent { get; set; } // derniers choix de la recherche (Ctrl+K)
         public string Animations { get; set; }        // mouvements de tout le logiciel : null ou "" = complètes, "l" = légères, "0" = arrêtées
         public bool HasPos { get; set; }              // position de la fenêtre retenue
@@ -55,7 +56,7 @@ namespace MyDashboard
             var s = Json.Load<Settings>(path);
             if (s != null) { if (s.Hidden == null) s.Hidden = new List<string>(); if (s.Known == null) s.Known = new List<string>(); if (s.Order == null) s.Order = new List<string>(); if (s.Favorites == null) s.Favorites = new List<string>(); if (s.OffBar == null) s.OffBar = new List<string>(); return s; }
             // toute première ouverture : rien à annoncer
-            return new Settings { LastSeenVersion = AppInfo.Version };
+            return new Settings { LastSeenVersion = AppInfo.Version, Welcome = !File.Exists(path) && !File.Exists(path + ".bak") };
         }
 
         public void Save()

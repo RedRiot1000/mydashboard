@@ -111,6 +111,9 @@ namespace MyDashboard
             PreviewKeyDown += OnShortcut;
             searchPanel = new SearchPanel(this);
             ((Panel)root).Children.Add(searchPanel);
+            welcomePanel = new WelcomePanel(this);
+            ((Panel)root).Children.Add(welcomePanel);
+            if (Settings.Welcome && !still) Loaded += (s0, e0) => Dispatcher.BeginInvoke(new Action(() => welcomePanel.Open()), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
             SearchButton();
             // fichiers lâchés sur une page qui ne les prend pas elle-même : la page s'en sert si elle sait, sinon Colis
             root.AllowDrop = true;
@@ -714,6 +717,10 @@ namespace MyDashboard
 
         /// <summary>Ctrl+1…9 (ou Alt, au choix dans les Réglages) : outils de la barre latérale dans l'ordre ; Ctrl+0 : Réglages.</summary>
         SearchPanel searchPanel;
+        WelcomePanel welcomePanel;
+        public WelcomePanel WelcomePanel { get { return welcomePanel; } }
+        /// <summary>Accueil de la première ouverture (aussi depuis la recherche : « Revoir l'accueil »).</summary>
+        public void OpenWelcome(int step = 0) { searchPanel.Close(); welcomePanel.Open(step); }
 
         /// <summary>Ouvre la recherche partout (Ctrl+K, ou le bouton de la barre de gauche).</summary>
         public void OpenSearch(string text = "") { searchPanel.Open(text); }
@@ -741,12 +748,12 @@ namespace MyDashboard
 
         void OnShortcut(object sender, System.Windows.Input.KeyEventArgs e)
         {
-            if (e.Key == System.Windows.Input.Key.K && System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control && !HotkeyBox.AnyListening)
+            if (e.Key == System.Windows.Input.Key.K && System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control && !HotkeyBox.AnyListening && !welcomePanel.IsOpen)
             {
                 if (searchPanel.IsOpen) searchPanel.Close(); else OpenSearch();
                 e.Handled = true; return;
             }
-            if (searchPanel.IsOpen) return;
+            if (searchPanel.IsOpen || welcomePanel.IsOpen) return;
             if (HotkeyBox.AnyListening || Settings.NavKeys == "off") return;
             var want = Settings.NavKeys == "alt" ? System.Windows.Input.ModifierKeys.Alt : System.Windows.Input.ModifierKeys.Control;
             if ((System.Windows.Input.Keyboard.Modifiers & ~System.Windows.Input.ModifierKeys.Shift) != want) return;

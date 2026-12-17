@@ -24,7 +24,7 @@ namespace MyDashboard.PcAJourApp
             return Convert.ToInt32(m[m.Count - 2].Value, 16) == 0;
         }
 
-        public static List<Item> Steps(Freeze.Report r, bool powerDone, MemTest mem, bool expoOn, string clips = null)
+        public static List<Item> Steps(Freeze.Report r, bool powerDone, MemTest mem, bool expoOn, string clips = null, string others = null)
         {
             var res = new List<Item>();
             var steps = new List<Item>();
@@ -36,6 +36,14 @@ namespace MyDashboard.PcAJourApp
                     + " Il filme l'écran et écrit sur le disque en continu : sur un PC sain ça ne gêne pas, mais ça peut déclencher le gel si le disque ou le pilote graphique est fragile. Ouvre Capture, éteins le tampon et décoche « Allumer tout seul pendant mes parties », puis attends trois jours sans rien changer d'autre. Plus de blocage : c'était le déclencheur, garde-le éteint et continue quand même les étapes pour trouver ce qui est fragile.")
                     .Link("Ouvrir Capture", "module:capture"));
 
+            // les logiciels de clips des cartes graphiques (AMD, NVIDIA) filment aussi en continu, même sans Capture
+            if (!string.IsNullOrEmpty(others))
+                steps.Add(new Item(Sections.Health, "couper l'enregistrement " + ("AEIOU".IndexOf(others[0]) >= 0 ? "d'" : "de ") + others + " pendant trois jours", St.Tune,
+                    (others.Contains("AMD")
+                        ? "Ta carte graphique est une AMD : son logiciel (AMD Software, Alt+R) peut garder les dernières minutes de jeu avec « Instant Replay » et filmer le bureau. Ouvre-le, onglet Enregistrement, et coupe « Instant Replay », « Enregistrer le bureau » et l'enregistrement en arrière-plan."
+                        : "Ce logiciel garde les dernières minutes de jeu en filmant l'écran en continu. Coupe son enregistrement en arrière-plan (« Instant Replay », « Captures en arrière-plan »).")
+                    + " Si les blocages s'arrêtent pendant trois jours, c'était lui : laisse-le coupé ou mets à jour le pilote graphique avant de le rallumer."));
+
             if (r.Cause == "gpu")
                 steps.Add(new Item(Sections.Health, "réinstaller le pilote graphique", St.Tune,
                     "C'est lui qui a planté avant les blocages. Télécharge le dernier pilote chez NVIDIA ou AMD et coche « installation propre » (ou « réinitialisation d'usine »). Retire tout overclock de la carte.")
@@ -44,8 +52,8 @@ namespace MyDashboard.PcAJourApp
             steps.Add(powerDone
                 ? new Item(Sections.Health, "disques et cartes jamais mis en veille", St.Ok, "Déjà fait : Windows ne met plus en veille la liaison des disques et des cartes.")
                 : new Item(Sections.Health, "empêcher Windows de mettre les disques en veille", St.Tune,
-                    "Cause fréquente d'un PC figé : un SSD mis en veille par Windows qui ne se réveille pas. " + (clips == null ? "Laisse cette ligne cochée" : "Une fois l'essai sans le tampon terminé, coche cette ligne") + " et clique sur « Réparer » en haut : MyDashboard coupe la mise en veille de la liaison des disques et des cartes, et l'arrêt des disques au repos. Rien d'autre n'est touché, et ça se remet dans les options d'alimentation.")
-                    .Install("fix", PowerFix, clips == null));   // une seule chose à la fois : pas cochée pendant l'essai sans le tampon
+                    "Cause fréquente d'un PC figé : un SSD mis en veille par Windows qui ne se réveille pas. " + (clips == null && string.IsNullOrEmpty(others) ? "Laisse cette ligne cochée" : "Une fois l'essai sans le tampon terminé, coche cette ligne") + " et clique sur « Réparer » en haut : MyDashboard coupe la mise en veille de la liaison des disques et des cartes, et l'arrêt des disques au repos. Rien d'autre n'est touché, et ça se remet dans les options d'alimentation.")
+                    .Install("fix", PowerFix, clips == null && string.IsNullOrEmpty(others)));   // une seule chose à la fois : pas cochée pendant l'essai sans le tampon
 
             steps.Add(new Item(Sections.Health, "vérifier le disque système", St.Tune,
                 "Laisse cette ligne cochée et clique sur « Réparer » : Windows contrôle le disque C: sans rien effacer (quelques minutes) et dit s'il a trouvé des erreurs. Mets aussi à jour le firmware du SSD avec l'outil indiqué dans la section Disques.")
@@ -118,6 +126,25 @@ namespace MyDashboard.PcAJourApp
             return null;
         }
 
+        /// Les logiciels de clips d'une carte graphique qui peuvent filmer en continu : ceux qui tournent, et AMD dès que la carte est une Radeon
+        /// (son enregistrement passe par le pilote, on ne peut pas savoir s'il est allumé). Null s'il n'y en a pas.
+        public static string ReadOthers()
+        {
+            var l = new List<string>();
+            try { l.AddRange(CaptureApp.Rivals.Running().Where(x => x.StartsWith("NVIDIA") || x.StartsWith("Xbox"))); } catch { }
+            try
+            {
+                using (var q = new System.Management.ManagementObjectSearcher("SELECT Name FROM Win32_VideoController"))
+                    foreach (System.Management.ManagementObject g in q.Get())
+                    {
+                        var n = (g["Name"] ?? "").ToString();
+                        if (Regex.IsMatch(n, @"\bRadeon\b|\bAMD\b", RegexOptions.IgnoreCase) && !l.Contains("AMD")) l.Insert(0, "AMD");
+                    }
+            }
+            catch { }
+            return l.Count == 0 ? null : string.Join(" et ", l.Select(x => x.StartsWith("NVIDIA") ? "NVIDIA" : x.StartsWith("Xbox") ? "la Xbox Game Bar" : x).Distinct().ToArray());
+        }
+
         public static MemTest ReadMemTest()
         {
             try
@@ -145,7 +172,7 @@ namespace MyDashboard.PcAJourApp
                 .TrimEnd() + " Sauvegarde d'abord ce qui compte, puis fais les étapes ci-dessous dans l'ordre, en laissant deux ou trois jours entre chacune pour voir laquelle règle le problème.";
             head.Pin = 1;
             res.Add(head);
-            res.AddRange(Steps(r, ReadPowerOff(), ReadMemTest(), expoOn, ReadClips()));
+            res.AddRange(Steps(r, ReadPowerOff(), ReadMemTest(), expoOn, ReadClips(), ReadOthers()));
             return res;
         }
 
@@ -167,6 +194,9 @@ namespace MyDashboard.PcAJourApp
             var clip = Steps(silent, false, null, true, "on");
             check(clip.Count == 6 && clip[0].Title.StartsWith("Blocages, étape 1 sur 6 : éteindre le tampon de clips") && clip[0].LinkUrl == "module:capture" && clip[1].Payload == PowerFix && !clip[1].Selected && clip[2].Selected
                 && Steps(silent, false, null, true, "game")[0].Detail.Contains("pendant tes parties") && !s.Any(i => i.Title.Contains("tampon")), "tampon de clips allumé : l'éteindre devient la première étape");
+            var amd = Steps(silent, false, null, true, null, "AMD");
+            check(amd.Count == 6 && amd[0].Title.StartsWith("Blocages, étape 1 sur 6 : couper l'enregistrement d'AMD") && amd[0].Detail.Contains("Instant Replay") && !amd[1].Selected
+                && Steps(silent, false, null, true, "on", "NVIDIA")[1].Title.Contains("NVIDIA"), "carte AMD ou NVIDIA qui filme : couper son enregistrement, une chose à la fois");
             var gpu = Steps(new Freeze.Report { Count = 2, Gpu = 2, Cause = "gpu", Last = DateTime.Now }, false, null, false);
             check(gpu.Count == 6 && gpu[0].Title.Contains("pilote graphique") && gpu[1].Payload == PowerFix, "plantage graphique : le pilote passe en première étape");
         }
