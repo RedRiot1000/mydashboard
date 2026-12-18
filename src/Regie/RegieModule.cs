@@ -20,6 +20,8 @@ namespace MyDashboard.RegieApp
         public const string ScreenFlag = "--regie-ecran";
 
         RegiePage page;
+        /// <summary>La Régie est affichée sur son écran (fenêtre à part).</summary>
+        public bool OnScreen { get { return page != null && page.OnScreen; } }
 
         public override string Id { get { return "regie"; } }
         public override string Title { get { return "Régie"; } }

@@ -91,6 +91,7 @@ namespace MyDashboard
             "settings|Mises à jour de MyDashboard|Mises à jour|version update",
             "settings|Vérifier les mises à jour de MyDashboard|!Vérifier maintenant|update nouvelle version",
             "settings|Historique des mises à jour|Historique des mises à jour|nouveautes changelog notes",
+            "settings|Ce que MyDashboard consomme|Ce que MyDashboard consomme|memoire ram processeur cpu leger lourd gourmand performances consommation liberer",
             "settings|Réglages à emporter|Réglages à emporter|exporter importer sauvegarder transferer autre pc formatage fichier copier ami",
         };
 

@@ -134,6 +134,12 @@ namespace MyDashboard
             up.Children.Add(row);
             root.Children.Add(Spaced(Ui.Card(up, new Thickness(22, 18, 22, 18))));
 
+            // --- Ce que MyDashboard consomme ---
+            var light = new StackPanel();
+            light.Children.Add(Section("\uE9D9", "Ce que MyDashboard consomme"));
+            light.Children.Add(new LightCard());
+            root.Children.Add(Spaced(Ui.Card(light, new Thickness(22, 18, 22, 18))));
+
             // --- Réglages à emporter ---
             var carry = new StackPanel();
             carry.Children.Add(Section("\uE8B7", "Réglages à emporter"));

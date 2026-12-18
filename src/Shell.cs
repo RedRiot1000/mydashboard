@@ -112,6 +112,7 @@ namespace MyDashboard
             searchPanel = new SearchPanel(this);
             ((Panel)root).Children.Add(searchPanel);
             welcomePanel = new WelcomePanel(this);
+            Light.Attach(this);
             ((Panel)root).Children.Add(welcomePanel);
             if (Settings.Welcome && !still) Loaded += (s0, e0) => Dispatcher.BeginInvoke(new Action(() => welcomePanel.Open()), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
             SearchButton();

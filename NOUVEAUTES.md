@@ -3,6 +3,18 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut, et chacune commence par son résumé.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.9.5 — 18 décembre 2026
+> MyDashboard se fait plus léger quand tu ne t'en sers pas, et te montre ce qu'il consomme.
+
+### Amélioré
+- **Plus léger en fond.** Rangé près de l'horloge ou réduit depuis 30 secondes, MyDashboard rend à Windows la mémoire dont il n'a pas besoin : de la place en plus pour tes jeux.
+  - Windows la lui redonne dès que tu rouvres une page (un court instant de plus à la réouverture).
+  - Pas pendant que la Régie est affichée sur l'écran 2 : elle reste vive.
+
+### Nouveau
+- **Ce que MyDashboard consomme.** Une carte dans Réglages montre sa mémoire, son processeur moyen et les programmes qu'il a lancés à côté (comme ffmpeg pour le tampon de clips), avec un bouton « Libérer la mémoire maintenant ».
+  - Aussi dans Ctrl+K : « consommation », « mémoire »…
+
 ## 0.9.4 — 18 décembre 2026
 > Tes réglages dans un seul fichier, à remettre sur un autre PC ou à donner à un ami.
 
