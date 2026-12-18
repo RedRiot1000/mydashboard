@@ -12,6 +12,8 @@ namespace MyDashboard
     /// <summary>Réglages : pages visibles, mises à jour, à propos.</summary>
     public class SettingsModule : Module
     {
+        CarryCard carryCard;
+        public CarryCard CarryCard { get { var v = View; return carryCard; } }
         public override string Id { get { return "settings"; } }
         public override string Title { get { return "Réglages"; } }
         public override string Blurb { get { return "Pages visibles, mises à jour et infos."; } }
@@ -131,6 +133,13 @@ namespace MyDashboard
             row.Children.Add(updateStatus);
             up.Children.Add(row);
             root.Children.Add(Spaced(Ui.Card(up, new Thickness(22, 18, 22, 18))));
+
+            // --- Réglages à emporter ---
+            var carry = new StackPanel();
+            carry.Children.Add(Section("\uE8B7", "Réglages à emporter"));
+            carryCard = new CarryCard();
+            carry.Children.Add(carryCard);
+            root.Children.Add(Spaced(Ui.Card(carry, new Thickness(22, 18, 22, 18))));
 
             // --- Historique des mises à jour ---
             var hist = new StackPanel();

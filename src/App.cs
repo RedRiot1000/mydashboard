@@ -77,6 +77,8 @@ namespace MyDashboard
             if (tlt >= 0 && tlt + 2 < args.Length) { ColisApp.PhoneTest.Run(args[tlt + 1], args[tlt + 2]); return; }
             int bat = Array.IndexOf(args, "--batteries-test");
             if (bat >= 0 && bat + 1 < args.Length) { BatteriesApp.SelfTest.Run(args[bat + 1]); return; }
+            int caTest = Array.IndexOf(args, "--emporter-test");
+            if (caTest >= 0 && caTest + 2 < args.Length) { CarryTest.Run(args[caTest + 1], args[caTest + 2]); return; }
             int bwTest = Array.IndexOf(args, "--bienvenue-test");
             if (bwTest >= 0 && bwTest + 1 < args.Length) { WelcomeTest.Run(args[bwTest + 1]); return; }
             int srTest = Array.IndexOf(args, "--recherche-partout-test");
@@ -226,6 +228,9 @@ namespace MyDashboard
                 }
             }
 
+            // réglages à emporter : remis maintenant, avant que le moindre outil ne lise les siens
+            if (!renderMode) Carry.ApplyPending();
+
             var app = new Application();
             app.ShutdownMode = ShutdownMode.OnMainWindowClose;
             // la fenêtre est construite (et une page affichée) avant app.Run : sans ce contexte, une page qui attend
@@ -279,6 +284,13 @@ namespace MyDashboard
                 // --bienvenue N : l'accueil de la première ouverture, à l'étape N (0 à 3)
                 int bw = Array.IndexOf(args, "--bienvenue");
                 if (bw >= 0 && bw + 1 < args.Length) shell.OpenWelcome(int.Parse(args[bw + 1]));
+                // --emporter 0 : choix de ce qui part ; --emporter "<fichier>" : ce qu'il contient, prêt à remettre
+                int em = Array.IndexOf(args, "--emporter");
+                if (em >= 0 && em + 1 < args.Length)
+                {
+                    var card = ((SettingsModule)shell.Find("settings")).CarryCard;
+                    if (args[em + 1] == "0") card.ShowExport(); else card.ShowImport(Carry.Read(args[em + 1]));
+                }
                 int sq = Array.IndexOf(args, "--recherche");
                 if (sq >= 0 && sq + 1 < args.Length) shell.OpenSearch(args[sq + 1] == "-" ? "" : args[sq + 1]);
                 // --alertes : le panneau de la cloche ouvert, avec des alertes d'exemple

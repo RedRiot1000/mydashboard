@@ -154,6 +154,8 @@ namespace MyDashboard
                 // un fichier de données illisible ou impossible à enregistrer : on le dit (cloche + bandeau), jamais en silence
                 SafeFile.Problem += (sfPath, sfMsg) => Dispatcher.BeginInvoke(new Action(() => { Alerts.Add("Problème de fichier", sfMsg, null); Toast(sfMsg, ""); }));
                 SafeFile.TellEarly();
+                if (Carry.JustApplied > 0) Toast("Réglages remis : " + Carry.JustApplied + " fichier" + (Carry.JustApplied > 1 ? "s" : "") + ". Bienvenue chez toi !", "\uE73E");
+                else if (Carry.ApplyError != null) Toast("Réglages pas remis : " + Carry.ApplyError, "\uE7BA");
             }
         }
 

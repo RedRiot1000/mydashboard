@@ -3,6 +3,16 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut, et chacune commence par son résumé.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.9.4 — 18 décembre 2026
+> Tes réglages dans un seul fichier, à remettre sur un autre PC ou à donner à un ami.
+
+### Nouveau
+- **Réglages à emporter.** Dans Réglages, « Enregistrer mes réglages » crée un fichier `.mydashboard`. Sur un autre PC (ou après un formatage), « Remettre des réglages » le relit : tu coches ce que tu veux reprendre, et MyDashboard redémarre avec.
+  - Au choix : le style, la barre et les raccourcis, la Régie, l'Automate, Capture et Colis, la Veille de sites, les notes, les lignes ignorées de PC à Jour.
+  - Jamais de mot de passe : le Coffre-fort, les identités de Masque et la connexion Discord de la Régie n'y vont pas.
+  - La taille et la place de la fenêtre restent celles du PC où tu remets les réglages. L'ancienne version de chaque fichier remplacé est gardée en copie de secours.
+  - Aussi dans Ctrl+K : « Réglages à emporter ».
+
 ## 0.9.3 — 18 décembre 2026
 > Un accueil pour bien démarrer, et « PC qui se fige » ne s'affiche plus pour une simple coupure de courant.
 
