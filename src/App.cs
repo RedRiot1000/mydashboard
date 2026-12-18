@@ -33,6 +33,11 @@ namespace MyDashboard
             if (args.Contains(MonPcApp.Sensors.HelperFlag)) { Environment.Exit(MonPcApp.Sensors.RunHelper()); return; }
             if (args.Contains(MonPcApp.Sensors.ActivateFlag)) { Environment.Exit(MonPcApp.Sensors.RunActivate()); return; }
             if (args.Contains(MonPcApp.Sensors.DeactivateFlag)) { Environment.Exit(MonPcApp.Sensors.RunDeactivate()); return; }
+            // désinstallation, partie administrateur
+            int unF = Array.IndexOf(args, Uninstall.FinishFlag);
+            if (unF >= 0 && unF + 1 < args.Length) { Environment.Exit(Uninstall.Finish(args[unF + 1])); return; }
+            int unA = Array.IndexOf(args, Uninstall.AdminFlag);
+            if (unA >= 0 && unA + 1 < args.Length) { Environment.Exit(Uninstall.AdminMain(args[unA + 1])); return; }
             // Trafic réseau : lecteur administrateur (tâche planifiée), autorisation, test
             if (args.Contains(TraficApp.Traffic.HelperFlag)) { Environment.Exit(TraficApp.Traffic.RunHelper()); return; }
             if (args.Contains(TraficApp.Traffic.ActivateFlag)) { Environment.Exit(TraficApp.Traffic.RunActivate()); return; }
@@ -77,6 +82,12 @@ namespace MyDashboard
             if (tlt >= 0 && tlt + 2 < args.Length) { ColisApp.PhoneTest.Run(args[tlt + 1], args[tlt + 2]); return; }
             int bat = Array.IndexOf(args, "--batteries-test");
             if (bat >= 0 && bat + 1 < args.Length) { BatteriesApp.SelfTest.Run(args[bat + 1]); return; }
+            int unTest = Array.IndexOf(args, "--desinstaller-test");
+            if (unTest >= 0 && unTest + 2 < args.Length) { UninstallTest.Run(args[unTest + 1], args[unTest + 2]); return; }
+            int sgTest = Array.IndexOf(args, "--signature-test");
+            if (sgTest >= 0 && sgTest + 1 < args.Length) { Sign.Test(args[sgTest + 1], sgTest + 2 < args.Length ? args[sgTest + 2] : null); return; }
+            int sgn = Array.IndexOf(args, "--signer");
+            if (sgn >= 0 && sgn + 4 < args.Length) { Environment.ExitCode = Sign.RunSign(args[sgn + 1], args[sgn + 2], args[sgn + 3], args[sgn + 4]); return; }
             int liTest = Array.IndexOf(args, "--legerete-test");
             if (liTest >= 0 && liTest + 1 < args.Length) { LightTest.Run(args[liTest + 1]); return; }
             int caTest = Array.IndexOf(args, "--emporter-test");
@@ -293,6 +304,8 @@ namespace MyDashboard
                     var card = ((SettingsModule)shell.Find("settings")).CarryCard;
                     if (args[em + 1] == "0") card.ShowExport(); else card.ShowImport(Carry.Read(args[em + 1]));
                 }
+                // --desinstaller : la liste de ce qui serait retiré, avec des exemples
+                if (args.Contains("--desinstaller")) ((SettingsModule)shell.Find("settings")).UninstallCard.Show(UninstallDemo(), Uninstall.Roots.Real(), true);
                 int sq = Array.IndexOf(args, "--recherche");
                 if (sq >= 0 && sq + 1 < args.Length) shell.OpenSearch(args[sq + 1] == "-" ? "" : args[sq + 1]);
                 // --alertes : le panneau de la cloche ouvert, avec des alertes d'exemple
@@ -442,6 +455,23 @@ namespace MyDashboard
         public static string ErrorLogPath { get { return Path.Combine(AppInfo.Dir, "erreurs.log"); } }
 
         /// <summary>Journal des erreurs inattendues (détail complet), pour comprendre un plantage chez un ami.</summary>
+        static System.Collections.Generic.List<Uninstall.Item> UninstallDemo()
+        {
+            var l = new System.Collections.Generic.List<Uninstall.Item>();
+            System.Action<string, string, long, bool> add = (g, t, b, p) => l.Add(new Uninstall.Item { Group = g, Label = t, Bytes = b, Personal = p, Checked = !p });
+            add("Réglages et données", "Réglages, Coffre-fort, notes, Régie, historiques…", 48L << 20, false);
+            add("Réglages et données", "Données des outils, ffmpeg, aperçus…", 212L << 20, false);
+            add("Windows", "Lancement avec Windows (MyDashboard)", 0, false);
+            add("Windows", "Menu « Envoyer vers › Colis »", 1200, false);
+            add("Fichiers temporaires", "mydashboard-ocr-3f2a.png", 90000, false);
+            add("Fichiers temporaires", "Colis", 3L << 20, false);
+            add("Administrateur", "Tâche planifiée MyDashboard\\Capteurs", 0, false);
+            add("Administrateur", "Copie protégée (Program Files)", 9L << 20, false);
+            add("Mes fichiers", "Mes clips et vidéos (Vidéos › MyDashboard)", 14L << 30, true);
+            add("Le logiciel", "MyDashboard.exe", 9L << 20, false);
+            return l;
+        }
+
         public static void LogError(string where, Exception ex)
         {
             if (ex == null) return;

@@ -3,6 +3,20 @@
 Chaque version de MyDashboard et ce qu'elle change. La plus récente est en haut, et chacune commence par son résumé.
 Ce fichier est aussi affiché dans le logiciel (Réglages, et à l'accueil après une mise à jour).
 
+## 0.9.6 — 18 décembre 2026
+> Les mises à jour sont maintenant signées, MyDashboard se partage en un clic et se désinstalle proprement.
+
+### Nouveau
+- **Partager MyDashboard.** Dans Réglages (ou Ctrl+K « partager »), le lien de téléchargement de la dernière version, à copier d'un clic pour un ami. Un deuxième bouton copie un message tout prêt qui explique aussi comment passer l'avertissement bleu de Windows.
+- **Désinstaller MyDashboard.** Dans Réglages (ou Ctrl+K « désinstaller ») : il montre d'abord tout ce qu'il a mis sur le PC (réglages, données, lancement avec Windows, menu « Envoyer vers », fichiers temporaires, tâches planifiées, règles du pare-feu, le logiciel lui-même), puis efface tout et se ferme.
+  - Tes clips, la bibliothèque de Garage et PasseMain sont proposés à part, décochés : ils restent sauf si tu les coches.
+  - Rien n'est effacé tant que tu n'as pas confirmé, et le Coffre-fort est signalé en rouge.
+
+### Amélioré
+- **Mises à jour signées.** Chaque nouvelle version est signée sur le PC de l'auteur, avec une clé qui ne va jamais sur GitHub. Avant de s'installer, MyDashboard vérifie cette signature : même quelqu'un qui prendrait le contrôle du compte GitHub ne pourrait pas faire installer une version piégée.
+  - Une version pas encore signée (les quelques minutes après sa sortie) attend simplement le lancement suivant.
+  - Ça vaut à partir de la mise à jour qui suivra celle-ci.
+
 ## 0.9.5 — 18 décembre 2026
 > MyDashboard se fait plus léger quand tu ne t'en sers pas, et te montre ce qu'il consomme.
 

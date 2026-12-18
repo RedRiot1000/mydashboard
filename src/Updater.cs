@@ -135,6 +135,11 @@ namespace MyDashboard
             if (bytes.Length < 20000 || bytes[0] != 'M' || bytes[1] != 'Z') { File.Delete(tmp); return null; }
             // et qu'il est arrivé intact : GitHub donne l'empreinte du fichier publié
             if (digest != null && !SameHash(tmp, digest)) { File.Delete(tmp); return null; }
+            // et qu'il a bien été signé par l'auteur, avec une clé qui n'est pas sur GitHub (pas encore signé : on réessaiera au prochain lancement)
+            string sig;
+            try { using (var wc = Client()) sig = wc.DownloadString(Sign.Url(latest.ToString())); }
+            catch (WebException) { File.Delete(tmp); return null; }
+            if (!Sign.Verify(bytes, latest.ToString(), sig)) { File.Delete(tmp); Program.LogError("Mise à jour " + latest + " refusée", new Exception("signature absente ou fausse")); return null; }
 
             Swap(exe, tmp);
             return latest.ToString();

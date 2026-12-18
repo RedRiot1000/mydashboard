@@ -13,6 +13,8 @@ namespace MyDashboard
     public class SettingsModule : Module
     {
         CarryCard carryCard;
+        UninstallCard uninstallCard;
+        public UninstallCard UninstallCard { get { var v = View; return uninstallCard; } }
         public CarryCard CarryCard { get { var v = View; return carryCard; } }
         public override string Id { get { return "settings"; } }
         public override string Title { get { return "Réglages"; } }
@@ -134,6 +136,28 @@ namespace MyDashboard
             up.Children.Add(row);
             root.Children.Add(Spaced(Ui.Card(up, new Thickness(22, 18, 22, 18))));
 
+            // --- Partager MyDashboard ---
+            var share = new StackPanel();
+            share.Children.Add(Section("\uE72D", "Partager MyDashboard"));
+            share.Children.Add(Ui.Text("Pour le donner à un ami : envoie-lui ce lien. En l'ouvrant, il télécharge directement la dernière version.", 13, FontWeights.Normal, "SubText", new Thickness(0, 0, 0, 10)));
+            var link = new TextBox { Text = AppInfo.DownloadUrl, IsReadOnly = true, FontSize = 13, Padding = new Thickness(10, 7, 10, 7) };
+            link.SetResourceReference(FrameworkElement.StyleProperty, "Field");
+            share.Children.Add(link);
+            var srow = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
+            srow.Children.Add(Ui.Button("Primary", Ui.IconLabel("\uE8C8", "Copier le lien"), () =>
+            {
+                try { Clipboard.SetText(AppInfo.DownloadUrl); shell.Toast("Lien de téléchargement copié", "\uE8C8"); } catch { shell.Toast("Le presse-papiers était occupé, réessaie", "\uE7BA"); }
+            }));
+            var msgBtn = Ui.Button("Ghost", Ui.IconLabel("\uE8BD", "Copier un message tout prêt"), () =>
+            {
+                try { Clipboard.SetText(AppInfo.ShareMessage); shell.Toast("Message copié : colle-le dans Discord ou ailleurs", "\uE8BD"); } catch { shell.Toast("Le presse-papiers était occupé, réessaie", "\uE7BA"); }
+            });
+            msgBtn.Margin = new Thickness(10, 0, 0, 0);
+            srow.Children.Add(msgBtn);
+            share.Children.Add(srow);
+            share.Children.Add(Ui.Text("Au premier lancement, Windows peut afficher un avertissement bleu : il faut cliquer sur « Informations complémentaires » puis « Exécuter quand même ». Le message tout prêt l'explique.", 12, FontWeights.Normal, "SubText", new Thickness(0, 12, 0, 0)));
+            root.Children.Add(Spaced(Ui.Card(share, new Thickness(22, 18, 22, 18))));
+
             // --- Ce que MyDashboard consomme ---
             var light = new StackPanel();
             light.Children.Add(Section("\uE9D9", "Ce que MyDashboard consomme"));
@@ -146,6 +170,13 @@ namespace MyDashboard
             carryCard = new CarryCard();
             carry.Children.Add(carryCard);
             root.Children.Add(Spaced(Ui.Card(carry, new Thickness(22, 18, 22, 18))));
+
+            // --- Désinstaller ---
+            var un = new StackPanel();
+            un.Children.Add(Section("\uE74D", "Désinstaller MyDashboard"));
+            uninstallCard = new UninstallCard();
+            un.Children.Add(uninstallCard);
+            root.Children.Add(Spaced(Ui.Card(un, new Thickness(22, 18, 22, 18))));
 
             // --- Historique des mises à jour ---
             var hist = new StackPanel();
@@ -196,6 +227,7 @@ namespace MyDashboard
             links.Children.Add(log);
             about.Children.Add(links);
             root.Children.Add(Spaced(Ui.Card(about, new Thickness(22, 18, 22, 18))));
+
 
             return new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         }
